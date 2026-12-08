@@ -782,7 +782,7 @@ function content_dialog_handle_after_save() {
   $rtn .= "<br><br><p>" . t("If this windows doesn't close within 3 seconds,") . " <a href='javascript:window.parent.location.reload();'>" . t("click here") . "</a>.</p>";
 
   // Add this javascript code to when the page loads.
-  /*  DEV: comment out while testing
+  ///*  DEV: comment out while testing
 
   $rtn .= "
       <script type='text/javascript'>
@@ -1869,7 +1869,7 @@ function content_save(&$content) {
 
   // First, see if any modules want to make changes before we save to the database.
   $modules = modules_implement_hook("content_save", array("content"));
-  foreach ($modules as $module) {    
+  foreach ($modules as $module) {
     call_user_func_array($module . "_content_save", array(&$content));
   }
 
@@ -1924,7 +1924,7 @@ function content_content_save(&$content) {
     // If this is an EXISTING content, then insert once into content_versions to get new vid.  Update title and vid in content table.
     // insert into content_versions to get the vid.
     db_query("INSERT INTO content_versions (`cid`, `user_id`) VALUES (?,?)", array($content->cid, $content->user_id));
-    $content->vid = db_insert_id();    
+    $content->vid = db_insert_id();
   }
 
   if (!isset($content->delete_flag)) {
