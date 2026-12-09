@@ -1,6 +1,10 @@
 FlightPath 7.x Changelog
 ========================
 
+2026-12-09
+  Hardened the function that generates the site_token.
+
+
 2026-11-12
   Added missing calls to invoke_hook for hook_user_login at appropriate points.  Same for
   hook_user_logout.

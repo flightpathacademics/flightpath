@@ -176,6 +176,16 @@ function system_update($old_schema, $new_schema) {
   }
 
 
+  if (intval($old_schema) < 9) {
+
+    // Replace the site token with a secure random value.  
+    // Forms open during the update will need to be reloaded.
+    variable_set("site_token", bin2hex(random_bytes(32)));
+    watchdog("system", "The site token was regenerated during the system module update.", array(), WATCHDOG_NOTICE);
+
+  }
+
+
 
 
 } // update

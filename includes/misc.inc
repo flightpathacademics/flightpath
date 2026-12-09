@@ -1895,15 +1895,17 @@ function fp_add_body_class($class) {
 
 
 /**
- * Returns back the site's "token", which is a simply md5 of some randomness.
+ * Returns back the site's "token", a secret random value.
  * It is used primarily with forms, to ensure against cross-site forgeries.
  * The site's token gets saved to the variables table, for later use.  The idea
- * is that every installation of FlightPath has a semi-unique token.
+ * is that every installation of FlightPath has a unique, unguessable token.
+ * It must never be sent off-site.
  */
 function fp_token() {
   $site_token = variable_get("site_token", "");
   if ($site_token == "") {
-    $site_token = md5("" . time() . rand(1,9999));
+    // Use a cryptographically secure source, so the token cannot be guessed.
+    $site_token = bin2hex(random_bytes(32));
     variable_set("site_token", $site_token);
   }
 

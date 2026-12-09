@@ -202,6 +202,26 @@ function update_status_status() {
 
 
 /**
+ * Returns this site's permanent identifier for update checks.
+ *
+ * The ID is created once and never changed.  It is unrelated to the secret
+ * site token (fp_token()), so it is safe to send to getflightpath.com.
+ *
+ * @return string
+ *   A 32-character hexadecimal ID.
+ */
+function update_status_get_site_id() {
+  $site_id = variable_get("update_status_site_id", "");
+  if ($site_id == "") {
+    $site_id = bin2hex(random_bytes(16));
+    variable_set("update_status_site_id", $site_id);
+  }
+
+  return $site_id;
+}
+
+
+/**
  * Returns a URL containing install statuses for all installed modules on this site.
  */
 function update_status_get_install_status_url() {
@@ -210,7 +230,8 @@ function update_status_get_install_status_url() {
   $domain = "getflightpath.com";
 
 
-  $rtn .= "https://$domain/check-update-status?pa=cv&st=" . urlencode(fp_token());
+  // Send this site's permanent, non-secret ID.  Never send fp_token() off-site.
+  $rtn .= "https://$domain/check-update-status?pa=cv&st=" . urlencode(update_status_get_site_id());
   $rtn .= "&u=" . urlencode($GLOBALS["fp_system_settings"]["base_url"]);
   $rtn .= "&c=" . FLIGHTPATH_CORE;
 
