@@ -205,7 +205,9 @@ class CourseTest extends FlightPathTestCase
   /**
    * A forced catalog year is passed to the database as a value, never as part of the
    * query (FP-34).  "2030' OR '1'='1" used to make the fallback queries match any course.
-   * As a value it is compared as 2030, and course 181405 only exists for 2020.
+   * As a value it is compared as 2030, and course 181405 only exists for 2020, so no row
+   * should be found.  (When none is found, the title falls back to
+   * "subject_id course_num", which is just a space here.)
    */
   public function testForcedCatalogYearIsBoundAsQueryValue()
   {
@@ -215,7 +217,9 @@ class CourseTest extends FlightPathTestCase
 
     $course->load_descriptive_data(false, true, false, true, true);
 
-    $this->assertSame('', $course->title); // no course row should have been found
+    $this->assertSame('', $course->subject_id); // no course row should have been found
+    $this->assertSame('', $course->course_num); // no course row should have been found
+    $this->assertSame('', trim($course->title)); // only the empty fallback title
   }
 
   /**
