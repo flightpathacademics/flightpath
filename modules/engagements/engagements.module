@@ -212,8 +212,6 @@ function engagements_handle_incoming_aws_email() {
 
 
 function engagements_handle_incoming_mailgun_email() {
-  watchdog('debug', 'From Post: <pre>' . print_r($_POST, TRUE) . '</pre>', array(), WATCHDOG_DEBUG);
-  watchdog('debug', 'From Files: <pre>' . print_r($_FILES, TRUE) . '</pre>', array(), WATCHDOG_DEBUG);
 
   // See Mailgun's Securing Web hooks documentation to know what to do with "signature" and "token", to confirm
   //       it came from MailGun.  https://www.mailgun.com/blog/email/your-guide-to-webhooks/#chapter-5
@@ -222,16 +220,33 @@ function engagements_handle_incoming_mailgun_email() {
   // In this case, $key is our mailgun api key. Configured in the Engagements - email settings section.
   // This should be the "HTTP webhook signing Key".  Go to mailgun dashboard.  Lower right will be a link to the API Keys
 
-  $timestamp = fp_trim(@$_POST['timestamp']);
-  $token = fp_trim(@$_POST['token']);
-  $signature = fp_trim(@$_POST['signature']);
-  $api_key = variable_get('engagements_mailgun_api_key', 'NONE SET');
+  $api_key = trim((string) variable_get('engagements_mailgun_api_key', ''));
+
+  // Without a signing key we cannot tell a real request from a forgery, so refuse it
+  // before doing anything else.  ('NONE SET' was the old default value.)
+  if ($api_key === '' || $api_key === 'NONE SET') {
+    watchdog('engagements_mailgun', 'Refused an incoming Mailgun webhook request, because no Mailgun signing key is configured.', array(), WATCHDOG_ERROR);
+    http_response_code(403);
+    exit;
+  }
+
+  $timestamp = $_POST['timestamp'] ?? '';
+  $token = $_POST['token'] ?? '';
+  $signature = $_POST['signature'] ?? '';
+  if (!is_string($timestamp) || !is_string($token) || !is_string($signature)) {
+    $timestamp = $token = $signature = '';
+  }
+  $timestamp = trim($timestamp);
+  $token = trim($token);
+  $signature = trim($signature);
 
   $confirm_hash = hash_hmac('sha256', $timestamp . $token, $api_key);
 
   // Before continuing, verify that the signature is correct (that we really came from MailGun)
-  if (!$signature || strlen($signature) == 0 || $confirm_hash !== $signature) {
-    watchdog('engagements_mailgun', "Tried to receive mailgun email, but could not verify signature. timestamp: $timestamp, token: $token, signature: $signature, confirm_hash = $confirm_hash", array(), WATCHDOG_ERROR);
+  if ($signature === '' || !hash_equals($confirm_hash, $signature)) {
+    // Do not log the submitted values, and never the expected hash: that is a valid signature
+    // for the submitted timestamp and token, which anyone reading the log could reuse.
+    watchdog('engagements_mailgun', "Tried to receive mailgun email, but could not verify signature.", array(), WATCHDOG_ERROR);
 
     // As this was some sort of hacking attempt, we don't want mailgun to keep trying to notify us of the message,
     // so send back 200 and exit.
@@ -242,6 +257,10 @@ function engagements_handle_incoming_mailgun_email() {
 
 
   // If we are here, it means this email is valid and we can continue.
+
+  // The email comes from whoever sent it, so escape it for the log viewer.
+  watchdog('debug', 'From Post: <pre>' . fp_no_html_xss(print_r($_POST, TRUE)) . '</pre>', array(), WATCHDOG_DEBUG);
+  watchdog('debug', 'From Files: <pre>' . fp_no_html_xss(print_r($_FILES, TRUE)) . '</pre>', array(), WATCHDOG_DEBUG);
 
 
 
@@ -1669,6 +1688,136 @@ function engagements_cron()
 
 
 /**
+ * Returns TRUE if an SMS media (MMS attachment) URL may be fetched.
+ *
+ * The URL must be https on the standard port, without a username or password, and its host
+ * must resolve only to public IPv4 addresses (not this server, the local network, or a cloud
+ * metadata address).
+ *
+ * @param string $url
+ *   The URL to check.
+ * @param bool $bool_require_signalwire_host
+ *   If TRUE, the host must also be the configured SignalWire space or end in .signalwire.com.
+ *   Used for the URL given to us; redirects from there may go to SignalWire's file storage.
+ *
+ * @return bool
+ *   TRUE if the URL may be fetched.
+ */
+function engagements_sms_media_url_is_allowed($url, $bool_require_signalwire_host = TRUE) {
+  if (!is_string($url) || $url === '') {
+    return FALSE;
+  }
+
+  $parts = parse_url($url);
+  if (!is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])) {
+    return FALSE;
+  }
+
+  if (isset($parts['user']) || isset($parts['pass'])) {
+    return FALSE;
+  }
+
+  if (isset($parts['port']) && intval($parts['port']) !== 443) {
+    return FALSE;
+  }
+
+  $host = strtolower($parts['host']);
+
+  if ($bool_require_signalwire_host) {
+    // The space setting may be saved as "example.signalwire.com" or as a full URL.
+    $space_host = strtolower(trim((string) variable_get('sms_space_url', '')));
+    if (strpos($space_host, '://') !== FALSE) {
+      $space_host = strtolower((string) parse_url($space_host, PHP_URL_HOST));
+    }
+    else {
+      $space_host = explode('/', $space_host)[0];
+    }
+
+    $bool_is_signalwire = (substr($host, -strlen('.signalwire.com')) === '.signalwire.com');
+    if (!$bool_is_signalwire && ($space_host === '' || $host !== $space_host)) {
+      return FALSE;
+    }
+  }
+
+  $ips = gethostbynamel($host);
+  if (!$ips) {
+    return FALSE;
+  }
+
+  foreach ($ips as $ip) {
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === FALSE) {
+      return FALSE;
+    }
+  }
+
+  return TRUE;
+}
+
+
+/**
+ * Downloads an SMS media file (MMS attachment) from SignalWire.
+ *
+ * Uses fp_http_request(), which only speaks http and https.  Redirects are followed here
+ * rather than by fp_http_request(), so every address is checked with
+ * engagements_sms_media_url_is_allowed() before it is fetched.
+ *
+ * @param string $url
+ *   The MediaUrl value from SignalWire.
+ *
+ * @return string|false
+ *   The file's contents, or FALSE if it could not or may not be fetched.
+ */
+function engagements_fetch_sms_media($url) {
+  $max_redirects = 3;
+  $max_bytes = 20 * 1024 * 1024;
+
+  if (!engagements_sms_media_url_is_allowed($url, TRUE)) {
+    watchdog('engagements_sms', 'Refused to fetch SMS media: the URL is not an https address on SignalWire.', array(), WATCHDOG_ERROR);
+    return FALSE;
+  }
+
+  for ($hop = 0; $hop <= $max_redirects; $hop++) {
+    // A retry count of 0 means fp_http_request() will not follow redirects itself.
+    $result = fp_http_request($url, array(), 'GET', NULL, 0, 20.0);
+    $code = intval($result->code ?? 0);
+
+    if ($code >= 300 && $code < 400) {
+      $location = '';
+      foreach (($result->headers ?? array()) as $header => $value) {
+        if (strtolower($header) === 'location') {
+          $location = trim((string) $value);
+        }
+      }
+
+      if (!engagements_sms_media_url_is_allowed($location, FALSE)) {
+        watchdog('engagements_sms', 'Refused to follow an SMS media redirect to an address which is not public https.', array(), WATCHDOG_ERROR);
+        return FALSE;
+      }
+
+      $url = $location;
+      continue;
+    }
+
+    if ($code !== 200) {
+      watchdog('engagements_sms', 'Could not download SMS media.  HTTP code: @code', array('@code' => $code), WATCHDOG_ERROR);
+      return FALSE;
+    }
+
+    $data = (string) ($result->data ?? '');
+    if (strlen($data) > $max_bytes) {
+      watchdog('engagements_sms', 'Refused SMS media larger than @max bytes.', array('@max' => $max_bytes), WATCHDOG_ERROR);
+      return FALSE;
+    }
+
+    return $data;
+  }
+
+  watchdog('engagements_sms', 'Refused SMS media: too many redirects.', array(), WATCHDOG_ERROR);
+  return FALSE;
+}
+
+
+/**
  * This catches incoming sms messages from POST, but can also be used by our "sms_get_all_messages" function, but it is also used by the
  * sms_get_all_messages to save/update information.
  *
@@ -1685,11 +1834,16 @@ function engagements_handle_incoming_sms($vars = array())
     // Meaning, we are NOT calling this manually from cron, but rather this is
     // being sent to us from the webhook.  So, we will want to verify using the signing key.
     $vars = $_POST;
-    $signing_key = variable_get('sms_signing_key', 'none');
-  }
+    $signing_key = trim((string) variable_get('sms_signing_key', ''));
 
-  watchdog("engagements_sms", "Received from vars (possibly POST): <pre>" . print_r($vars, TRUE) . '</pre>
-                                <br>Headers:<pre>' . print_r(getallheaders(), TRUE) . "</pre>", array(), WATCHDOG_DEBUG);
+    // Without a signing key we cannot tell a real request from a forgery, so refuse it
+    // before doing anything else.  ('none' was the old default value.)
+    if ($signing_key === '' || $signing_key === 'none') {
+      watchdog('engagements_sms', 'Refused an incoming SMS webhook request, because no SMS signing key is configured.', array(), WATCHDOG_ERROR);
+      http_response_code(403);
+      exit;
+    }
+  }
 
 
   if ($signing_key) {
@@ -1700,7 +1854,13 @@ function engagements_handle_incoming_sms($vars = array())
 
     $validator = new Twilio\Security\RequestValidator($signing_key);
     $headers = getallheaders();
-    $signature = $headers['X-Twilio-Signature'];
+    // Header names may arrive in any case (HTTP/2 sends them in lowercase).
+    $signature = '';
+    foreach ($headers as $header_name => $header_value) {
+      if (strtolower($header_name) === 'x-twilio-signature') {
+        $signature = (string) $header_value;
+      }
+    }
     $url = base_url() . "/engagements-handle-incoming-sms";
 
     // Remove unrelated variables which might be in our vars array.
@@ -1709,13 +1869,12 @@ function engagements_handle_incoming_sms($vars = array())
     ksort($vars); // needs to be in alphabetical order by keys
 
     $result = $validator->validate($signature, $url, $vars);
-    watchdog('engagements_sms', "Validator result with $signature, $url and vars...: <pre>" . print_r(intval($result), TRUE) . "</pre>", array(), WATCHDOG_DEBUG);
 
     // reject if intval($result) === 0
     if (intval($result) === 0) {
       // As this was some sort of hacking attempt, we don't want signalwire to keep trying to notify us of the message,
-      // so send back 200 and exit.
-      watchdog('engagements_sms', "Tried to receive signalwire sms, but could not verify signature. Signature given: $signature", array(), WATCHDOG_ERROR);
+      // so send back 200 and exit.  (We do not log the request: it came from an unknown sender.)
+      watchdog('engagements_sms', "Tried to receive signalwire sms, but could not verify signature.", array(), WATCHDOG_ERROR);
 
       // Email php error contact to let them know this happened.
       // Dev: comment this out when we know it is working correctly?
@@ -1736,6 +1895,10 @@ function engagements_handle_incoming_sms($vars = array())
 
   // If we made it here, then it's proven to be from SignalWire, and we can continue.
 
+  // The message text comes from whoever sent the SMS, so escape it for the log viewer.
+  // Request headers are never logged (they may contain cookies).
+  watchdog("engagements_sms", "Received from vars (possibly POST): <pre>" . fp_no_html_xss(print_r($vars, TRUE)) . "</pre>", array(), WATCHDOG_DEBUG);
+
   // Allow other modules would like to handle in incoming SMS or even make changes to what is in $vars.
   invoke_hook('engagements_handle_incoming_sms_init', array(&$vars));
 
@@ -1747,7 +1910,8 @@ function engagements_handle_incoming_sms($vars = array())
 
   $body = $vars['Body'];
 
-  $num_media = intval($vars['NumMedia']);
+  // An MMS message carries at most 10 media files.
+  $num_media = min(intval($vars['NumMedia'] ?? 0), 10);
   $num_segments = @intval($vars['NumSegments']);
   $price = 0.0042;  // We know this is an SMS, so this is the price per segment inbound.
   if ($num_media > 0) {
@@ -1824,8 +1988,8 @@ function engagements_handle_incoming_sms($vars = array())
   // Handle retreiving and saving media.
   if ($num_media > 0) {  // Do we have any media?
     for ($t = 0; $t < $num_media; $t++) {
-      $media_url = $vars["MediaUrl$t"];
-      $media_type = $vars["MediaContentType$t"];
+      $media_url = $vars["MediaUrl$t"] ?? '';
+      $media_type = $vars["MediaContentType$t"] ?? '';
 
       $ext = engagements_get_file_extension_from_mime_type($media_type);
       if (!$ext || $ext == "html" || $ext == "htm") continue; // skip if its not a type we care about.
@@ -1834,7 +1998,11 @@ function engagements_handle_incoming_sms($vars = array())
       $filename = 'sms__' . $from_mobile . '_' . time() . '_' .  mt_rand(1, 9999) . '.' . $ext;
       $tmp_name = sha1($filename . mt_rand(1,9999) . time() . mt_rand(1,9999));
 
-      $file_contents = file_get_contents($media_url);
+      // Only fetches https files on SignalWire (see engagements_fetch_sms_media()).
+      $file_contents = engagements_fetch_sms_media($media_url);
+      if ($file_contents === FALSE) {
+        continue;
+      }
 
       if ($media_type == "text/plain") {
         // The body for whatever reason has been sent as a kookie media attachment.  Add it to the body and skip adding it to media.

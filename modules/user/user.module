@@ -1566,8 +1566,36 @@ function user_permissions_form() {
 function user_permissions_form_submit($form, $form_submit) {
   global $user;
 
-  // Get all of the perms, so later we can make sure that we aren't trying to save an admin_restricted one (if we are not admin).
+  // Get all of the perms, so we only save permissions which are actually defined, and so we
+  // can make sure that we aren't trying to save an admin_restricted one (if we are not admin).
+  $defined_perms = array();
+  $restricted_perms = array();
   $perms = invoke_hook("perm");
+  foreach ($perms as $module => $module_perms) {
+    if (!is_array($module_perms)) {
+      continue;
+    }
+    foreach ($module_perms as $perm_name => $perm_details) {
+      $defined_perms[$perm_name] = TRUE;
+      if (isset($perm_details['admin_restricted']) && intval($perm_details['admin_restricted']) === 1) {
+        $restricted_perms[$perm_name] = TRUE;
+      }
+    }
+  }
+
+  // Only real roles may be given permissions.
+  $valid_rids = array();
+  $res = db_query("SELECT rid FROM roles");
+  while ($cur = db_fetch_array($res)) {
+    $valid_rids[intval($cur["rid"])] = TRUE;
+  }
+
+  // Only user 1 may grant or remove admin_restricted permissions.
+  $bool_is_admin = (intval($user->id) === 1);
+
+  // The permissions to save, keyed by "rid___perm" so each is only saved once.
+  $grants = array();
+  $invalid_count = 0;
 
   $values = $form_submit["values"];
 
@@ -1588,21 +1616,52 @@ function user_permissions_form_submit($form, $form_submit) {
       if (is_array($val)) {
         $cb = current($val);
       }
-      else if (fp_trim($val) != "") {
+      else if (is_string($val) && fp_trim($val) != "") {
         $cb = fp_trim($val);
       }
 
-      if (strstr($cb, "___")) {
-        $temp = explode("___", $cb);
-        $rid = $temp[0];
-        $perm = $temp[1];
-
-        // Okay, save this to our table.
-        db_query("INSERT INTO TEMP_role_permissions (rid, perm)
-                  VALUES (?, ?) ", $rid, $perm);
+      // Checkbox values come from the browser, so they could be anything.
+      if (!is_string($cb) || !strstr($cb, "___")) {
+        continue;
       }
 
+      $temp = explode("___", $cb, 2);
+      $rid = intval($temp[0]);
+      $perm = $temp[1];
+
+      if (!isset($valid_rids[$rid]) || !isset($defined_perms[$perm])) {
+        $invalid_count++;
+        continue;
+      }
+
+      // A non-admin cannot change restricted permissions.  The ones already saved are
+      // kept below, whatever was submitted.
+      if (isset($restricted_perms[$perm]) && !$bool_is_admin) {
+        continue;
+      }
+
+      $grants[$rid . "___" . $perm] = array($rid, $perm);
     }
+  }
+
+  if (!$bool_is_admin) {
+    // Keep the restricted permissions exactly as they were.
+    $res = db_query("SELECT rid, perm FROM role_permissions");
+    while ($cur = db_fetch_array($res)) {
+      if (isset($restricted_perms[$cur["perm"]])) {
+        $grants[intval($cur["rid"]) . "___" . $cur["perm"]] = array(intval($cur["rid"]), $cur["perm"]);
+      }
+    }
+  }
+
+  if ($invalid_count > 0) {
+    watchdog("user", "Permissions form: ignored @count submitted value(s) which were not a valid role and permission.", array("@count" => $invalid_count), WATCHDOG_ERROR);
+  }
+
+  foreach ($grants as $grant) {
+    // Okay, save this to our table.
+    db_query("INSERT INTO TEMP_role_permissions (rid, perm)
+              VALUES (?, ?) ", $grant[0], $grant[1]);
   }
 
   // Copy everything from temp table to production table...
@@ -1971,6 +2030,13 @@ function user_edit_user_form() {
 
   fp_set_page_sub_tabs($tab_array);
 
+  if (!user_may_edit_user_account($user_id)) {
+    $form["mark" . $m++] = array(
+      "value" => "<p>" . t("Only the administrator (user 1) may edit this account.") . "</p>",
+    );
+    return $form;
+  }
+
 
   $user_roles = system_get_roles_for_user($user_id);
   //fpm($user_roles);
@@ -2220,11 +2286,82 @@ function user_edit_user_form() {
 
 
 /**
+ * Returns TRUE if the current user may edit the given user's account.
+ *
+ * Only user 1 may edit user 1.  User 1 bypasses every permission check, so otherwise anyone
+ * with manage_users could take over the site by changing that account's password or roles.
+ *
+ * @param int $target_user_id
+ *   The user_id of the account being edited.
+ *
+ * @return bool
+ *   TRUE if the current user may edit it.
+ */
+function user_may_edit_user_account($target_user_id) {
+  global $user;
+
+  if (intval($target_user_id) === 1 && intval($user->id) !== 1) {
+    return FALSE;
+  }
+
+  return TRUE;
+}
+
+
+/**
+ * Returns the user_id of the faculty/staff account an edit form submission is for.
+ *
+ * The user_id and faculty_cwid are hidden fields, so the browser could change either one.
+ * We only accept them if they agree with each other, and if the current user may edit
+ * that account (see user_may_edit_user_account()).
+ *
+ * @param array $values
+ *   The submitted form values.
+ *
+ * @return int|false
+ *   The user_id (0 for a new user), or FALSE if the submission must be refused.
+ */
+function user_edit_user_form_get_target_user_id($values) {
+  $faculty_cwid = $values["faculty_cwid"] ?? "";
+  $posted_user_id = intval($values["user_id"] ?? 0);
+
+  if (!is_string($faculty_cwid) || trim($faculty_cwid) == "") {
+    return FALSE;
+  }
+
+  if (trim($faculty_cwid) == "new") {
+    // A new user does not have a user_id yet.
+    if ($posted_user_id !== 0) {
+      return FALSE;
+    }
+    return 0;
+  }
+
+  $cwid_user_id = intval(db_get_user_id_from_cwid(trim($faculty_cwid)));
+  if ($cwid_user_id !== $posted_user_id) {
+    return FALSE;
+  }
+
+  if (!user_may_edit_user_account($cwid_user_id)) {
+    return FALSE;
+  }
+
+  return $cwid_user_id;
+}
+
+
+/**
  * Validate handler for editing faculty users.
  */
 function user_edit_user_form_validate($form, $form_state) {
 
   $values = $form_state["values"];
+
+  if (user_edit_user_form_get_target_user_id($values) === FALSE) {
+    watchdog("user_edit", "Refused a faculty/staff user edit: the account ids did not agree, or the account may only be edited by user 1.", array(), WATCHDOG_ERROR);
+    form_error("faculty_cwid", t("This account cannot be edited.  Only the administrator (user 1) may edit the administrator account."));
+    return;
+  }
 
   // If a password was given, make sure it is appropriate.
 
@@ -2291,6 +2428,11 @@ function user_edit_user_form_submit($form, $form_state) {
 
   $values = $form_state["values"];
 
+  // The validate handler checks this too, but never change an account we may not edit.
+  if (user_edit_user_form_get_target_user_id($values) === FALSE) {
+    fp_add_message(t("This account cannot be edited.  Only the administrator (user 1) may edit the administrator account."), "error");
+    return;
+  }
 
   $user_id = intval($values["user_id"]);
   $faculty_cwid = $values["faculty_cwid"];

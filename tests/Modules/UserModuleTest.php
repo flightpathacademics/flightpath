@@ -107,4 +107,161 @@ class UserModuleTest extends FlightPathTestCase {
       db_query('DELETE FROM roles WHERE rid = ?', array($roleId));
     }
   }
+
+  /**
+   * Confirms only user 1 may edit user 1 (FP-20), while other accounts stay editable.
+   */
+  public function testOnlyUserOneMayEditUserOne(): void {
+    global $user;
+    $originalUser = clone $user;
+
+    try {
+      $user->id = 16;
+      $this->assertFalse(user_may_edit_user_account(1));
+      $this->assertFalse(user_may_edit_user_account('1'));
+      $this->assertTrue(user_may_edit_user_account(17));
+      $this->assertTrue(user_may_edit_user_account(0));
+
+      $user->id = 1;
+      $this->assertTrue(user_may_edit_user_account(1));
+    }
+    finally {
+      $user = $originalUser;
+    }
+  }
+
+  /**
+   * Ensures the faculty/staff edit form refuses user 1 for other editors, and refuses
+   * hidden user_id / faculty_cwid values which do not agree with each other.
+   */
+  public function testEditUserFormRefusesAdminAndMismatchedAccountIds(): void {
+    global $user;
+    $originalUser = clone $user;
+
+    try {
+      $user->id = 16;
+
+      // User 1 is the faculty member with CWID "1".
+      $this->assertFalse(user_edit_user_form_get_target_user_id(array('faculty_cwid' => '1', 'user_id' => '1')));
+
+      // The ids must agree: CWID 9999997 is user 17.
+      $this->assertFalse(user_edit_user_form_get_target_user_id(array('faculty_cwid' => '9999997', 'user_id' => '1')));
+      $this->assertFalse(user_edit_user_form_get_target_user_id(array('faculty_cwid' => '9999997', 'user_id' => '16')));
+
+      // A new user does not have a user_id yet.
+      $this->assertFalse(user_edit_user_form_get_target_user_id(array('faculty_cwid' => 'new', 'user_id' => '1')));
+      $this->assertSame(0, user_edit_user_form_get_target_user_id(array('faculty_cwid' => 'new', 'user_id' => '')));
+
+      // Missing or non-string CWIDs are refused.
+      $this->assertFalse(user_edit_user_form_get_target_user_id(array('user_id' => '17')));
+      $this->assertFalse(user_edit_user_form_get_target_user_id(array('faculty_cwid' => array('9999997'), 'user_id' => '17')));
+
+      // An ordinary edit is allowed.
+      $this->assertSame(17, user_edit_user_form_get_target_user_id(array('faculty_cwid' => '9999997', 'user_id' => '17')));
+
+      // User 1 may edit itself.
+      $user->id = 1;
+      $this->assertSame(1, user_edit_user_form_get_target_user_id(array('faculty_cwid' => '1', 'user_id' => '1')));
+    }
+    finally {
+      $user = $originalUser;
+    }
+  }
+
+  /**
+   * Confirms the student edit form allows new and ordinary student accounts, and
+   * refuses a submission without a student CWID.
+   */
+  public function testEditStudentFormChecksTargetAccount(): void {
+    if (!function_exists('user_edit_student_user_form_may_edit')) {
+      require_once __DIR__ . '/../../modules/user/user.student.inc';
+    }
+
+    global $user;
+    $originalUser = clone $user;
+
+    try {
+      $user->id = 16;
+
+      $this->assertTrue(user_edit_student_user_form_may_edit(array('student_cwid' => 'new')));
+      $this->assertTrue(user_edit_student_user_form_may_edit(array('student_cwid' => '999999999')));
+      $this->assertFalse(user_edit_student_user_form_may_edit(array('student_cwid' => '')));
+      $this->assertFalse(user_edit_student_user_form_may_edit(array('student_cwid' => array('999999999'))));
+    }
+    finally {
+      $user = $originalUser;
+    }
+  }
+
+  /**
+   * Ensures the permissions form only saves real role/permission pairs, and only
+   * user 1 can grant or remove admin_restricted permissions (FP-19).
+   */
+  public function testPermissionsSubmitEnforcesRestrictedAndValidGrants(): void {
+    global $user;
+    $originalUser = clone $user;
+
+    $saved = array();
+    $res = db_query('SELECT rid, perm FROM role_permissions');
+    while ($cur = db_fetch_array($res)) {
+      $saved[] = $cur;
+    }
+
+    try {
+      db_query('DELETE FROM role_permissions');
+      // A restricted permission which user 1 granted earlier.
+      db_query("INSERT INTO role_permissions (rid, perm) VALUES (3, 'execute_php')");
+
+      // A non-admin editor tries to grant restricted, unknown and invalid permissions.
+      $user->id = 16;
+      $formState = array('values' => array(
+        'perm_cb_1' => array('3___view_comments' => '3___view_comments'),
+        'perm_cb_2' => array('2___execute_php' => '2___execute_php'),
+        'perm_cb_3' => array('3___not_a_real_permission' => '3___not_a_real_permission'),
+        'perm_cb_4' => array('999___view_comments' => '999___view_comments'),
+        'perm_cb_5' => array(array('nested')),
+      ));
+      user_permissions_form_submit(array(), $formState);
+
+      $grants = $this->getRolePermissionGrants();
+      $this->assertContains('3___view_comments', $grants);
+      $this->assertContains('3___execute_php', $grants); // kept, though not submitted
+      $this->assertNotContains('2___execute_php', $grants);
+      $this->assertNotContains('3___not_a_real_permission', $grants);
+      $this->assertNotContains('999___view_comments', $grants);
+
+      // User 1 may remove restricted permissions.
+      $user->id = 1;
+      $formState = array('values' => array(
+        'perm_cb_1' => array('3___view_comments' => '3___view_comments'),
+      ));
+      user_permissions_form_submit(array(), $formState);
+
+      $this->assertSame(array('3___view_comments'), $this->getRolePermissionGrants());
+    }
+    finally {
+      $user = $originalUser;
+      db_query('DELETE FROM role_permissions');
+      foreach ($saved as $row) {
+        db_query('INSERT INTO role_permissions (rid, perm) VALUES (?, ?)', array($row['rid'], $row['perm']));
+      }
+    }
+  }
+
+  /**
+   * Returns every role_permissions row as "rid___perm", sorted.
+   *
+   * @return array
+   *   The saved grants.
+   */
+  private function getRolePermissionGrants(): array {
+    $grants = array();
+    $res = db_query('SELECT rid, perm FROM role_permissions');
+    while ($cur = db_fetch_array($res)) {
+      $grants[] = intval($cur['rid']) . '___' . $cur['perm'];
+    }
+    sort($grants);
+
+    return $grants;
+  }
 }

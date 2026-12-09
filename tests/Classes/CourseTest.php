@@ -202,6 +202,37 @@ class CourseTest extends FlightPathTestCase
 
 
 
+  /**
+   * A forced catalog year is passed to the database as a value, never as part of the
+   * query (FP-34).  "2030' OR '1'='1" used to make the fallback queries match any course.
+   * As a value it is compared as 2030, and course 181405 only exists for 2020.
+   */
+  public function testForcedCatalogYearIsBoundAsQueryValue()
+  {
+    $course = new Course("", false, null, true);
+    $course->course_id = 181405;
+    $course->catalog_year = "2030' OR '1'='1";
+
+    $course->load_descriptive_data(false, true, false, true, true);
+
+    $this->assertSame('', $course->title); // no course row should have been found
+  }
+
+  /**
+   * A forced catalog year which exists still loads the course after binding the value.
+   */
+  public function testForcedCatalogYearStillLoadsMatchingCourse()
+  {
+    $course = new Course("", false, null, true);
+    $course->course_id = 181405;
+    $course->catalog_year = 2020;
+
+    $course->load_descriptive_data(false, true, false, true, true);
+
+    $this->assertSame("Principles of Real Estate", $course->title);
+    $this->assertSame("FINA", $course->subject_id);
+  }
+
 } // class
 
 

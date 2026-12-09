@@ -291,4 +291,54 @@ class EngagementsTest extends FlightPathTestCase {
     $this->assertArrayHasKey('can_send_mass_sms', $permissions);
     $this->assertTrue($permissions['administer_engagements']['admin_restricted']);
   }
+
+  /**
+   * Ensures SMS media is only fetched from https addresses on SignalWire, and that
+   * redirects may not lead to this server, the local network, or cloud metadata (FP-12).
+   * Every case here is refused before any network request is made.
+   */
+  public function testSmsMediaUrlRefusesUnsafeAddresses(): void {
+    $this->assertFalse(engagements_sms_media_url_is_allowed('file:///etc/passwd'));
+    $this->assertFalse(engagements_sms_media_url_is_allowed('http://files.signalwire.com/a.jpg'));
+    $this->assertFalse(engagements_sms_media_url_is_allowed('https://user:pass@files.signalwire.com/a.jpg'));
+    $this->assertFalse(engagements_sms_media_url_is_allowed('https://files.signalwire.com:8443/a.jpg'));
+    $this->assertFalse(engagements_sms_media_url_is_allowed('https://signalwire.com.evil.example/a.jpg'));
+    $this->assertFalse(engagements_sms_media_url_is_allowed(''));
+    $this->assertFalse(engagements_sms_media_url_is_allowed(array('https://files.signalwire.com/a.jpg')));
+
+    // Redirect targets need not be on SignalWire, but must be public.
+    $this->assertFalse(engagements_sms_media_url_is_allowed('https://127.0.0.1/a.jpg', FALSE));
+    $this->assertFalse(engagements_sms_media_url_is_allowed('https://169.254.169.254/latest/meta-data/', FALSE));
+    $this->assertFalse(engagements_sms_media_url_is_allowed('https://10.0.0.5/a.jpg', FALSE));
+    $this->assertFalse(engagements_sms_media_url_is_allowed('https://192.168.1.10/a.jpg', FALSE));
+    $this->assertFalse(engagements_sms_media_url_is_allowed('https://[::1]/a.jpg', FALSE));
+  }
+
+  /**
+   * Confirms a non-SignalWire host is refused unless it is the configured SignalWire space.
+   */
+  public function testSmsMediaUrlRequiresSignalwireHost(): void {
+    $original = variable_get('sms_space_url', NULL);
+
+    try {
+      variable_set('sms_space_url', '');
+      $this->assertFalse(engagements_sms_media_url_is_allowed('https://example.com/a.jpg'));
+    }
+    finally {
+      if ($original === NULL) {
+        variable_delete('sms_space_url');
+      }
+      else {
+        variable_set('sms_space_url', $original);
+      }
+    }
+  }
+
+  /**
+   * Ensures a refused media URL is never fetched.
+   */
+  public function testFetchSmsMediaRefusesLocalFiles(): void {
+    $this->assertFalse(engagements_fetch_sms_media('file:///etc/passwd'));
+    $this->assertFalse(engagements_fetch_sms_media('https://127.0.0.1/a.jpg'));
+  }
 }

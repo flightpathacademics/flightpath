@@ -859,6 +859,13 @@ function user_edit_student_user_form() {
     fp_set_title(t("Create New Student User"));
   }
 
+  if (!user_may_edit_user_account($user_id)) {
+    $form["mark" . $m++] = array(
+      "value" => "<p>" . t("Only the administrator (user 1) may edit this account.") . "</p>",
+    );
+    return $form;
+  }
+
   $form["user_id"] = array(
     "type" => "hidden",
     "value" => $user_id,
@@ -1142,9 +1149,43 @@ function user_edit_student_user_form() {
 
 
 /**
+ * Returns TRUE if the current user may edit the student account a submission is for.
+ *
+ * The student_cwid is a hidden field, so it comes from the browser.  Only user 1 may edit
+ * user 1 (see user_may_edit_user_account()).
+ *
+ * @param array $values
+ *   The submitted form values.
+ *
+ * @return bool
+ *   TRUE if the submission may be processed.
+ */
+function user_edit_student_user_form_may_edit($values) {
+  $student_cwid = $values["student_cwid"] ?? "";
+
+  if (!is_string($student_cwid) || trim($student_cwid) == "") {
+    return FALSE;
+  }
+
+  if (trim($student_cwid) == "new") {
+    return TRUE;
+  }
+
+  return user_may_edit_user_account(db_get_user_id_from_cwid(trim($student_cwid), "student"));
+}
+
+
+/**
  * Validate handler for editing student users.
  */
 function user_edit_student_user_form_validate($form, $form_state) {
+
+  if (!user_edit_student_user_form_may_edit($form_state["values"])) {
+    watchdog("user_edit", "Refused a student user edit: the account may only be edited by user 1.", array(), WATCHDOG_ERROR);
+    form_error("student_cwid", t("This account cannot be edited.  Only the administrator (user 1) may edit the administrator account."));
+    return;
+  }
+
   
   $values = $form_state["values"];
   
@@ -1214,6 +1255,12 @@ function user_edit_student_user_form_submit($form, $form_state) {
         
   
   $values = $form_state["values"];
+
+  // The validate handler checks this too, but never change an account we may not edit.
+  if (!user_edit_student_user_form_may_edit($values)) {
+    fp_add_message(t("This account cannot be edited.  Only the administrator (user 1) may edit the administrator account."), "error");
+    return;
+  }
 
   //fpm($values);
   $user_id = $values["user_id"];

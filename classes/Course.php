@@ -1589,10 +1589,14 @@ class Course extends stdClass
       $this->catalog_year = $earliest_catalog_year;
     }
 
+    // The catalog year can come from the request (for example, de_catalog_year in the
+    // course editor), so it is passed to the queries below as a bound parameter.
     $cat_line = "";
+    $cat_args = array();
     if ($bool_force_catalog_year == true)
     {
-      $cat_line = " AND catalog_year = '$this->catalog_year' ";
+      $cat_line = " AND catalog_year = ? ";
+      $cat_args[] = $this->catalog_year;
     }
 
 
@@ -1679,9 +1683,9 @@ class Course extends stdClass
               AND subject_id != ''
               AND delete_flag = 0
               $exclude_line
-              AND catalog_year <= '$setting_current_catalog_year'
+              AND catalog_year <= ?
               $cat_line
-              ORDER BY `catalog_year` DESC LIMIT 1", $this->course_id);
+              ORDER BY `catalog_year` DESC LIMIT 1", array_merge(array($this->course_id, $setting_current_catalog_year), $cat_args));
         $cur = $db->db_fetch_array($res2);
 
         if ($db->db_num_rows($res2) < 1)
@@ -1697,9 +1701,9 @@ class Course extends stdClass
               WHERE course_id = ?
               AND subject_id != ''
               AND delete_flag = 0
-              AND catalog_year <= '$setting_current_catalog_year'
+              AND catalog_year <= ?
               $cat_line
-              ORDER BY `catalog_year` DESC LIMIT 1", $this->course_id);
+              ORDER BY `catalog_year` DESC LIMIT 1", array_merge(array($this->course_id, $setting_current_catalog_year), $cat_args));
           $cur = $db->db_fetch_array($res3);
 
         }

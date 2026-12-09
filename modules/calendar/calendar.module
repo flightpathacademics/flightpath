@@ -76,7 +76,9 @@ function calendar_menu() {
     'title' => t('Appointment Scheduled Successfully'),
     'page_callback' => 'calendar_display_schedule_appointment_completed_page',
     'page_arguments' => array(1),
-    'access_callback' => TRUE,
+    // Only the appointment's student or faculty member, logged in, may see its details.
+    'access_callback' => 'calendar_can_view_appointment_completed_page',
+    'access_arguments' => array(1),
     'type' => MENU_TYPE_NORMAL_ITEM,
   );
 
@@ -822,6 +824,54 @@ function calendar_perm() {
   return $arr;
 }
 
+
+
+/**
+ * Access callback for the "appointment scheduled" page.
+ *
+ * The page shows the appointment's details (names, time, comments, and any video meeting
+ * link), so it is only shown to a logged-in user who is that appointment's student or
+ * faculty member.
+ *
+ * @param string $appointment_cid
+ *   The appointment's content id, from the URL.
+ *
+ * @return bool
+ *   TRUE if the current user may see the page.
+ */
+function calendar_can_view_appointment_completed_page($appointment_cid) {
+  global $user;
+
+  // Must be logged in.
+  if (!isset($user) || !is_object($user) || intval($user->id ?? 0) === 0 || trim((string) ($user->cwid ?? '')) === '') {
+    return FALSE;
+  }
+
+  $cid = intval($appointment_cid);
+  if ($cid <= 0) {
+    return FALSE;
+  }
+
+  $content = content_load($cid);
+  if (!$content || !is_object($content) || ($content->type ?? '') !== 'appointment') {
+    return FALSE;
+  }
+
+  $cwid = (string) $user->cwid;
+  $student_cwid = (string) ($content->field__student_id['value'] ?? '');
+  $faculty_cwid = (string) ($content->field__faculty_id['value'] ?? '');
+
+  // A student and a faculty member may share a CWID, so match on the kind of user too.
+  if (!empty($user->is_student) && $student_cwid !== '' && $student_cwid === $cwid) {
+    return TRUE;
+  }
+
+  if (!empty($user->is_faculty) && $faculty_cwid !== '' && $faculty_cwid === $cwid) {
+    return TRUE;
+  }
+
+  return FALSE;
+}
 
 
 /**

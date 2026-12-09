@@ -224,6 +224,98 @@ class CalendarTest extends FlightPathTestCase {
     $this->assertSame('plain text', calendar_ics_escape('plain text'));
   }
 
+  /**
+   * Put an appointment object into the content cache.
+   */
+  private function setAppointment(int $cid, string $type, string $student_cwid, string $faculty_cwid): void {
+    $c = new stdClass();
+    $c->cid = $cid;
+    $c->type = $type;
+    $c->field__student_id = array('value' => $student_cwid);
+    $c->field__faculty_id = array('value' => $faculty_cwid);
+    $c->field__appointment_msg = array('value' => 'details', 'display_value' => 'details');
+    $GLOBALS['content_cache'][$cid] = $c;
+  }
+
+  /**
+   * Set the current user for an access check.
+   */
+  private function setCurrentUser(int $id, string $cwid, bool $is_student, bool $is_faculty): void {
+    global $user;
+    $user->id = $id;
+    $user->cwid = $cwid;
+    $user->is_student = $is_student;
+    $user->is_faculty = $is_faculty;
+  }
+
+  /**
+   * The appointment-completed page needs a logged-in user who is the appointment's
+   * student or faculty member (FP-15).
+   */
+  public function testAppointmentCompletedPageOnlyForConnectedUsers(): void {
+    global $user;
+    $original_user = clone $user;
+    $cid = 990002;
+
+    try {
+      $this->setAppointment($cid, 'appointment', '999999999', '9999998');
+
+      // Anonymous.
+      $this->setCurrentUser(0, '', FALSE, FALSE);
+      $this->assertFalse(calendar_can_view_appointment_completed_page($cid));
+
+      // The appointment's student and faculty member.
+      $this->setCurrentUser(661, '999999999', TRUE, FALSE);
+      $this->assertTrue(calendar_can_view_appointment_completed_page($cid));
+      $this->assertTrue(calendar_can_view_appointment_completed_page((string) $cid));
+      $this->setCurrentUser(16, '9999998', FALSE, TRUE);
+      $this->assertTrue(calendar_can_view_appointment_completed_page($cid));
+
+      // Someone else, and a faculty member who only shares the student's CWID.
+      $this->setCurrentUser(660, '9999999', TRUE, FALSE);
+      $this->assertFalse(calendar_can_view_appointment_completed_page($cid));
+      $this->setCurrentUser(17, '999999999', FALSE, TRUE);
+      $this->assertFalse(calendar_can_view_appointment_completed_page($cid));
+
+      // Bad ids are refused.
+      $this->setCurrentUser(661, '999999999', TRUE, FALSE);
+      $this->assertFalse(calendar_can_view_appointment_completed_page(0));
+      $this->assertFalse(calendar_can_view_appointment_completed_page('abc'));
+    }
+    finally {
+      $user = $original_user;
+    }
+  }
+
+  /**
+   * Content which is not an appointment is never shown through this page.
+   */
+  public function testAppointmentCompletedPageRefusesOtherContentTypes(): void {
+    global $user;
+    $original_user = clone $user;
+    $cid = 990003;
+
+    try {
+      $this->setAppointment($cid, 'engagement', '999999999', '9999998');
+      $this->setCurrentUser(661, '999999999', TRUE, FALSE);
+      $this->assertFalse(calendar_can_view_appointment_completed_page($cid));
+    }
+    finally {
+      $user = $original_user;
+    }
+  }
+
+  /**
+   * Confirms the route uses the record-level access callback instead of being public.
+   */
+  public function testAppointmentCompletedRouteUsesAccessCallback(): void {
+    $items = calendar_menu();
+    $item = $items['schedule-appointment-completed/%'];
+
+    $this->assertSame('calendar_can_view_appointment_completed_page', $item['access_callback']);
+    $this->assertSame(array(1), $item['access_arguments']);
+  }
+
 
 
 }
