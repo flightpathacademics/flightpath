@@ -12,6 +12,9 @@ FlightPath 7.x Changelog
 
   Hardened $_GET['destination'] to not allow outside destinations.
 
+  For new installs, modified auto-generated cron token and encryption
+  key to use random_bytes() and random_int().
+
 
 2026-11-12
   Added missing calls to invoke_hook for hook_user_login at appropriate points.  Same for

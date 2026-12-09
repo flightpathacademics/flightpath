@@ -76,13 +76,24 @@ die;
 
 
 
-// See: https://stackoverflow.com/questions/4356289/php-random-string-generator
+/**
+ * Returns a random string, suitable for a secret such as the encryption key string.
+ *
+ * Uses random_int() (a cryptographically secure generator), not mt_rand(), whose
+ * small seed would make every generated string guessable.
+ *
+ * @param int $length
+ *   How many characters to return.
+ *
+ * @return string
+ *   The random string.
+ */
 function install_get_random_string($length = 99) {
   $characters = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!@^&#%*';
   $charlen = strlen($characters);
   $random_string = '';
   for ($i = 0; $i < $length; $i++) {
-      $random_string .= $characters[mt_rand(0, $charlen - 1)];
+      $random_string .= $characters[random_int(0, $charlen - 1)];
   }
 
   return $random_string;
@@ -175,7 +186,7 @@ function install_perform_install() {
   $settings_template = str_replace("%DB_NAME%", $db_name, $settings_template);
   $settings_template = str_replace("%DB_USER%", $db_user, $settings_template);
   $settings_template = str_replace("%DB_PASS%", $db_pass, $settings_template);
-  $settings_template = str_replace("%CRON_SECURITY_TOKEN%", md5(time()), $settings_template);
+  $settings_template = str_replace("%CRON_SECURITY_TOKEN%", bin2hex(random_bytes(32)), $settings_template);
   $settings_template = str_replace("%ENCRYPTION_KEY_STRING%", install_get_random_string(99) , $settings_template);
 
   // Attempt to figure out the file_system_path based on __FILE__

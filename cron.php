@@ -14,8 +14,14 @@
 
 require_once("bootstrap.inc");
 
-$token = (string) trim($_REQUEST["t"] ?? '');
-if ($token == '' || $token != @$GLOBALS["fp_system_settings"]["cron_security_token"]) {
+$token = $_REQUEST["t"] ?? '';
+if (!is_string($token)) {
+  $token = '';
+}
+$token = trim($token);
+$site_cron_token = (string) ($GLOBALS["fp_system_settings"]["cron_security_token"] ?? '');
+// Compare in constant time, so response timing does not reveal the token.
+if ($token == '' || $site_cron_token == '' || !hash_equals($site_cron_token, $token)) {
 
   watchdog('access_denied', 'Cron security token does not match this site\'s settings', array(), WATCHDOG_DEBUG);
 
