@@ -437,6 +437,44 @@ class ThemeTest extends FlightPathTestCase
     $this->assertStringContainsString('value', $result);
   }
 
+  /**
+   * Verifies that a menu link to a route marked token_required carries the
+   * per-session token for that route, so the link works when clicked.
+   */
+  public function testFpRenderMenuItemAddsTokenToTokenRequiredLinks()
+  {
+    $item = [
+      'path' => 'admin-tools/clear-cache',
+      'title' => 'Clear all cache',
+      'description' => 'Clears the cache.',
+      'page_settings' => [
+        'token_required' => TRUE,
+      ],
+    ];
+
+    $html = fp_render_menu_item($item, FALSE);
+
+    $this->assertStringContainsString('token=' . fp_get_token('admin-tools/clear-cache'), $html);
+  }
+
+  /**
+   * Verifies that ordinary menu links do not get a token.
+   */
+  public function testFpRenderMenuItemOmitsTokenFromOrdinaryLinks()
+  {
+    $item = [
+      'path' => 'admin/config/status',
+      'title' => 'System status',
+      'description' => 'Shows the system status.',
+      'page_settings' => [],
+    ];
+
+    $html = fp_render_menu_item($item, FALSE);
+
+    $this->assertStringContainsString('admin/config/status', $html);
+    $this->assertStringNotContainsString('token=', $html);
+  }
+
 
 
 

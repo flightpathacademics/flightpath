@@ -132,6 +132,22 @@ function menu_check_user_access($router_item) {
 
 
 
+/**
+ * Returns the "token=..." query string needed to visit a router path which has
+ * "token_required" set in its page_settings.
+ *
+ * @param string $router_path
+ *   The path exactly as defined in hook_menu, including any wildcards.
+ *   Ex: "student-files/handle-delete/%/%"
+ *
+ * @return string
+ *   Ex: "token=abc123..."
+ */
+function menu_get_token_query($router_path) {
+  return "token=" . fp_get_token($router_path);
+}
+
+
 function menu_execute_page_request($path = "") {
 
   if ($path == "") {
@@ -160,6 +176,17 @@ function menu_execute_page_request($path = "") {
     // Let's figure out if the user has access to this menu item or not.
     if (menu_check_user_access($router_item)) {
 
+      // Pages which perform an action when visited (like deleting something) can require a
+      // per-session token in the URL, so another site cannot trick the user into visiting them.
+      // The token is fp_get_token() of the router path.  See menu_get_token_query().
+      if (!empty($router_item["page_settings"]["token_required"])) {
+        if (!fp_token_is_valid($_GET["token"] ?? "", $router_item["path"])) {
+          watchdog("menu", "Missing or invalid token for path @path.", array("@path" => $router_item["path"]), WATCHDOG_ERROR);
+          die(t("Sorry, but you have encountered an error.  This request was flagged
+                as possibly being an invalid or forged request.  This may constitute a bug
+                in the system.  Please report this error to your Systems Administrator."));
+        }
+      }
 
 
       if ($router_item['file'] != "") {

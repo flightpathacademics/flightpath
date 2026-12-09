@@ -379,6 +379,7 @@ function system_menu() {
     "type" => MENU_TYPE_NORMAL_ITEM,
     "page_settings" => array(
       "menu_icon" => fp_get_module_path('system') . "/icons/arrow_refresh.png",
+      "token_required" => TRUE,
     ),
   );
 
@@ -461,6 +462,7 @@ function system_menu() {
     "access_arguments" => array("run_cron"),
     "page_settings" => array(
       "menu_icon" => fp_get_module_path('system') . "/icons/clock.png",
+      "token_required" => TRUE,
     ),
     "type" => MENU_TYPE_NORMAL_ITEM,
   );
@@ -566,6 +568,7 @@ function system_menu() {
     "type" => MENU_TYPE_NORMAL_ITEM,
     "page_settings" => array(
       "menu_icon" => fp_get_module_path('system') . "/icons/arrow_refresh.png",
+      "token_required" => TRUE,
     ),
   );
 
@@ -2239,7 +2242,7 @@ function system_settings_form() {
     'description' => t('This setting allows you to permanently "hide" the above tabs by simply checking them. If checked,
                         they will not be available to faculty, staff, or students, regardless of permission settings.
                         <br>If unsure, <strong>uncheck all boxes</strong> to leave them enabled (default).
-                        <br>If changing this value, you must ') . l(t('clear menu cache'), 'admin/config/clear-menu-cache') . ' ' . t('after saving.'),
+                        <br>If changing this value, you must ') . l(t('clear menu cache'), 'admin/config/clear-menu-cache', menu_get_token_query('admin/config/clear-menu-cache')) . ' ' . t('after saving.'),
   );
 
 

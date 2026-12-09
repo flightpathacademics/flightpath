@@ -69,6 +69,17 @@ class CommentsTest extends FlightPathTestCase {
   }
 
   /**
+   * Confirms deleting a comment, which runs on a plain GET link, requires a
+   * per-session token, while displaying comments does not.
+   */
+  public function testMenuRequiresTokenForDeleteComment(): void {
+    $items = comments_menu();
+
+    $this->assertTrue(!empty($items['comments/delete-comment']['page_settings']['token_required']));
+    $this->assertTrue(empty($items['comments/popup-display-comment']['page_settings']['token_required']));
+  }
+
+  /**
    * Ensures a new comment is tied to the student being advised and the
    * school's current advising term, preventing comments from being misfiled.
    */

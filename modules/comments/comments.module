@@ -32,6 +32,10 @@ function comments_menu() {
   $items["comments/delete-comment"] = array(
     "page_callback" => "comments_perform_delete_comment",
     "access_arguments" => array("can_save_comments"),
+    "page_settings" => array(
+      // Deleting by GET link, so require fp_get_token("comments/delete-comment") in the URL.
+      "token_required" => TRUE,
+    ),
     "type" => MENU_TYPE_CALLBACK,
   );
 
@@ -164,8 +168,10 @@ function comments_perform_delete_comment() {
   watchdog("comments", "deleted comment for:$current_student_id, comment_id:$comment_id", array());
 
 
-  if (@$_GET["destination"] != "") {
-    fp_goto($_GET["destination"]);
+  // Only follow an internal destination, never an outside URL.
+  $destination = $_GET["destination"] ?? "";
+  if (is_string($destination) && $destination != "" && strpos($destination, "://") === FALSE && substr($destination, 0, 2) != "//") {
+    fp_goto($destination);
   }
   else {
     fp_goto("comments");
@@ -301,7 +307,7 @@ function comments_ajax_generate_advising_summary() {
   $student_id = filter_untrusted_input(@$_POST["current_student_id"]);
   $form_token = trim((string) @$_POST["form_token"]);
 
-  if (!hash_equals(md5("comments_comment_form" . fp_token()), $form_token)) {
+  if (!fp_token_is_valid($form_token, "comments_comment_form")) {
     $rtn["error"] = t("The summary request could not be validated.  Please reload the page and try again.");
     watchdog("comments", "Invalid form token while generating advising-session summary.", array(), WATCHDOG_ERROR);
   }
@@ -427,6 +433,8 @@ function comments_display_main() {
   $rtn = "";
 
   fp_add_js(fp_get_module_path("comments") . "/js/comments.js");
+  // comments.js adds this token to its "delete comment" links.
+  fp_add_js(array("commentsDeleteToken" => fp_get_token("comments/delete-comment")), "setting");
   fp_add_css(fp_get_module_path("comments") . "/css/comments.css");
 
   if (user_has_permission("can_save_comments")) {

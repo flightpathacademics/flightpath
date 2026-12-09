@@ -601,7 +601,7 @@ function audit_display_audit() {
 
         // We will use the comment module's delete function for this, and tell it to
         // redirect back here by setting the destination=audit.
-        $js_action = 'window.location=FlightPath.settings.basePath + "/comments/delete-comment&current_student_id=' . $student->student_id . '&comment_id=' . $comment['id'] . '&destination=audit";';
+        $js_action = 'window.location=FlightPath.settings.basePath + "/comments/delete-comment&current_student_id=' . $student->student_id . '&comment_id=' . $comment['id'] . '&destination=audit&token=' . fp_get_token("comments/delete-comment") . '";';
         $delete_link = fp_get_js_confirm_link(t("Are you sure you wish to delete this comment?\nThis action cannot be undone."), $js_action, "Delete?");
       }
     }

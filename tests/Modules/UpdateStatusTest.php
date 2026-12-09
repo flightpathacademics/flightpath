@@ -21,6 +21,7 @@ class UpdateStatusTest extends FlightPathTestCase {
       'update_status_need_updates_modules',
       'update_status_need_updates_release_types',
       'update_status_last_run',
+      'update_status_site_id',
     ) as $name) {
       $this->originalVariables[$name] = array(
         'exists' => variable_exists($name),
@@ -122,6 +123,33 @@ class UpdateStatusTest extends FlightPathTestCase {
       $query['modules']['lassie']
     );
     $this->assertArrayNotHasKey('comments', $query['modules']);
+  }
+
+  /**
+   * Confirms the site id is random, created once and then reused, and has
+   * nothing to do with the secret site token.
+   */
+  public function testSiteIdIsRandomStableAndSeparateFromSiteToken(): void {
+    variable_delete('update_status_site_id');
+
+    $site_id = update_status_get_site_id();
+
+    $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $site_id);
+    $this->assertSame($site_id, update_status_get_site_id());
+    $this->assertSame($site_id, variable_get('update_status_site_id', ''));
+    $this->assertNotSame(fp_token(), $site_id);
+  }
+
+  /**
+   * Ensures the update check identifies the site with the site id under the
+   * existing st= parameter, and never sends the secret site token.
+   */
+  public function testInstallStatusUrlSendsSiteIdInsteadOfSiteToken(): void {
+    $url = update_status_get_install_status_url();
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+    $this->assertSame(update_status_get_site_id(), $query['st']);
+    $this->assertStringNotContainsString(fp_token(), $url);
   }
 
   /**

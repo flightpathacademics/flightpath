@@ -56,6 +56,10 @@ function student_files_menu() {
     "page_arguments" => array(2, 3),
     "access_callback" => "student_files_user_may_delete_student_file",
     "access_arguments" => array(2, 3),  
+    "page_settings" => array(
+      // Deleting by GET link, so require a token in the URL.  See menu_get_token_query().
+      "token_required" => TRUE,
+    ),
     "type" => MENU_TYPE_CALLBACK,
   );
 
@@ -817,7 +821,7 @@ function student_files_content_alter(&$render, $content_id) {
       $del_link = "";
       if (student_files_user_may_delete_student_file($student_id, $fid)) {
         $del_link = "<span class='student-files-delete'>" . fp_get_js_confirm_link("Are you sure you wish to delete this file? This action cannot be undone.", 
-                            "window.location=\"" . fp_url("student-files/handle-delete/$student_id/$fid") . "\"", "<i class='fa fa-remove'></i>", "action-link-remove", t("Delete?")) . "</span>";
+                            "window.location=\"" . fp_url("student-files/handle-delete/$student_id/$fid", menu_get_token_query("student-files/handle-delete/%/%")) . "\"", "<i class='fa fa-remove'></i>", "action-link-remove", t("Delete?")) . "</span>";
       }
             
       $html .= "<tr class='$row_class'>

@@ -629,6 +629,170 @@ class RenderTest extends FlightPathTestCase
     $this->assertArrayHasKey('form_two', $_SESSION['fp_form_submissions']);
     $this->assertSame('Alex', $_SESSION['fp_form_submissions']['form_two']['values']['name']);
   }
+
+  /**
+   * Verifies that fp_form_build_save() stores the build in the session under
+   * a new random id each time, and fp_form_build_load() returns it.
+   */
+  public function testFormBuildSaveReturnsRandomIdAndLoadReturnsBuild()
+  {
+    $build = [
+      'callback' => 'render_test_token_form',
+      'form_type' => 'normal',
+      'form_path' => 'render-test/form',
+      'form_q' => 'render-test/form',
+      'form_params' => ['one'],
+      'form_include' => '',
+      'default_redirect_path' => 'render-test/form',
+      'default_redirect_query' => '',
+    ];
+
+    $id = fp_form_build_save($build);
+    $second_id = fp_form_build_save($build);
+
+    $this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $id);
+    $this->assertNotSame($id, $second_id);
+
+    $loaded = fp_form_build_load($id);
+
+    $this->assertIsArray($loaded);
+    $this->assertSame('render_test_token_form', $loaded['callback']);
+    $this->assertSame(['one'], $loaded['form_params']);
+    $this->assertSame('render-test/form', $loaded['form_path']);
+    $this->assertIsInt($loaded['created']);
+  }
+
+  /**
+   * Verifies that unknown, empty, non-string and corrupted build ids are
+   * rejected, which is what sends a forged submission to the expired-form path.
+   */
+  public function testFormBuildLoadRejectsUnknownOrMalformedIds()
+  {
+    $this->assertFalse(fp_form_build_load(''));
+    $this->assertFalse(fp_form_build_load(NULL));
+    $this->assertFalse(fp_form_build_load(['abc']));
+    $this->assertFalse(fp_form_build_load(bin2hex(random_bytes(16))));
+
+    $_SESSION['fp_form_builds']['not-an-array'] = 'system';
+
+    $this->assertFalse(fp_form_build_load('not-an-array'));
+  }
+
+  /**
+   * Verifies that only the newest 100 builds are kept, so the session cannot
+   * grow without limit.
+   */
+  public function testFormBuildSaveKeepsOnlyNewestBuilds()
+  {
+    $oldest = fp_form_build_save(['callback' => 'oldest']);
+
+    $ids = [];
+    for ($i = 0; $i < 100; $i++) {
+      $ids[] = fp_form_build_save(['callback' => 'form_' . $i]);
+    }
+
+    $this->assertCount(100, $_SESSION['fp_form_builds']);
+    $this->assertFalse(fp_form_build_load($oldest));
+    $this->assertSame('form_0', fp_form_build_load($ids[0])['callback']);
+    $this->assertSame('form_99', fp_form_build_load($ids[99])['callback']);
+  }
+
+  /**
+   * Verifies that fp_render_form() stores how to process the form in the
+   * session, and the page carries only the random build id, the callback
+   * name, a per-session token and the current student id.
+   */
+  public function testRenderFormStoresProcessingDetailsServerSide()
+  {
+    $original_item = $GLOBALS['fp_current_menu_router_item'] ?? NULL;
+
+    try {
+      $_GET = [
+        'q' => 'render-test/form',
+        'tab' => '2',
+      ];
+      $_REQUEST = $_GET;
+      $GLOBALS['fp_current_menu_router_item'] = [
+        'path' => 'render-test/form',
+        'title' => '',
+        'file' => 'modules/system/system.module',
+      ];
+
+      $html = fp_render_form('render_test_token_form', 'normal', 'param-one');
+
+      $this->assertSame(1, preg_match("/name='form_build_id' value='([0-9a-f]{32})'/", $html, $matches));
+
+      $build = fp_form_build_load($matches[1]);
+
+      $this->assertIsArray($build);
+      $this->assertSame('render_test_token_form', $build['callback']);
+      $this->assertSame('normal', $build['form_type']);
+      $this->assertSame('render-test/form', $build['form_path']);
+      $this->assertSame('render-test/form', $build['form_q']);
+      $this->assertSame(['param-one'], $build['form_params']);
+      $this->assertSame('modules/system/system.module', $build['form_include']);
+      $this->assertSame('render-test/form', $build['default_redirect_path']);
+      $this->assertSame('tab=2', $build['default_redirect_query']);
+
+      // None of the processing details are written into the page any more.
+      foreach (['form_type', 'form_path', 'form_q_64', 'form_params', 'form_include', 'default_redirect_path', 'default_redirect_query'] as $name) {
+        $this->assertStringNotContainsString("name='$name'", $html);
+      }
+
+      $this->assertStringContainsString("name='callback' value='render_test_token_form'", $html);
+      $this->assertStringContainsString("name='form_token' value='" . fp_get_token('render_test_token_form') . "'", $html);
+    }
+    finally {
+      if ($original_item === NULL) {
+        unset($GLOBALS['fp_current_menu_router_item']);
+      }
+      else {
+        $GLOBALS['fp_current_menu_router_item'] = $original_item;
+      }
+      unset($_GET);
+      unset($_REQUEST);
+    }
+  }
+
+  /**
+   * Verifies that rendering the same form twice gives two different build
+   * ids, so each rendered form is tracked separately.
+   */
+  public function testRenderFormUsesNewBuildIdEachTime()
+  {
+    $original_item = $GLOBALS['fp_current_menu_router_item'] ?? NULL;
+
+    try {
+      $_GET = [
+        'q' => 'render-test/form',
+      ];
+      $_REQUEST = $_GET;
+      $GLOBALS['fp_current_menu_router_item'] = [
+        'path' => 'render-test/form',
+        'title' => '',
+      ];
+
+      $first = fp_render_form('render_test_token_form');
+      $second = fp_render_form('render_test_token_form');
+
+      preg_match("/name='form_build_id' value='([0-9a-f]{32})'/", $first, $first_matches);
+      preg_match("/name='form_build_id' value='([0-9a-f]{32})'/", $second, $second_matches);
+
+      $this->assertNotEmpty($first_matches[1] ?? '');
+      $this->assertNotEmpty($second_matches[1] ?? '');
+      $this->assertNotSame($first_matches[1], $second_matches[1]);
+    }
+    finally {
+      if ($original_item === NULL) {
+        unset($GLOBALS['fp_current_menu_router_item']);
+      }
+      else {
+        $GLOBALS['fp_current_menu_router_item'] = $original_item;
+      }
+      unset($_GET);
+      unset($_REQUEST);
+    }
+  }
 }
 
 
@@ -664,6 +828,19 @@ function render_test_form_with_handlers(): array
     '#validate_handlers' => ['custom_validate'],
     'field' => [
       'type' => 'textfield',
+    ],
+  ];
+}
+
+/**
+ * Test form callback used to exercise fp_render_form() and its stored build.
+ */
+function render_test_token_form($param = ''): array
+{
+  return [
+    'message' => [
+      'type' => 'markup',
+      'value' => '<p>Token test form</p>',
     ],
   ];
 }

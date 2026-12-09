@@ -2093,7 +2093,7 @@ function admin_display_main() {
             to continue to function properly, a cron process much be configured.
             You may @run_link or see the @status_link page for instructions.",
         array("@status_link" => l(t("System status"), "admin/config/status"),
-          "@run_link" => l(t("run cron now"), "admin/config/run-cron"))));
+          "@run_link" => l(t("run cron now"), "admin/config/run-cron", menu_get_token_query("admin/config/run-cron")))));
   }
 
 

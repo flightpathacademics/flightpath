@@ -38,6 +38,23 @@ class MasqueradeTest extends FlightPathTestCase {
   }
 
   /**
+   * Confirms switching users, which runs on a plain GET link, requires a
+   * per-session token, and that the lookup results link to it with the token.
+   */
+  public function testMasqueradeLinkRequiresAndCarriesToken(): void {
+    $items = masquerade_menu();
+
+    $this->assertTrue(!empty($items['masquerade']['page_settings']['token_required']));
+
+    $_SESSION['masquerade_lookup_users'] = array(661);
+
+    $form = masquerade_form();
+    $markup = implode('', array_column($form, 'value'));
+
+    $this->assertStringContainsString('token=' . fp_get_token('masquerade'), $markup);
+  }
+
+  /**
    * Ensures a lookup stages matching users in the session for the follow-up
    * selection screen, while excluding the administrator account from targets.
    */

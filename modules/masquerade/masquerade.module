@@ -39,6 +39,10 @@ function masquerade_menu() {
   $items["masquerade"] = array(
     "page_callback" => "masquerade_perform_masquerade",
     "access_arguments" => array("access_masquerade"),
+    "page_settings" => array(
+      // Switching users by GET link, so require a token in the URL.  See menu_get_token_query().
+      "token_required" => TRUE,
+    ),
     "type" => MENU_TYPE_CALLBACK,
   );
 
@@ -142,7 +146,7 @@ function masquerade_form() {
       if ($account->is_faculty) $type .= t("faculty");
 
       $form["mark" . $m++] = array(
-        "value" => "<li>" . l("$account->name - $account->f_name $account->l_name ($account->cwid) - $type", "masquerade", "user_id=$account->id") . "</li>",
+        "value" => "<li>" . l("$account->name - $account->f_name $account->l_name ($account->cwid) - $type", "masquerade", "user_id=$account->id&" . menu_get_token_query("masquerade")) . "</li>",
       );
 
       $c++;

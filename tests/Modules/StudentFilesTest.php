@@ -31,6 +31,17 @@ class StudentFilesTest extends FlightPathTestCase {
   }
 
   /**
+   * Confirms deleting a file, which runs on a plain GET link, requires a
+   * per-session token, while downloading a file does not.
+   */
+  public function testMenuRequiresTokenForFileDelete(): void {
+    $items = student_files_menu();
+
+    $this->assertTrue(!empty($items['student-files/handle-delete/%/%']['page_settings']['token_required']));
+    $this->assertTrue(empty($items['student-files/handle-download/%/%']['page_settings']['token_required']));
+  }
+
+  /**
    * Ensures the bulk-upload form accepts multiple files and defaults to the
    * filename-based, faculty-visible workflow used by staff upload tools.
    */

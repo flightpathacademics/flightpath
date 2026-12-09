@@ -881,6 +881,10 @@ function hook_apply_draft_changes() {
  *    - tab_title: This is a string which, if this is a tab, this will be the tab's text.  If not present, we will use the regular title.
  *    - target: The anchor target of this menu item (if it is drawn in a block). Ex: "_blank"
  *    - menu_icon: A string which points to an icon to display with this link, if it is being displayed in a block.
+ *    - token_required: TRUE or FALSE.  Set to TRUE for pages which perform an action just by being visited (like deleting
+ *      something).  The URL must then include a per-session token, which protects against cross-site request forgery.
+ *      Menu blocks add it automatically.  For links you build yourself, add menu_get_token_query("the/router/path/%")
+ *      to the query.  Ex:  l(t("Delete"), "example/delete/$id", menu_get_token_query("example/delete/%"))
  *    - menu_links: An array of links.  This is an array of parameters which would fit very will into the l() function.
  *      The links will appear as simple links at the top of the page.  Will be filtered through hook_menu_handle_replacement_pattern().
  *      Ex:  "menu_links" => array(0 => array("text"=>"link", "path"=>"admin/tools", "query"=>"name=bob"))

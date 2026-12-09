@@ -50,6 +50,61 @@ class SystemModuleTest extends FlightPathTestCase {
   }
 
   /**
+   * Confirms the admin actions that run on a plain GET link require a
+   * per-session token, so another site cannot trigger them through a
+   * logged-in administrator's browser.
+   */
+  public function testMenuRequiresTokensForStateChangingAdminLinks(): void {
+    $items = system_menu();
+
+    foreach (array('admin-tools/clear-cache', 'admin/config/run-cron', 'admin/config/clear-menu-cache') as $path) {
+      $this->assertTrue(!empty($items[$path]['page_settings']['token_required']), "$path should require a token.");
+    }
+
+    // The form handler is protected by the form_build_id stored in the session,
+    // not by a URL token, and pages that only display content need no token.
+    $this->assertTrue(empty($items['system-handle-form-submit']['page_settings']['token_required']));
+    $this->assertTrue(empty($items['admin/config/status']['page_settings']['token_required']));
+  }
+
+  /**
+   * Ensures the schema 9 update replaces a guessable site token with a
+   * 64-character random value, and that system.info declares that schema
+   * so existing installations run it.
+   */
+  public function testSchemaNineUpdateReplacesSiteToken(): void {
+    if (!function_exists('system_update')) {
+      require_once __DIR__ . '/../../modules/system/system.install';
+    }
+
+    $info = file_get_contents(__DIR__ . '/../../modules/system/system.info');
+    $this->assertSame(1, preg_match('/^schema\s*=\s*(\d+)/m', $info, $matches));
+    $this->assertGreaterThanOrEqual(9, intval($matches[1]));
+
+    $original = variable_get('site_token', '');
+    $old_token = md5('a guessable old site token');
+
+    try {
+      variable_set('site_token', $old_token);
+
+      system_update(8, 9);
+
+      $new_token = variable_get('site_token', '');
+      $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $new_token);
+      $this->assertNotSame($old_token, $new_token);
+      $this->assertSame($new_token, fp_token());
+    }
+    finally {
+      if ($original === '') {
+        variable_delete('site_token');
+      }
+      else {
+        variable_set('site_token', $original);
+      }
+    }
+  }
+
+  /**
    * Confirms System registers the main and login block regions needed by themes
    * to place blocks consistently on authenticated and login pages.
    */

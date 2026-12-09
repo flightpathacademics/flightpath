@@ -338,6 +338,17 @@ class AdviseTest extends FlightPathTestCase {
   }
 
   /**
+   * Confirms clearing the advising cache, which runs on a plain GET link,
+   * requires a per-session token, while the advising views do not.
+   */
+  public function testMenuRequiresTokenForClearAdvisingCache(): void {
+    $items = advise_menu();
+
+    $this->assertTrue(!empty($items['admin-tools/clear-advising-cache']['page_settings']['token_required']));
+    $this->assertTrue(empty($items['view']['page_settings']['token_required']));
+  }
+
+  /**
    * Confirms print callbacks bypass interactive advising access while forcing
    * the non-advising screen modes needed for printable degree views.
    */

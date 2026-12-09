@@ -4,6 +4,14 @@ FlightPath 7.x Changelog
 2026-12-09
   Hardened the function that generates the site_token.
 
+  Adjusted automated tests.
+
+  Added concept of requiring a token= to certain URLs, for added
+  security.  Modified various places in code which used normal
+  links to perform actions, to now have token= as part of the query.
+
+  Hardened $_GET['destination'] to not allow outside destinations.
+
 
 2026-11-12
   Added missing calls to invoke_hook for hook_user_login at appropriate points.  Same for

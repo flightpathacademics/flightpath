@@ -414,7 +414,8 @@ function fp_render_form($callback, $form_type = "") {
     $extra_form_class = "fp-system-form";
   }
 
-  $form_token = md5($callback . fp_token());
+  // A per-session token, so the value one user sees is useless to anyone else.
+  $form_token = fp_get_token($callback);
 
   // Set up our form's attributes.
   $attributes = @$form["#attributes"];

@@ -2259,7 +2259,12 @@ function fp_render_menu_item($item, $bool_check_user_access = TRUE) {
   $title = $item["title"];
   $safe_title = htmlentities(trim($title), ENT_QUOTES);
   //$url = $GLOBALS["fp_system_settings"]["base_path"] . "/" . $item["path"];
-  $url = fp_url($item["path"], "", TRUE);
+  $url_query = "";
+  if (!empty($item["page_settings"]["token_required"])) {
+    // This page performs an action when visited, so it needs a token in the URL.
+    $url_query = menu_get_token_query($item["path"]);
+  }
+  $url = fp_url($item["path"], $url_query, TRUE);
   $target = @$item["page_settings"]["target"];
   $menu_icon = @$item["page_settings"]["menu_icon"];
   $extra_class = "";

@@ -1914,6 +1914,43 @@ function fp_token() {
 }
 
 
+/**
+ * Returns a CSRF token for an action, tied to the current user's session.
+ *
+ * Works like Backdrop's backdrop_get_token().  Each user (session) gets a different
+ * token for the same $value, so a token one user can see is useless to anyone else.
+ * The token stops working when the session ends.
+ *
+ * @param string $value
+ *   A name for the action being protected, ex: "comments/delete-comment".
+ *
+ * @return string
+ *   A 64-character hexadecimal token.
+ */
+function fp_get_token($value = "") {
+  return hash_hmac("sha256", (string) $value, session_id() . fp_token());
+}
+
+
+/**
+ * Returns TRUE if $token is the valid token for $value in the current session.
+ *
+ * @param mixed $token
+ *   The token submitted by the browser.
+ * @param string $value
+ *   The same action name that was given to fp_get_token().
+ *
+ * @return bool
+ */
+function fp_token_is_valid($token, $value = "") {
+  if (!is_string($token) || $token === "") {
+    return FALSE;
+  }
+
+  return hash_equals(fp_get_token($value), $token);
+}
+
+
 
 /**
  * This function will provide the session_id as a string, as well as a secret token we can

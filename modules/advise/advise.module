@@ -35,6 +35,7 @@ function advise_menu() {
     "type" => MENU_TYPE_NORMAL_ITEM,
     "page_settings" => array(
       "menu_icon" => fp_get_module_path('system') . "/icons/arrow_refresh.png",
+      "token_required" => TRUE,
     ),
     'weight' => 20,
   );
@@ -1582,7 +1583,8 @@ function advise_display_view($view = "view") {
     //$page_content .= $screen->display_view_options();
     $screen->build_screen_elements();
 
-    $form_token = md5("advise_display_view" . fp_token());
+    // A per-session token, checked in advise_init_screen() before saving.
+    $form_token = fp_get_token("advise_display_view");
 
     $vurl = fp_url($view);
 
@@ -2668,9 +2670,9 @@ function advise_init_screen() {
 
   // If the form has been saved, this token is expected.  This protects
   // against XSS attacks.
-  $form_token = md5("advise_display_view" . fp_token());
+  $posted_form_token = $_REQUEST["form_token"] ?? "";
   if ($perform_action == "save_draft") {
-    if ($_REQUEST["form_token"] != $form_token) {
+    if (!fp_token_is_valid($posted_form_token, "advise_display_view")) {
       die(t("Sorry, but you have encountered an error.  A form submission was flagged
       as possibly being an invalid or forged submission.  This may constitute a bug
       in the system.  Please report this error to your Systems Administrator."));
@@ -2684,7 +2686,7 @@ function advise_init_screen() {
 
   }
   else if ($perform_action == "save_active") {
-    if ($_REQUEST["form_token"] != $form_token) {
+    if (!fp_token_is_valid($posted_form_token, "advise_display_view")) {
       die(t("Sorry, but you have encountered an error.  A form submission was flagged
       as possibly being an invalid or forged submission.  This may constitute a bug
       in the system.  Please report this error to your Systems Administrator."));

@@ -1054,7 +1054,7 @@ class MiscTest extends FlightPathTestCase
       $token = fp_token();
 
       $this->assertIsString($token);
-      $this->assertSame(32, strlen($token));
+      $this->assertSame(64, strlen($token));
       $this->assertSame($token, variable_get("site_token", ""));
       $this->assertSame($token, fp_token());
     }
@@ -1066,6 +1066,105 @@ class MiscTest extends FlightPathTestCase
         variable_set("site_token", $original);
       }
     }
+  }
+
+  /**
+   * Verifies that fp_get_token() is an HMAC of the value keyed with this
+   * session's id and the site token, so it is stable for one value and
+   * differs between values.
+   */
+  public function testFpGetTokenIsSessionKeyedHmacOfValue()
+  {
+    $token = fp_get_token("some/path");
+
+    $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $token);
+    $this->assertSame(hash_hmac("sha256", "some/path", session_id() . fp_token()), $token);
+    $this->assertSame($token, fp_get_token("some/path"));
+    $this->assertNotSame($token, fp_get_token("other/path"));
+  }
+
+  /**
+   * Verifies that replacing the site token invalidates every token handed out
+   * before it.
+   */
+  public function testFpGetTokenChangesWhenSiteTokenChanges()
+  {
+    $original = variable_get("site_token", "");
+
+    try {
+      $before = fp_get_token("some/path");
+
+      variable_set("site_token", bin2hex(random_bytes(32)));
+
+      $this->assertNotSame($before, fp_get_token("some/path"));
+      $this->assertFalse(fp_token_is_valid($before, "some/path"));
+    }
+    finally {
+      if ($original === "") {
+        variable_delete("site_token");
+      }
+      else {
+        variable_set("site_token", $original);
+      }
+    }
+  }
+
+  /**
+   * Verifies that fp_token_is_valid() accepts a token made for the same value,
+   * including the default empty value.
+   */
+  public function testFpTokenIsValidAcceptsMatchingToken()
+  {
+    $this->assertTrue(fp_token_is_valid(fp_get_token("comments/delete-comment"), "comments/delete-comment"));
+    $this->assertTrue(fp_token_is_valid(fp_get_token()));
+  }
+
+  /**
+   * Verifies that a token made for one value cannot be used for another.
+   */
+  public function testFpTokenIsValidRejectsTokenForAnotherValue()
+  {
+    $token = fp_get_token("masquerade");
+
+    $this->assertFalse(fp_token_is_valid($token, "student-files/handle-delete/%/%"));
+    $this->assertFalse(fp_token_is_valid($token, ""));
+  }
+
+  /**
+   * Verifies that a token made in another session (another user) is rejected.
+   */
+  public function testFpTokenIsValidRejectsTokenFromAnotherSession()
+  {
+    $other_session_token = hash_hmac("sha256", "masquerade", "another-session-id" . fp_token());
+
+    $this->assertFalse(fp_token_is_valid($other_session_token, "masquerade"));
+  }
+
+  /**
+   * Verifies that the old site-wide token formats, which every user could
+   * see, are no longer accepted.
+   */
+  public function testFpTokenIsValidRejectsSiteWideAndLegacyTokens()
+  {
+    $this->assertFalse(fp_token_is_valid(fp_token(), "advise_display_view"));
+    $this->assertFalse(fp_token_is_valid(md5("advise_display_view" . fp_token()), "advise_display_view"));
+    $this->assertFalse(fp_token_is_valid(md5("comments_comment_form" . fp_token()), "comments_comment_form"));
+  }
+
+  /**
+   * Verifies that missing, non-string, truncated, padded or re-cased tokens
+   * are rejected without warnings.
+   */
+  public function testFpTokenIsValidRejectsMissingOrMalformedTokens()
+  {
+    $token = fp_get_token("x");
+
+    $this->assertFalse(fp_token_is_valid("", "x"));
+    $this->assertFalse(fp_token_is_valid(NULL, "x"));
+    $this->assertFalse(fp_token_is_valid([$token], "x"));
+    $this->assertFalse(fp_token_is_valid(substr($token, 0, 32), "x"));
+    $this->assertFalse(fp_token_is_valid($token . "0", "x"));
+    $this->assertFalse(fp_token_is_valid(strtoupper($token), "x"));
   }
 
   public function testGetSessionStringCanBeValidated()

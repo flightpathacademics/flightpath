@@ -41,6 +41,25 @@ class MenuTest extends FlightPathTestCase
     $this->assertNull(menu_get_menu_router_item_from_db('__this_path_does_not_exist__'));
   }
 
+  /**
+   * Verifies that menu_get_token_query() builds a token for the router path.
+   * menu_execute_page_request() checks the token against the router pattern,
+   * so one token works for every record on that route but not on another route.
+   */
+  public function testMenuGetTokenQueryBuildsTokenForRouterPath()
+  {
+    $router_path = 'student-files/handle-delete/%/%';
+    $query = menu_get_token_query($router_path);
+
+    $this->assertSame('token=' . fp_get_token($router_path), $query);
+
+    parse_str($query, $vars);
+
+    $this->assertTrue(fp_token_is_valid($vars['token'], $router_path));
+    $this->assertFalse(fp_token_is_valid($vars['token'], 'student-files/handle-delete/123/45'));
+    $this->assertFalse(fp_token_is_valid($vars['token'], 'masquerade'));
+  }
+
   public function testMenuGetItemFindsExactRealPath()
   {
     $item = menu_get_item('admin-tools/admin');
