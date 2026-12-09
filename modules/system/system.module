@@ -2767,15 +2767,88 @@ function system_cron() {
 
 
 /**
+ * Handles a form submission whose form_build_id is unknown, usually because the session expired.
+ *
+ * Shows a message and sends the user back to the page the form came from, if the
+ * browser's Referer is a page on this site.  Otherwise it sends them to the front page.
+ */
+function system_handle_expired_form_submit() {
+  fp_add_message(t("This form has expired or could not be verified.  Please try again."), "error");
+
+  $referer = (string) ($_SERVER["HTTP_REFERER"] ?? "");
+  $base_url = rtrim((string) ($GLOBALS["fp_system_settings"]["base_url"] ?? ""), "/");
+
+  // Only send the user back to a page on this site.  We turn the Referer into an internal
+  // path and query, so fp_goto() never redirects to an outside address.
+  if ($referer != "" && $base_url != "" && strpos($referer, $base_url . "/") === 0) {
+    $rest = substr($referer, strlen($base_url) + 1);
+
+    // Remove any #fragment.
+    $hash_pos = strpos($rest, "#");
+    if ($hash_pos !== FALSE) {
+      $rest = substr($rest, 0, $hash_pos);
+    }
+
+    $path = $rest;
+    $query = "";
+    $question_pos = strpos($rest, "?");
+    if ($question_pos !== FALSE) {
+      $path = substr($rest, 0, $question_pos);
+      $query = substr($rest, $question_pos + 1);
+    }
+
+    $vars = array();
+    parse_str($query, $vars);
+
+    // Without clean URLs, the path is in the "q" query value.
+    if ($path == "" || $path == "index.php") {
+      $path = "";
+      if (isset($vars["q"]) && is_string($vars["q"])) {
+        $path = $vars["q"];
+      }
+    }
+    unset($vars["q"]);
+
+    if ($path != "" && strpos($path, "://") === FALSE && substr($path, 0, 1) != "/") {
+      fp_goto($path, http_build_query($vars));
+    }
+  }
+
+  fp_goto("<front>");
+}
+
+
+
+/**
  * Intercepts form submissions from forms built with the form API.
  */
 function system_handle_form_submit() {
 
-  $callback = $_REQUEST["callback"] ?? '';
-  $form_type = $_REQUEST["form_type"] ?? '';
+  // How to process this form (callback, parameters, permissions, include file, redirect)
+  // was stored in the session when the form was rendered (see fp_form_build_save()).
+  // The browser only sends back the random form_build_id, so it cannot choose any of it.
+  $form_build_id = $_REQUEST["form_build_id"] ?? '';
+  $build = fp_form_build_load($form_build_id);
+  if (!$build) {
+    // Unknown id: the session expired, or this is a forged or replayed submission.
+    $posted_callback = $_REQUEST["callback"] ?? '';
+    if (!is_string($posted_callback)) $posted_callback = '';
+    watchdog('system', "handle_form_submit - Unknown or expired form_build_id.  Posted callback: @callback", array("@callback" => $posted_callback), WATCHDOG_NOTICE);
+    system_handle_expired_form_submit();
+    return;
+  }
 
-  if (!is_string($callback)) $callback = '';
-  if (!is_string($form_type)) $form_type = '';
+  $callback = (string) $build["callback"];
+  $form_type = (string) $build["form_type"];
+
+  // The posted callback must be the one this form was rendered with.
+  $posted_callback = $_REQUEST["callback"] ?? '';
+  if (!is_string($posted_callback) || $posted_callback !== $callback) {
+    watchdog('system', "handle_form_submit - Error; the posted callback does not match the rendered form (@callback).", array("@callback" => $callback), WATCHDOG_ERROR);
+    die(t("Sorry, but you have encountered an error.  A form submission was flagged
+          as possibly being an invalid or forged submission.  This may constitute a bug
+          in the system.  Please report this error to your Systems Administrator."));
+  }
 
   if ($callback !== 'admin_watchdog_filter_form') {
     watchdog('system', "handle_form_submit callback:$callback, form_type:$form_type", array());
@@ -2783,15 +2856,7 @@ function system_handle_form_submit() {
 
   $form = array();
 
-  $form_include = @$_REQUEST["form_include"];
-  $form_token = @$_REQUEST["form_token"];
-  // Make sure the form_token is valid!
-  if ($form_token != md5($callback . fp_token())) {
-    watchdog('system', "handle_form_submit - Error; invalid form token. Got: $form_token. Expected: " . md5($callback . fp_token()), array(), WATCHDOG_ERROR);
-    die(t("Sorry, but you have encountered an error.  A form submission was flagged
-          as possibly being an invalid or forged submission.  This may constitute a bug
-          in the system.  Please report this error to your Systems Administrator."));
-  }
+  $form_include = (string) $build["form_include"];
 
   if ($form_include != "") {
     // This is a file we need to include in order to complete the submission process.
@@ -2839,13 +2904,21 @@ function system_handle_form_submit() {
 
 
   // We need to make sure the user has permission to submit this form!
-  $form_path = $_REQUEST["form_path"];
+  $form_path = (string) $build["form_path"];
+  // A form must have been rendered on a known page, so we can always check permissions.
+  if ($form_path == "") {
+    watchdog('system', "handle_form_submit - Form @callback was rendered without a page path, so its permissions cannot be checked.", array("@callback" => $callback), WATCHDOG_ERROR);
+    die(t("Sorry, but you have encountered an error.  A form submission was flagged
+          as possibly being an invalid or having insufficient permissions to submit.
+          This may constitute a bug in the system.
+          Please report this error to your Systems Administrator."));
+  }
   // Check the menu router table for whatever the permissions were for this
   // path, if any.
   if ($form_path != "") {
     // For the sake of makeing sure our wildcards get replaced correctly,
     // temporarily set $_REQUEST['q'] to our $form_q.
-    $form_q = base64_decode($_REQUEST["form_q_64"]);
+    $form_q = (string) $build["form_q"];
     $temp_q = $_REQUEST['q'];
     $_REQUEST['q'] = $form_q;
     $router_item = menu_get_item($form_path) ;
@@ -2870,9 +2943,8 @@ function system_handle_form_submit() {
 
   if (function_exists($callback)) {
 
-    // Get any params for the callback, or, an empty array.
-    // Only plain values are ever serialized here (see fp_render_form), so never allow objects to be created from user input.
-    $form_params = @unserialize(base64_decode((string) @$_REQUEST['form_params']), array('allowed_classes' => FALSE));
+    // Get any params for the callback (stored server-side when the form was rendered), or, an empty array.
+    $form_params = $build["form_params"];
     if (!$form_params || !is_array($form_params)) {
       $form_params = array();
     }
@@ -3071,8 +3143,9 @@ function system_handle_form_submit() {
     $redirect_query = (string) @$form["#redirect"]["query"];
   }
   else {
-    $redirect_path = @$_REQUEST["default_redirect_path"];
-    $redirect_query = (string) @$_REQUEST["default_redirect_query"];
+    // The page the form was rendered on, stored server-side with the form.
+    $redirect_path = (string) $build["default_redirect_path"];
+    $redirect_query = (string) $build["default_redirect_query"];
 
 
     // To help prevent directory traversal attacks, the redirect_path cannot contain periods (.) and semi-colons, and other trouble characters
@@ -3081,6 +3154,10 @@ function system_handle_form_submit() {
     $redirect_path = str_replace("'", "", $redirect_path);
     $redirect_path = str_replace('"', "", $redirect_path);
     $redirect_path = str_replace(' ', "", $redirect_path);
+    // Only ever redirect within FlightPath.
+    if (strpos($redirect_path, "://") !== FALSE || substr($redirect_path, 0, 2) == "//") {
+      $redirect_path = "<front>";
+    }
 
 
   }

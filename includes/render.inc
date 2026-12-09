@@ -287,6 +287,63 @@ function fp_get_form($form_id, $params = array()) {
 
 }
 
+
+/**
+ * Remember, in the user's session, how a rendered form must be processed.
+ *
+ * The browser only ever sends back the returned form_build_id, so it cannot choose
+ * which function is called, with which parameters, or which permission check is used.
+ * Only the newest forms are kept, so the session cannot grow without limit.
+ *
+ * @param array $build
+ *   The form's callback, form_type, form_path, form_q, form_params, form_include,
+ *   default_redirect_path and default_redirect_query.
+ *
+ * @return string
+ *   A random, unguessable form_build_id.
+ */
+function fp_form_build_save($build) {
+  $max_builds = 100;
+
+  $form_build_id = bin2hex(random_bytes(16));
+  $build["created"] = time();
+
+  if (!isset($_SESSION["fp_form_builds"]) || !is_array($_SESSION["fp_form_builds"])) {
+    $_SESSION["fp_form_builds"] = array();
+  }
+  $_SESSION["fp_form_builds"][$form_build_id] = $build;
+
+  // Drop the oldest forms if we are over our limit.
+  if (count($_SESSION["fp_form_builds"]) > $max_builds) {
+    $_SESSION["fp_form_builds"] = array_slice($_SESSION["fp_form_builds"], -$max_builds, NULL, TRUE);
+  }
+
+  return $form_build_id;
+}
+
+
+/**
+ * Return the stored build information for a form_build_id, or FALSE if there is none.
+ *
+ * @param string $form_build_id
+ *   The form_build_id submitted with the form.
+ *
+ * @return array|false
+ *   The array saved by fp_form_build_save(), or FALSE if the id is unknown or expired.
+ */
+function fp_form_build_load($form_build_id) {
+  if (!is_string($form_build_id) || $form_build_id === "") {
+    return FALSE;
+  }
+
+  if (!isset($_SESSION["fp_form_builds"][$form_build_id]) || !is_array($_SESSION["fp_form_builds"][$form_build_id])) {
+    return FALSE;
+  }
+
+  return $_SESSION["fp_form_builds"][$form_build_id];
+}
+
+
 /**
  * Render the form array from the callback to the screen, and
  * set the form to save itself in our default submit handler.
@@ -310,22 +367,16 @@ function fp_render_form($callback, $form_type = "") {
 
   $form = fp_get_form($callback, $params);
 
-  // Base64 enc the params, so we can easily handle if there are quotation marks, line breaks, etc.
-  $form_params = base64_encode(serialize($params));
-
-  // Figure out the current page's title and display it.
-  $path = fp_no_html_xss($_GET["q"]);    // Sanitize _GET valuses.
-
-  $default_path = $path;
+  // Figure out where to send the user back to by default (this page).  These values are
+  // stored server-side with the form (see fp_form_build_save()), not written into the page.
+  $default_path = (string) ($_GET["q"] ?? "");
   $default_query = "";
   // Figure out the "default_query" from $_GET
   $new_query = array();
   foreach ($_GET as $key => $val) {
-
-    // Sanitize since it is coming from _GET.
-    $key = fp_no_html_xss($key);
-    $val = fp_no_html_xss($val);
-
+    if (!is_string($val)) {
+      continue;
+    }
 
     if ($key != "q" && $key != "scroll_top") {
       $new_query[] = "$key=$val";
@@ -392,19 +443,26 @@ function fp_render_form($callback, $form_type = "") {
     $url_query = "window_mode=popup";
   }
 
-  $form_q_64 = base64_encode($_REQUEST['q']);  // what was q set to when this form was rendered?
+  // Store everything needed to process this form in the session.  Only the random
+  // form_build_id goes into the page, so the browser cannot change any of it.
+  $form_build_id = fp_form_build_save(array(
+    "callback" => $callback,
+    "form_type" => $form_type,
+    "form_path" => (string) $form_path,
+    "form_q" => (string) ($_REQUEST['q'] ?? ""),  // what was q set to when this form was rendered?
+    "form_params" => $params,
+    "form_include" => (string) $form_include,
+    "default_redirect_path" => $default_path,
+    "default_redirect_query" => $default_query,
+  ));
 
   $rtn .= "<form action='" . fp_url("system-handle-form-submit", $url_query, TRUE) .  "' method='$submit_method' id='fp-form-$callback' name='fp_form_name_$callback' $attributes>";
 
+  $rtn .= "<input type='hidden' name='form_build_id' value='$form_build_id'>";
   $rtn .= "<input type='hidden' name='callback' value='$callback'>";
+  // The form_token is no longer what protects the submission (the form_build_id is), but some
+  // modules still read it from the POST, so we keep writing it.
   $rtn .= "<input type='hidden' name='form_token' value='$form_token'>";
-  $rtn .= "<input type='hidden' name='form_type' value='$form_type'>";
-  $rtn .= "<input type='hidden' name='form_path' value='$form_path'>";
-  $rtn .= "<input type='hidden' name='form_q_64' value='$form_q_64'>";
-  $rtn .= "<input type='hidden' name='form_params' value='$form_params'>";
-  $rtn .= "<input type='hidden' name='form_include' value='$form_include'>";
-  $rtn .= "<input type='hidden' name='default_redirect_path' value='$default_path'>";
-  $rtn .= "<input type='hidden' name='default_redirect_query' value='$default_query'>";
   $rtn .= "<input type='hidden' name='current_student_id' value='$current_student_id'>";
 
   /* // Note: This bit doesn't make a difference right now, because it's only in the "render_form" function.
