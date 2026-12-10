@@ -3374,6 +3374,17 @@ function system_status() {
                         <br>" . t("Ex linux cron command (every 10 min):") . "&nbsp; <i style='background-color: beige;'>*/10 * * * * wget -O - -q -t 1 $cron_url</i>";
   $rtn["status"] .= "</p>";
 
+  // Encrypted session strings (fp_get_session_str()) need the OpenSSL extension.  Only mention it if it is missing.
+  if (!fp_session_str_encryption_available()) {
+    if ($rtn["severity"] == "normal") {
+      $rtn["severity"] = "warning";
+    }
+    $rtn["status"] .= "<p><b>" . t("The OpenSSL extension for PHP (with support for the AES-256-GCM cipher) is not available on
+                                    this web server.  FlightPath needs it to securely return users from SAML single sign-on,
+                                    Zoom, and Microsoft Teams; until it is enabled, those will fail.  Contact your server
+                                    administrator about enabling the OpenSSL extension for PHP.") . "</b></p>";
+  }
+
 
   return $rtn;
 

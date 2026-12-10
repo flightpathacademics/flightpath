@@ -1167,36 +1167,173 @@ class MiscTest extends FlightPathTestCase
     $this->assertFalse(fp_token_is_valid(strtoupper($token), "x"));
   }
 
-  public function testGetSessionStringCanBeValidated()
+  public function testSessionStringRoundTripsWithoutExposingTheSessionId()
   {
     $original_ip = $_SERVER["REMOTE_ADDR"] ?? NULL;
 
     try {
       $_SERVER["REMOTE_ADDR"] = "127.0.0.1";
+      $session_id = "abc123DEF456,ghi-789";
 
-      $session_string = fp_get_session_str();
+      $first = fp_session_str_encrypt($session_id, "127.0.0.1", time() + 3600);
+      $second = fp_session_str_encrypt($session_id, "127.0.0.1", time() + 3600);
 
-      $this->assertStringContainsString("~_", $session_string);
-      $this->assertSame(session_id(), fp_get_session_id_from_str($session_string));
+      $this->assertSame($session_id, fp_get_session_id_from_str($first));
+      $this->assertMatchesRegularExpression('/^[A-Za-z0-9_-]+$/', $first);
+      $this->assertStringNotContainsString($session_id, $first);
+      $this->assertStringNotContainsString("~", $first);
+      // A fresh iv is used every time.
+      $this->assertNotSame($first, $second);
+      $this->assertSame($session_id, fp_get_session_id_from_str($second));
     }
     finally {
-      if ($original_ip === NULL) {
-        unset($_SERVER["REMOTE_ADDR"]);
-      }
-      else {
-        $_SERVER["REMOTE_ADDR"] = $original_ip;
-      }
+      $this->restoreRemoteAddr($original_ip);
     }
   }
 
-  public function testGetSessionIdFromStringRejectsInvalidHash()
+  public function testSessionStringIsRejectedWhenAlteredExpiredOrFromAnotherIp()
   {
-    $this->assertFalse(fp_get_session_id_from_str(session_id() . "~_invalid"));
+    $original_ip = $_SERVER["REMOTE_ADDR"] ?? NULL;
+
+    try {
+      $_SERVER["REMOTE_ADDR"] = "127.0.0.1";
+      $session_id = "abc123DEF456";
+      $valid = fp_session_str_encrypt($session_id, "127.0.0.1", time() + 3600);
+
+      // Change one character in the middle of the string.
+      $altered = $valid;
+      $altered[20] = ($altered[20] === "A") ? "B" : "A";
+      $this->assertFalse(fp_get_session_id_from_str($altered));
+      $this->assertFalse(fp_get_session_id_from_str(substr($valid, 0, -2)));
+      $this->assertFalse(fp_get_session_id_from_str($valid . "AA"));
+
+      $this->assertFalse(fp_get_session_id_from_str(fp_session_str_encrypt($session_id, "127.0.0.1", time() - 1)));
+      $this->assertFalse(fp_get_session_id_from_str(fp_session_str_encrypt($session_id, "10.9.9.9", time() + 3600)));
+
+      // The same string is refused once the user is on a different IP address.
+      $_SERVER["REMOTE_ADDR"] = "10.9.9.9";
+      $this->assertFalse(fp_get_session_id_from_str($valid));
+    }
+    finally {
+      $this->restoreRemoteAddr($original_ip);
+    }
   }
 
-  public function testGetSessionIdFromStringRejectsMalformedString()
+  public function testSessionStringRejectsOldFormatAndMalformedValues()
   {
-    $this->assertFalse(fp_get_session_id_from_str("not-a-valid-session-string"));
+    $original_ip = $_SERVER["REMOTE_ADDR"] ?? NULL;
+
+    try {
+      $_SERVER["REMOTE_ADDR"] = "127.0.0.1";
+      $session_id = "abc123DEF456";
+
+      // The old, unencrypted format: session_id~_md5(session_id . ip . server name)
+      $this->assertFalse(fp_get_session_id_from_str($session_id . "~_" . md5($session_id . "127.0.0.1" . php_uname("n"))));
+      $this->assertFalse(fp_get_session_id_from_str($session_id . "~_invalid"));
+      $this->assertFalse(fp_get_session_id_from_str("not-a-valid-session-string"));
+      $this->assertFalse(fp_get_session_id_from_str(""));
+      $this->assertFalse(fp_get_session_id_from_str(NULL));
+      $this->assertFalse(fp_get_session_id_from_str(array("x")));
+      $this->assertFalse(fp_get_session_id_from_str(str_repeat("A", 2000)));
+
+      // A properly encrypted value which does not contain a valid session id.
+      $this->assertFalse(fp_get_session_id_from_str(fp_session_str_encrypt("bad id!", "127.0.0.1", time() + 3600)));
+      $this->assertFalse(fp_get_session_id_from_str(fp_session_str_encrypt("", "127.0.0.1", time() + 3600)));
+    }
+    finally {
+      $this->restoreRemoteAddr($original_ip);
+    }
+  }
+
+  public function testSessionStringFromAnotherSiteTokenIsRejected()
+  {
+    $original_ip = $_SERVER["REMOTE_ADDR"] ?? NULL;
+    $had_token = isset($GLOBALS["fp_system_settings"]["site_token"]);
+    $original_token = $had_token ? $GLOBALS["fp_system_settings"]["site_token"] : NULL;
+
+    try {
+      $_SERVER["REMOTE_ADDR"] = "127.0.0.1";
+      $valid = fp_session_str_encrypt("abc123DEF456", "127.0.0.1", time() + 3600);
+
+      // Simulate another FlightPath site, with a different site token.
+      $GLOBALS["fp_system_settings"]["site_token"] = bin2hex(random_bytes(32));
+      $this->assertFalse(fp_get_session_id_from_str($valid));
+    }
+    finally {
+      if ($had_token) {
+        $GLOBALS["fp_system_settings"]["site_token"] = $original_token;
+      }
+      else {
+        unset($GLOBALS["fp_system_settings"]["site_token"]);
+      }
+      $this->restoreRemoteAddr($original_ip);
+    }
+  }
+
+  public function testGetSessionStringReusesTheStringThisRequestResumedFrom()
+  {
+    $original_ip = $_SERVER["REMOTE_ADDR"] ?? NULL;
+    $original_session_id = session_id();
+    $had_received = array_key_exists("fp_session_str_received", $GLOBALS);
+    $original_received = $had_received ? $GLOBALS["fp_session_str_received"] : NULL;
+
+    try {
+      $_SERVER["REMOTE_ADDR"] = "127.0.0.1";
+
+      @session_id("fpSessionStrTest123");
+      if (session_id() !== "fpSessionStrTest123") {
+        $this->markTestSkipped("The session id cannot be set in this test environment.");
+      }
+
+      unset($GLOBALS["fp_session_str_received"]);
+      $first = fp_get_session_str();
+      $this->assertSame("fpSessionStrTest123", fp_get_session_id_from_str($first));
+
+      // A new string is valid for 10 minutes.
+      $data = fp_session_str_decrypt($first);
+      $this->assertGreaterThanOrEqual(time() + 590, $data["expires"]);
+      $this->assertLessThanOrEqual(time() + 600, $data["expires"]);
+      $this->assertNotSame($first, fp_get_session_str());
+
+      // index.php records the string the request was resumed from; Zoom needs the same value back.
+      $GLOBALS["fp_session_str_received"] = $first;
+      $this->assertSame($first, fp_get_session_str());
+
+      // A received string for some other session is not reused.
+      $other = fp_session_str_encrypt("someOtherSession456", "127.0.0.1", time() + 3600);
+      $GLOBALS["fp_session_str_received"] = $other;
+      $this->assertNotSame($other, fp_get_session_str());
+    }
+    finally {
+      @session_id($original_session_id);
+      if ($had_received) {
+        $GLOBALS["fp_session_str_received"] = $original_received;
+      }
+      else {
+        unset($GLOBALS["fp_session_str_received"]);
+      }
+      $this->restoreRemoteAddr($original_ip);
+    }
+  }
+
+  public function testSessionStringEncryptionIsAvailable()
+  {
+    // FlightPath needs the OpenSSL extension with AES-256-GCM for fp_session_str (checked by the installer).
+    $this->assertTrue(fp_session_str_encryption_available());
+    $this->assertNotSame("", fp_session_str_encrypt("abc123", "127.0.0.1", time() + 600));
+  }
+
+  /**
+   * Restores $_SERVER["REMOTE_ADDR"] after a test changed it.
+   */
+  private function restoreRemoteAddr($original_ip)
+  {
+    if ($original_ip === NULL) {
+      unset($_SERVER["REMOTE_ADDR"]);
+    }
+    else {
+      $_SERVER["REMOTE_ADDR"] = $original_ip;
+    }
   }
 
 

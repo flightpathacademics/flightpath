@@ -20,6 +20,10 @@ FlightPath 7.x Changelog
   on hook_cron.  Also, the MFA cookie contains a keyed hash/token for added
   hardening.
 
+  Modified how SAML, Zoom, and Teams redirects to FlightPath. Now, the session_id
+  is encrypted and decrypted for added security. The user sees a warning
+  on install if they are missing the correct OpenSSL setup for encryption.
+
 
 2026-11-12
   Added missing calls to invoke_hook for hook_user_login at appropriate points.  Same for

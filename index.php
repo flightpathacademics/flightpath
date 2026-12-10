@@ -23,15 +23,23 @@ if( (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] != 'off') || $_SERVER['SERVE
 // Should we init the session using a specific session_id?
 if (@$_GET['fp_session_str'] != '') {
 
-  // For security, the fp_session_str is made of several pieces so we can be sure it is authentic
-  // and not a hacker trying to imitate a known user's session_id.
+  // For security, the fp_session_str is encrypted, so we can be sure it is authentic
+  // and not a hacker trying to imitate a known user's session_id.  See fp_get_session_str().
 
   require_once("includes/misc.inc"); // Bring in the functions we need so we can validate the fp_session_str
+
+  // The encryption key is derived from the site token, which is stored in the database, so we must connect
+  // to the database before the session starts.  bootstrap.inc will not load these files a second time.
+  require_once("includes/db.inc");
+  require_once("custom/settings.php");
 
   // We will validate now and retrieve the PHP session_id from it, or FALSE.
   $session_id = fp_get_session_id_from_str($_GET['fp_session_str']);
   if ($session_id) {
     session_id($session_id);
+    // Remember the string, so fp_get_session_str() returns this same value during this page load.
+    // Zoom requires the redirect URL (which contains it) to be identical in each step.
+    $GLOBALS["fp_session_str_received"] = $_GET['fp_session_str'];
   }
   else {
     // The session did not validate.  This might be a hacking attempt.  Kill the script.
@@ -40,7 +48,7 @@ if (@$_GET['fp_session_str'] != '') {
         <br><br>
         This can happen for a number of reasons. For example, if you followed a link provided by another
         user that contained sensitive session information.  Or, if you changed networks or turned a VPN
-        off or on.
+        off or on, or if the link is more than 10 minutes old.
         <br><br>
         Visit the base URL for this site to log in securely. Ex: https://flightpath.example.com/
         <br><br>

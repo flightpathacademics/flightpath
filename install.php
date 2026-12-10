@@ -635,6 +635,12 @@ function install_check_requirements() {
                <br>Ex: chmod 777 custom");
   }
 
+  // Encrypted session strings (fp_get_session_str()) need the OpenSSL extension with AES-256-GCM.
+  if (!fp_session_str_encryption_available()) {
+    $rtn[] = st("Please enable the <em>OpenSSL</em> extension for PHP (with support for the AES-256-GCM cipher).
+               <br>FlightPath needs it to securely return users from SAML single sign-on, Zoom, and Microsoft Teams.");
+  }
+
 
   if (count($rtn) == 0) return FALSE;
   return $rtn;

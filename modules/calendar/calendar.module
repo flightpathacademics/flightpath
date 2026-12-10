@@ -97,6 +97,16 @@ function calendar_menu() {
     'weight' => 10,
   );
 
+  // Sends the user to Zoom or Microsoft Teams to link their account.  The sign-in URL is built when this page
+  // is viewed, because the fp_session_str inside it is only valid for a few minutes.
+  $items['user-settings/appointment-settings/link-video-account/%'] = array(
+    'title' => t('Link Video Account'),
+    'page_callback' => 'calendar_display_link_video_account_page',
+    'page_arguments' => array(3),
+    'access_arguments' => array('can_accept_appointments'),
+    'type' => MENU_TYPE_CALLBACK,
+  );
+
 
 
 
@@ -990,7 +1000,7 @@ function calendar_display_user_appointment_settings_page() {
       $link_class = "";
     }
     $rtn .= "<p>" . t("<strong>Zoom:</strong> @msg", array("@msg" => $msg)) . "</p>";
-    $url = zoomapi_get_zoom_install_url();
+    $url = fp_url("user-settings/appointment-settings/link-video-account/zoom");
     $rtn .= "<div class='zoom-install-btn'>&nbsp; &nbsp; <a href='$url' class='$link_class' title='" . t($button_text) . "'><i class='fa fa-external-link'></i> " . t($button_text) . "</a> &nbsp;";
     if ($zoomapi_data) {
       $rtn .= t("To unlink/de-authorize Zoom from FlightPath, view the instructions here: ") . "<a href='https://w2.flightpathacademics.com/help/61' target='_blank'>Uninstalling Zoom from FlightPath</a>";
@@ -1017,7 +1027,7 @@ function calendar_display_user_appointment_settings_page() {
     }
 
     $rtn .= "<p>" . t("<strong>Microsoft Teams:</strong> @msg", array("@msg" => $msg)) . "</p>";
-    $url = teamsapi_get_teams_install_url();
+    $url = fp_url("user-settings/appointment-settings/link-video-account/teams");
     $rtn .= "<div class='teams-install-btn'>&nbsp; &nbsp; <a href='$url' class='$link_class' title='" . t($button_text) . "'><i class='fa fa-external-link'></i> " . t($button_text) . "</a> &nbsp;</div>";
 
   } // we have Teams client id set up.
@@ -1133,6 +1143,75 @@ function calendar_display_user_appointment_settings_page() {
 
   return $rtn;
 } // calendar_display_user_appointment_settings_page
+
+
+/**
+ * Displays a short notice, then sends the user to Zoom or Microsoft Teams to link their account.
+ *
+ * The sign-in URL is built here, when the user is ready to leave, because it carries an
+ * fp_session_str which is only valid for 10 minutes (see fp_get_session_str()).  The page
+ * redirects automatically after 5 seconds, or the user can click the link to go right away.
+ *
+ * @param string $service
+ *   Either "zoom" or "teams", from the URL.
+ *
+ * @return string
+ *   The page's HTML.
+ */
+function calendar_display_link_video_account_page($service = "") {
+  $url = "";
+  $service_name = "";
+
+  if ($service === "zoom" && module_enabled("zoomapi") && isset($GLOBALS['zoom_client_id'])) {
+    $service_name = "Zoom";
+    $url = zoomapi_get_zoom_install_url();
+  }
+  else if ($service === "teams" && module_enabled("teamsapi") && isset($GLOBALS['teams_client_id'])) {
+    $service_name = "Microsoft Teams";
+    $url = teamsapi_get_teams_install_url();
+  }
+
+  if ($url == "") {
+    fp_add_message(t("That video service is not available."), "error");
+    fp_goto("user-settings/appointment-settings");
+    return "";
+  }
+
+  $seconds = 5;
+
+  fp_set_title(t("Link @service Account", array("@service" => $service_name)));
+
+  $rtn = "";
+  $rtn .= "<p>" . t("To link your @service account with FlightPath, you will now be sent to @service to sign in and approve access.
+                     When you are finished, @service will return you to FlightPath.", array("@service" => $service_name)) . "</p>";
+  $rtn .= "<p>" . t("You will be sent to @service automatically in <span id='calendar-link-video-countdown'>@seconds</span> seconds,
+                     or you can click the link below to go now.", array("@service" => $service_name, "@seconds" => $seconds)) . "</p>";
+  $rtn .= "<p><a class='button' href='" . htmlentities($url, ENT_QUOTES) . "'>" . t("Continue to @service now", array("@service" => $service_name)) . "</a>
+           &nbsp; " . l(t("Cancel"), "user-settings/appointment-settings") . "</p>";
+
+  // Count down, then redirect.  json_encode() makes the URL safe inside the script.
+  $rtn .= "
+      <script type='text/javascript'>
+        (function() {
+          var url = " . json_encode($url) . ";
+          var seconds = " . intval($seconds) . ";
+          var countdown = document.getElementById('calendar-link-video-countdown');
+          var timer = setInterval(function() {
+            seconds--;
+            if (countdown && seconds >= 0) {
+              countdown.innerHTML = seconds;
+            }
+            if (seconds <= 0) {
+              clearInterval(timer);
+              window.location.href = url;
+            }
+          }, 1000);
+        })();
+      </script>
+  ";
+
+  return $rtn;
+} // calendar_display_link_video_account_page
 
 
 

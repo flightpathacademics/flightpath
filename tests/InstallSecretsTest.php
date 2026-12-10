@@ -87,6 +87,18 @@ class InstallSecretsTest extends FlightPathTestCase {
   }
 
   /**
+   * Ensures the installer refuses to continue without the OpenSSL extension and
+   * AES-256-GCM, which encrypted session strings (fp_session_str) need.
+   */
+  public function testInstallerRequiresSessionStringEncryption(): void {
+    $source = $this->getRootFileSource('install.php');
+    $found = preg_match('/^function install_check_requirements\(.*?^\}/ms', $source, $matches);
+    $this->assertSame(1, $found, 'install_check_requirements() was not found in install.php.');
+
+    $this->assertStringContainsString('fp_session_str_encryption_available()', $matches[0]);
+  }
+
+  /**
    * Ensures cron.php compares its token in constant time with hash_equals(),
    * and refuses a blank token or a blank configured token.
    */

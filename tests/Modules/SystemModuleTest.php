@@ -345,6 +345,9 @@ class SystemModuleTest extends FlightPathTestCase {
       $this->assertSame('normal', $recent['severity']);
       $this->assertStringContainsString('Cron was last run on', strip_tags($recent['status']));
       $this->assertStringContainsString('https://system-test.example/cron.php?t=test-token', $recent['status']);
+      // The OpenSSL warning only appears when the extension is missing.
+      $this->assertTrue(fp_session_str_encryption_available());
+      $this->assertStringNotContainsString('OpenSSL', $recent['status']);
     }
     finally {
       if ($variableExisted) variable_set('cron_last_run', $originalVariable); else variable_delete('cron_last_run');

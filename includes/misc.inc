@@ -1953,56 +1953,210 @@ function fp_token_is_valid($token, $value = "") {
 
 
 /**
- * This function will provide the session_id as a string, as well as a secret token we can
- * use to make sure the session_id is authentic and came from us and not a hacker.
+ * Returns an encrypted string which carries the current session_id in a URL (as fp_session_str).
+ *
+ * This is used when a user leaves FlightPath and returns from another site (SAML, Zoom, Teams), where
+ * the browser might not send the session cookie.  index.php uses fp_get_session_id_from_str() to
+ * resume the session.
+ *
+ * The string contains the session_id, the user's IP address, and an expiration time, encrypted and
+ * authenticated with AES-256-GCM, using a key derived from the site token.  This means the session_id
+ * is never visible in the URL, the string cannot be forged or altered, and it stops working after
+ * 10 minutes or from a different IP address.  Create it just before sending the user away (not when
+ * a page with a link is displayed), so the 10 minutes cover only the trip to the other site.  The result only contains the characters A-Z, a-z, 0-9,
+ * "-" and "_", so it is safe in a URL without further encoding.
+ *
+ * If this page load was itself resumed from an fp_session_str, the same string is returned, since
+ * some services (such as Zoom) require the redirect URL to be identical in every step.
+ *
+ * @return string
+ *   The encrypted string, or an empty string if there is no session.
  */
 function fp_get_session_str() {
-  $session_id = session_id();  // Get the PHP session_id
+  $session_id = session_id();
+  if ($session_id == "") {
+    return "";
+  }
 
-  // TODO: don't use IP as part of this, as it can change if the user switches networks.
+  // Return the string this page load was resumed from (set in index.php), as long as it still belongs to this session.
+  if (isset($GLOBALS["fp_session_str_received"]) && fp_get_session_id_from_str($GLOBALS["fp_session_str_received"]) === $session_id) {
+    return $GLOBALS["fp_session_str_received"];
+  }
 
-  $ip = @$_SERVER["REMOTE_ADDR"];
-  if ($ip == "") $ip = "000";
+  // The string will be valid for 10 minutes, enough time to sign in at the other site.
+  $expires = time() + 600;
 
-  // NOTE: We cannot use fp_token() here, since the get function (below) is called before the various bootstrap files are loaded.
-
-  // Create a string where we can confirm the ip and server name the session came from.
-  // TODO: Might be able to add more entropy later on, as long as it does not involve the database, since bootstrap isn't loaded yet when validating.
-  $str = $session_id . "~_" . md5($session_id . $ip . php_uname('n'));
-
-
-  return $str;
+  return fp_session_str_encrypt($session_id, fp_session_str_get_ip(), $expires);
 }
-
 
 
 /**
  * This will validate the session str (@see fp_get_session_str()) and return back either FALSE
  * or the session_id.
+ *
+ * The string is refused if it cannot be decrypted (including any string altered or not created
+ * by this site, and strings in the old unencrypted format), if it has expired, or if the user's IP
+ * address is not the one it was created for.
+ *
+ * NOTE: This is called from index.php before bootstrap.inc.  includes/db.inc and settings.php must
+ * already be loaded, since the key is derived from the site token in the variables table.
+ *
+ * @param string $str
+ *   The string from fp_get_session_str().
+ *
+ * @return string|false
+ *   The session_id, or FALSE.
  */
 function fp_get_session_id_from_str($str) {
-
-  // We expect $str to look like this:
-  // session_id~_md5(session_id . ip . php_uname('n'))
-
-  $temp = explode("~_", $str);
-
-  $session_id = trim($temp[0]);
-  $hash = trim($temp[1]);
-
-  $ip = @$_SERVER["REMOTE_ADDR"];
-  if ($ip == "") $ip = "000";
-
-
-  $test_hash = md5($session_id . $ip . php_uname('n'));
-
-  if ($test_hash === $hash) {
-    // Success!
-    return $session_id;
+  $data = fp_session_str_decrypt($str);
+  if ($data === FALSE) {
+    return FALSE;
   }
 
-  return FALSE;
+  if ($data["expires"] < time()) {
+    return FALSE;
+  }
 
+  if ($data["ip"] !== fp_session_str_get_ip()) {
+    return FALSE;
+  }
+
+  // PHP session ids only contain these characters.
+  if (!preg_match('/^[A-Za-z0-9,-]{1,256}$/', $data["session_id"])) {
+    return FALSE;
+  }
+
+  return $data["session_id"];
+}
+
+
+/**
+ * Returns the user's IP address, as recorded in fp_session_str values.
+ *
+ * @return string
+ */
+function fp_session_str_get_ip() {
+  $ip = $_SERVER["REMOTE_ADDR"] ?? "";
+  if (!is_string($ip) || $ip == "") {
+    $ip = "000";
+  }
+
+  return $ip;
+}
+
+
+/**
+ * Returns the binary key used to encrypt fp_session_str values.
+ *
+ * It is derived from the site token, so it is unique to this site and is never the site token itself.
+ *
+ * @return string
+ *   A 32-byte binary key.
+ */
+function fp_session_str_get_key() {
+  return hash_hmac("sha256", "fp_session_str", fp_token(), TRUE);
+}
+
+
+/**
+ * Returns TRUE if this server can encrypt fp_session_str values.
+ *
+ * This needs PHP's OpenSSL extension with the AES-256-GCM cipher.  Without it, fp_get_session_str()
+ * returns an empty string and incoming strings are refused, so users cannot return from SAML, Zoom
+ * or Teams.  Checked by the installer and reported on the system status page.
+ *
+ * @return bool
+ */
+function fp_session_str_encryption_available() {
+  if (!function_exists("openssl_encrypt") || !function_exists("openssl_get_cipher_methods")) {
+    return FALSE;
+  }
+
+  return in_array("aes-256-gcm", array_map("strtolower", openssl_get_cipher_methods()));
+}
+
+
+/**
+ * Encrypts a session_id, IP address and expiration time into a URL-safe string.
+ *
+ * Used by fp_get_session_str().  The format is base64url(iv . tag . ciphertext) using AES-256-GCM,
+ * which also authenticates the iv and contents, so any change to the string is detected.
+ *
+ * @param string $session_id
+ * @param string $ip
+ * @param int $expires
+ *   Unix timestamp after which the string is no longer accepted.
+ *
+ * @return string
+ *   The encrypted string, or an empty string if encryption is unavailable.
+ */
+function fp_session_str_encrypt($session_id, $ip, $expires) {
+  if (!function_exists("openssl_encrypt")) {
+    return "";
+  }
+
+  $iv = random_bytes(12);
+  $tag = "";
+  $plaintext = intval($expires) . "|" . $ip . "|" . $session_id;
+
+  $ciphertext = openssl_encrypt($plaintext, "aes-256-gcm", fp_session_str_get_key(), OPENSSL_RAW_DATA, $iv, $tag, "fp_session_str", 16);
+  if ($ciphertext === FALSE) {
+    return "";
+  }
+
+  return rtrim(strtr(base64_encode($iv . $tag . $ciphertext), "+/", "-_"), "=");
+}
+
+
+/**
+ * Decrypts a string made by fp_session_str_encrypt().
+ *
+ * This only decrypts.  fp_get_session_id_from_str() checks the expiration and IP address.
+ *
+ * @param mixed $str
+ *
+ * @return array|false
+ *   An array with keys "expires", "ip" and "session_id", or FALSE if the string is malformed, was
+ *   altered, or was not made with this site's key.
+ */
+function fp_session_str_decrypt($str) {
+  if (!is_string($str) || $str === "" || strlen($str) > 1000 || !preg_match('/^[A-Za-z0-9_-]+$/', $str)) {
+    return FALSE;
+  }
+
+  if (!function_exists("openssl_decrypt")) {
+    return FALSE;
+  }
+
+  // Convert from base64url back to standard base64, restoring the padding.
+  $base64 = strtr($str, "-_", "+/");
+  $base64 .= str_repeat("=", (4 - strlen($base64) % 4) % 4);
+  $raw = base64_decode($base64, TRUE);
+
+  // 12 bytes of iv, 16 bytes of tag, and at least one byte of ciphertext.
+  if ($raw === FALSE || strlen($raw) < 29) {
+    return FALSE;
+  }
+
+  $iv = substr($raw, 0, 12);
+  $tag = substr($raw, 12, 16);
+  $ciphertext = substr($raw, 28);
+
+  $plaintext = openssl_decrypt($ciphertext, "aes-256-gcm", fp_session_str_get_key(), OPENSSL_RAW_DATA, $iv, $tag, "fp_session_str");
+  if ($plaintext === FALSE) {
+    return FALSE;
+  }
+
+  $parts = explode("|", $plaintext, 3);
+  if (count($parts) != 3) {
+    return FALSE;
+  }
+
+  return array(
+    "expires" => intval($parts[0]),
+    "ip" => $parts[1],
+    "session_id" => $parts[2],
+  );
 }
 
 

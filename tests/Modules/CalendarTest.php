@@ -316,6 +316,21 @@ class CalendarTest extends FlightPathTestCase {
     $this->assertSame(array(1), $item['access_arguments']);
   }
 
+  /**
+   * The Zoom/Teams link page builds the sign-in URL when it is viewed, and needs the same
+   * permission as the appointment settings page it is linked from.
+   */
+  public function testLinkVideoAccountRouteRequiresAppointmentPermission(): void {
+    $items = calendar_menu();
+    $item = $items['user-settings/appointment-settings/link-video-account/%'];
+
+    $this->assertSame('calendar_display_link_video_account_page', $item['page_callback']);
+    $this->assertSame(array(3), $item['page_arguments']);
+    $this->assertSame(array('can_accept_appointments'), $item['access_arguments']);
+    $this->assertSame($items['user-settings/appointment-settings']['access_arguments'], $item['access_arguments']);
+    $this->assertTrue(function_exists('calendar_display_link_video_account_page'));
+  }
+
 
 
 }
