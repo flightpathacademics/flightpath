@@ -186,6 +186,27 @@ function system_update($old_schema, $new_schema) {
   }
 
 
+  if (intval($old_schema) < 10) {
+
+    // Hashed, expiring security tokens, such as devices remembered for MFA.  Same definition as in system_install().
+    db_query("CREATE TABLE IF NOT EXISTS `user_tokens` (
+                `token_hash` char(64) NOT NULL,
+                `user_id` int(11) NOT NULL,
+                `type` varchar(32) NOT NULL,
+                `created` int(10) unsigned NOT NULL,
+                `expires` int(10) unsigned NOT NULL,
+                `data` text DEFAULT NULL,
+                PRIMARY KEY (`token_hash`),
+                KEY `user_type` (`user_id`,`type`),
+                KEY `expires` (`expires`)
+              )");
+
+    // MFA codes are no longer stored in user_attributes, so remove any old plain-text codes.
+    db_query("DELETE FROM user_attributes WHERE `name` = 'mfa_validation_code' ");
+
+  }
+
+
 
 
 } // update
@@ -1011,6 +1032,24 @@ CREATE TABLE `user_attributes` (
   KEY `user_id` (`user_id`),
   KEY `name` (`name`),
   KEY `updated` (`updated`)
+);  ";
+db_query($q);
+
+
+
+// Hashed, expiring security tokens, such as devices remembered for MFA.  Only a keyed hash
+// of each token is stored.  Also created by system_update() for schema 10.
+$q = "
+CREATE TABLE `user_tokens` (
+  `token_hash` char(64) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `type` varchar(32) NOT NULL,
+  `created` int(10) unsigned NOT NULL,
+  `expires` int(10) unsigned NOT NULL,
+  `data` text DEFAULT NULL,
+  PRIMARY KEY (`token_hash`),
+  KEY `user_type` (`user_id`,`type`),
+  KEY `expires` (`expires`)
 );  ";
 db_query($q);
 

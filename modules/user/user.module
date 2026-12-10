@@ -1318,6 +1318,149 @@ function user_get_attribute($user_id, $name, $default_value = "") {
 
 
 
+/**
+ * Returns TRUE if the user_tokens table exists.
+ *
+ * The table is created by the system module's schema 10 update.  Until an administrator
+ * runs the database updates, the user_token_*() functions do nothing, instead of
+ * causing database errors.
+ *
+ * @return bool
+ *   TRUE if the table exists.
+ */
+function user_token_table_is_ready() {
+  static $ready = NULL;
+
+  if ($ready === NULL) {
+    $ready = (bool) db_fetch_array(db_query("SHOW TABLES LIKE 'user_tokens'"));
+  }
+
+  return $ready;
+}
+
+
+
+/**
+ * Returns the hash under which a token is stored in the user_tokens table.
+ *
+ * The table never holds a token itself, only this hash.  It is keyed with the site
+ * token, so replacing the site token makes every stored token invalid.
+ *
+ * @param string $token
+ *   The token, as it was handed to the user.
+ *
+ * @return string
+ *   A 64-character hex HMAC-SHA256 of the token.
+ */
+function user_token_hash($token) {
+  return hash_hmac('sha256', (string) $token, fp_token());
+}
+
+
+
+/**
+ * Creates a random token for a user and stores its hash in the user_tokens table.
+ *
+ * @param int $user_id
+ *   The user the token belongs to.
+ * @param string $type
+ *   What the token is for, such as "mfa_device".  At most 32 characters.
+ * @param int $lifetime
+ *   The number of seconds until the token expires.
+ * @param array $data
+ *   Optional values to keep with the token.
+ *
+ * @return string|FALSE
+ *   The 64-character token, or FALSE if the user_tokens table does not exist yet.
+ *   Only its hash is stored, so this is the only time the token is available.
+ */
+function user_token_create($user_id, $type, $lifetime, $data = array()) {
+  if (!user_token_table_is_ready()) {
+    return FALSE;
+  }
+
+  $token = bin2hex(random_bytes(32));
+  $now = time();
+
+  db_query("INSERT INTO user_tokens (token_hash, user_id, type, created, expires, data)
+            VALUES (?, ?, ?, ?, ?, ?)", array(user_token_hash($token), intval($user_id), $type, $now, $now + intval($lifetime), json_encode($data)));
+
+  return $token;
+}
+
+
+
+/**
+ * Loads an unexpired token of the given type.
+ *
+ * @param string $token
+ *   The token, as it was handed to the user.
+ * @param string $type
+ *   The type the token must have.
+ *
+ * @return array|FALSE
+ *   The token's row from user_tokens, with "data" decoded to an array, or FALSE if
+ *   no unexpired token of that type matches.
+ */
+function user_token_load($token, $type) {
+  // Tokens come back from cookies and URLs, so refuse anything that cannot be one of ours.
+  if (!is_string($token) || !preg_match('/^[0-9a-f]{64}$/', $token) || !user_token_table_is_ready()) {
+    return FALSE;
+  }
+
+  $res = db_query("SELECT * FROM user_tokens WHERE token_hash = ? AND type = ? AND expires > ?", array(user_token_hash($token), $type, time()));
+  $row = db_fetch_array($res);
+  if (!is_array($row)) {
+    return FALSE;
+  }
+
+  $data = json_decode((string) $row['data'], TRUE);
+  if (!is_array($data)) {
+    $data = array();
+  }
+  $row['data'] = $data;
+
+  return $row;
+}
+
+
+
+/**
+ * Deletes a token of the given type.
+ *
+ * @param string $token
+ *   The token, as it was handed to the user.
+ * @param string $type
+ *   The type the token must have.
+ */
+function user_token_delete($token, $type) {
+  if (!is_string($token) || !preg_match('/^[0-9a-f]{64}$/', $token) || !user_token_table_is_ready()) {
+    return;
+  }
+
+  db_query("DELETE FROM user_tokens WHERE token_hash = ? AND type = ?", array(user_token_hash($token), $type));
+}
+
+
+
+/**
+ * Deletes every expired token.  Called on system cron runs.
+ *
+ * @return int
+ *   The number of tokens deleted.
+ */
+function user_token_delete_expired() {
+  if (!user_token_table_is_ready()) {
+    return 0;
+  }
+
+  $res = db_query("DELETE FROM user_tokens WHERE expires <= ?", array(time()));
+
+  return intval(db_affected_rows($res));
+}
+
+
+
 
 
 

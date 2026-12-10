@@ -2730,15 +2730,10 @@ function system_cron() {
 
 
 
-  // Should we delete from user_attributes any mda_validation_codes which are older than X hours?
-  $max_age_hours = 1;
-  // Okay, let's trim the table.
-  $max_timestamp = strtotime("NOW - $max_age_hours HOURS");
-
-  $result = db_query("DELETE FROM user_attributes WHERE `name` = 'mfa_validation_code' AND `updated` < ? ", $max_timestamp);
-  $rows = db_affected_rows($result);
+  // Delete expired security tokens (such as remembered MFA devices) from the user_tokens table.
+  $rows = user_token_delete_expired();
   if ($rows > 0) {
-    watchdog("system", t("@rows old 'mfa_validation_code' rows (older than @max hours) trimmed from user_attributes table on system cron run."), array("@rows" => $rows, "@max" => $max_age_hours), WATCHDOG_DEBUG);
+    watchdog("system", t("@rows expired rows trimmed from user_tokens table on system cron run."), array("@rows" => $rows), WATCHDOG_DEBUG);
   }
 
 
@@ -3494,6 +3489,12 @@ function system_mfa_login_form() {
 
   $form = array();
 
+  // Without a login in progress (for example, after too many incorrect codes), the user must log in again.
+  if (empty($_SESSION['mfa__form_state_db_row'])) {
+    fp_goto("login");
+    return $form;
+  }
+
   $db_row = $_SESSION['mfa__form_state_db_row'];
 
   $email = $db_row['email'];
@@ -3533,17 +3534,41 @@ function system_mfa_login_form() {
 } // system_mfa_login_form
 
 
+/**
+ * Validates the MFA code entered for the login in progress.
+ *
+ * Fails closed: a missing or expired code never matches.  After five incorrect codes the
+ * login in progress is cancelled, and the user must log in again to receive a new code.
+ */
 function system_mfa_login_form_validate($form, $form_state) {
 
-  $db_row = $_SESSION['mfa__form_state_db_row'];
+  $db_row = $_SESSION['mfa__form_state_db_row'] ?? NULL;
+  $pending = $_SESSION['mfa__code'] ?? NULL;
 
-  $user_id = $db_row['user_id'];
+  // Without a login in progress and an unexpired code, there is nothing the entry could match.
+  if (!is_array($db_row) || intval($db_row['user_id'] ?? 0) < 1 || !is_array($pending) || intval($pending['expires'] ?? 0) <= time()) {
+    system_mfa_clear_pending_login();
+    form_error('mfa_code', t("Your validation code has expired.  Please log in again to receive a new code."));
+    return;
+  }
+
+  $code = $form_state['values']['mfa_code'] ?? '';
+  if (!is_string($code)) {
+    $code = '';
+  }
 
   // Validate the code.
-  $db_code = user_get_attribute($user_id, "mfa_validation_code", FALSE);
+  if (!hash_equals((string) ($pending['hash'] ?? ''), system_mfa_hash_code(trim($code)))) {
+    // Count the failure, and cancel the login in progress once there have been too many.
+    $max_attempts = 5;
+    $attempts = intval($pending['attempts'] ?? 0) + 1;
+    if ($attempts >= $max_attempts) {
+      system_mfa_clear_pending_login();
+      form_error('mfa_code', t("Too many incorrect codes were entered.  Please log in again to receive a new code."));
+      return;
+    }
 
-
-  if (intval($form_state['values']['mfa_code']) !== intval($db_code)) {
+    $_SESSION['mfa__code']['attempts'] = $attempts;
     form_error('mfa_code', t("Sorry, but the code you entered is not the same that was sent to your address.  Try again.  If you are unable to log in, have a systems
                               administrator reset your password."));
     return;
@@ -3554,21 +3579,27 @@ function system_mfa_login_form_validate($form, $form_state) {
 } // mfa_login_form_validate
 
 
+/**
+ * Completes a login after a correct MFA code, and remembers or forgets this device.
+ */
 function system_mfa_login_form_submit($form, $form_state) {
   // If we made it here, the user is allowed to log in.
 
   $db_row = $_SESSION['mfa__form_state_db_row'];
 
-  $user_id = $db_row['user_id'];
+  $user_id = intval($db_row['user_id']);
+
+  // The code has been used, so neither it nor the login in progress can be used again.
+  system_mfa_clear_pending_login();
 
   $mfa_remember = intval($form_state['values']['mfa_remember']);
-  // If we should remember for 30 days, then set cookie.
+  // If we should remember for 30 days, then store a device token in a cookie.
   if ($mfa_remember == TRUE) {
-    setcookie("flightpath_mfa_remember__" . $user_id, "yes", strtotime("NOW + 30 DAYS"));
+    system_mfa_remember_device($user_id);
   }
   else {
-    // Clear the cookie
-    setcookie("flightpath_mfa_remember__" . $user_id, "no", 1);
+    // Forget this device, if it had been remembered.
+    system_mfa_forget_device($user_id);
   }
 
 
@@ -3582,6 +3613,202 @@ function system_mfa_login_form_submit($form, $form_state) {
 
 
 } // .. submit
+
+
+
+/**
+ * Creates the MFA validation code for the login in progress.
+ *
+ * Only a keyed hash of the code is kept, in the session (never in the database), with an
+ * expiry time and a count of incorrect attempts.  A new code replaces any earlier one.
+ *
+ * @return string
+ *   The six-digit code, to send to the user.
+ */
+function system_mfa_create_code() {
+  $code = (string) random_int(100000, 999999);
+
+  $_SESSION['mfa__code'] = array(
+    'hash' => system_mfa_hash_code($code),
+    // The email tells the user the code is valid for approximately one hour.
+    'expires' => time() + 3600,
+    'attempts' => 0,
+  );
+
+  return $code;
+}
+
+
+
+/**
+ * Returns the keyed hash under which an MFA code is kept in the session.
+ *
+ * @param string $code
+ *   The code.
+ *
+ * @return string
+ *   A 64-character hex HMAC-SHA256 of the code.
+ */
+function system_mfa_hash_code($code) {
+  return hash_hmac('sha256', 'mfa_code:' . $code, fp_token());
+}
+
+
+
+/**
+ * Ends the login in progress, so its MFA code can no longer be used.
+ */
+function system_mfa_clear_pending_login() {
+  unset($_SESSION['mfa__form_state_db_row']);
+  unset($_SESSION['mfa__code']);
+}
+
+
+
+/**
+ * Returns the name of the cookie that remembers a device for a user's MFA.
+ *
+ * @param int $user_id
+ *   The user.
+ *
+ * @return string
+ *   The cookie name.
+ */
+function system_mfa_device_cookie_name($user_id) {
+  return "flightpath_mfa_remember__" . intval($user_id);
+}
+
+
+
+/**
+ * Returns a fingerprint of a user's current password hash.
+ *
+ * Each remembered device stores this fingerprint, so changing the password (by any means)
+ * makes the user confirm every device again.
+ *
+ * @param int $user_id
+ *   The user.
+ *
+ * @return string
+ *   A 64-character hex SHA-256 of the stored password hash.
+ */
+function system_mfa_password_fingerprint($user_id) {
+  $password = db_result(db_query("SELECT password FROM users WHERE user_id = ?", array(intval($user_id))));
+
+  return hash('sha256', (string) $password);
+}
+
+
+
+/**
+ * Creates a token that remembers a device for a user's MFA.
+ *
+ * @param int $user_id
+ *   The user.
+ * @param int $lifetime
+ *   The number of seconds the device is remembered.
+ *
+ * @return string|FALSE
+ *   The token for the device's cookie, or FALSE if it could not be stored.
+ */
+function system_mfa_create_device_token($user_id, $lifetime) {
+  return user_token_create($user_id, 'mfa_device', $lifetime, array('password_fingerprint' => system_mfa_password_fingerprint($user_id)));
+}
+
+
+
+/**
+ * Returns TRUE if this device has been remembered for the user's MFA.
+ *
+ * The device's cookie must hold an unexpired "mfa_device" token that belongs to this user
+ * and was created since the user's password last changed.
+ *
+ * @param int $user_id
+ *   The user who is logging in.
+ *
+ * @return bool
+ *   TRUE if the MFA code may be skipped.
+ */
+function system_mfa_device_is_remembered($user_id) {
+  $token = $_COOKIE[system_mfa_device_cookie_name($user_id)] ?? '';
+
+  $row = user_token_load($token, 'mfa_device');
+  if (!$row || intval($row['user_id']) !== intval($user_id)) {
+    return FALSE;
+  }
+
+  $fingerprint = $row['data']['password_fingerprint'] ?? '';
+
+  return is_string($fingerprint) && hash_equals(system_mfa_password_fingerprint($user_id), $fingerprint);
+}
+
+
+
+/**
+ * Remembers this device for the user's MFA for 30 days.
+ *
+ * @param int $user_id
+ *   The user who has just entered a correct code.
+ */
+function system_mfa_remember_device($user_id) {
+  $lifetime = 30 * 24 * 60 * 60;
+
+  $token = system_mfa_create_device_token($user_id, $lifetime);
+  if ($token === FALSE) {
+    // The user_tokens table does not exist until the database updates have run.
+    return;
+  }
+
+  system_mfa_set_device_cookie($user_id, $token, time() + $lifetime);
+}
+
+
+
+/**
+ * Stops remembering this device for the user's MFA.
+ *
+ * @param int $user_id
+ *   The user.
+ */
+function system_mfa_forget_device($user_id) {
+  $name = system_mfa_device_cookie_name($user_id);
+
+  if (isset($_COOKIE[$name])) {
+    user_token_delete($_COOKIE[$name], 'mfa_device');
+  }
+
+  system_mfa_set_device_cookie($user_id, '', 1);
+}
+
+
+
+/**
+ * Sets the cookie that remembers a device for MFA, or deletes it.
+ *
+ * @param int $user_id
+ *   The user.
+ * @param string $value
+ *   The device token, or "" when deleting the cookie.
+ * @param int $expires
+ *   When the cookie expires, as a timestamp.  A time in the past deletes it.
+ */
+function system_mfa_set_device_cookie($user_id, $value, $expires) {
+  // Use the site's base path.  Browsers gave the older form of this cookie the same path
+  // by default, so a new value replaces it.
+  $path = rtrim((string) ($GLOBALS['fp_system_settings']['base_path'] ?? ''), '/');
+  if ($path === '') {
+    $path = '/';
+  }
+
+  setcookie(system_mfa_device_cookie_name($user_id), $value, array(
+    'expires' => $expires,
+    'path' => $path,
+    // Like the session cookie (see index.php), send it only over HTTPS when the site uses HTTPS.
+    'secure' => filter_var(ini_get('session.cookie_secure'), FILTER_VALIDATE_BOOLEAN),
+    'httponly' => TRUE,
+    'samesite' => 'Lax',
+  ));
+}
 
 
 
@@ -3840,17 +4067,15 @@ function system_login_form_submit($form, &$form_state) {
   }
 
   // if we have MFA turned on AND the user has an email address saved, then we should redirect the user now to the MFA form.
-  // Also check to see if we have "mfa_remember" cookie set, and is it not expired.
+  // Skip the MFA form only if this device has been remembered for this user (see system_mfa_device_is_remembered()).
   $mfa_enabled = variable_get("mfa_enabled", "no");
-  if ($email && $mfa_enabled === "yes" && (!isset($_COOKIE['flightpath_mfa_remember__' . $user_id]) || $_COOKIE['flightpath_mfa_remember__' . $user_id] !== 'yes')) {
+  if ($email && $mfa_enabled === "yes" && !system_mfa_device_is_remembered($user_id)) {
     // Craft the query so we can use it.
     $_SESSION['mfa__form_state_db_row'] = $db_row;
 
 
-    // Create validation code
-    $mfa_code = mt_rand(100000, 999999);
-
-    user_set_attribute($user_id, "mfa_validation_code", $mfa_code);
+    // Create validation code.  Only a keyed hash of it is kept, in the session.
+    $mfa_code = system_mfa_create_code();
 
     $system_name = variable_get('system_name', 'FlightPath');
 

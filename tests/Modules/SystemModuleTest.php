@@ -13,6 +13,11 @@ class SystemModuleTest extends FlightPathTestCase {
     if (!function_exists('system_menu')) {
       require_once __DIR__ . '/../../modules/system/system.module';
     }
+
+    // MFA uses the user module's token and attribute functions.
+    if (!function_exists('user_token_create')) {
+      require_once __DIR__ . '/../../modules/user/user.module';
+    }
   }
 
   /**
@@ -449,37 +454,223 @@ class SystemModuleTest extends FlightPathTestCase {
   }
 
   /**
-   * Verifies MFA validation accepts the stored numeric code and records a
-   * field-specific error for a mismatch, preventing an unintended login.
+   * Verifies MFA validation accepts the code created for the login in progress,
+   * keeps only its keyed hash, and records a field error for a mismatch.
    */
   public function testMfaLoginValidationAcceptsMatchingCodeAndRejectsMismatch(): void {
-    if (!function_exists('user_set_attribute')) require_once __DIR__ . '/../../modules/user/user.module';
     $userId = random_int(800000000, 899999999);
-    $sessionRowExisted = array_key_exists('mfa__form_state_db_row', $_SESSION);
-    $originalSessionRow = $_SESSION['mfa__form_state_db_row'] ?? NULL;
-    $errorsExisted = array_key_exists('fp_form_errors', $_SESSION);
-    $originalErrors = $_SESSION['fp_form_errors'] ?? NULL;
-    $messagesExisted = array_key_exists('fp_messages', $_SESSION);
-    $originalMessages = $_SESSION['fp_messages'] ?? NULL;
+    $saved = $this->preserveSessionKeys(array('mfa__form_state_db_row', 'mfa__code', 'fp_form_errors', 'fp_messages'));
     try {
       $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
       $_SESSION['fp_form_errors'] = array();
       $_SESSION['fp_messages'] = array();
-      user_set_attribute($userId, 'mfa_validation_code', '123456');
+      $code = system_mfa_create_code();
 
-      system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => '123456')));
+      $this->assertMatchesRegularExpression('/^[1-9][0-9]{5}$/', $code);
+      $this->assertSame(system_mfa_hash_code($code), $_SESSION['mfa__code']['hash']);
+      $this->assertNotContains($code, $_SESSION['mfa__code']);
+
+      system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => $code)));
       $this->assertFalse(form_has_errors());
 
-      system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => '654321')));
+      $wrong = ($code === '123456') ? '654321' : '123456';
+      system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => $wrong)));
       $this->assertTrue(form_has_errors());
       $this->assertSame('mfa_code', $_SESSION['fp_form_errors'][0]['name']);
       $this->assertStringContainsString('not the same that was sent', $_SESSION['fp_form_errors'][0]['msg']);
+      $this->assertSame(1, $_SESSION['mfa__code']['attempts']);
+
+      // A non-string entry is treated as blank, not converted.
+      $_SESSION['fp_form_errors'] = array();
+      system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => array($code))));
+      $this->assertTrue(form_has_errors());
     }
     finally {
-      db_query('DELETE FROM user_attributes WHERE user_id = ? AND name = ?', array($userId, 'mfa_validation_code'));
-      if ($sessionRowExisted) $_SESSION['mfa__form_state_db_row'] = $originalSessionRow; else unset($_SESSION['mfa__form_state_db_row']);
-      if ($errorsExisted) $_SESSION['fp_form_errors'] = $originalErrors; else unset($_SESSION['fp_form_errors']);
-      if ($messagesExisted) $_SESSION['fp_messages'] = $originalMessages; else unset($_SESSION['fp_messages']);
+      $this->restoreSessionKeys($saved);
+    }
+  }
+
+  /**
+   * Ensures MFA validation fails closed: with no code, an expired code, or no
+   * login in progress, no entry passes, including the "0" that once matched a
+   * deleted code.
+   */
+  public function testMfaValidationFailsClosedWithoutAnUnexpiredCode(): void {
+    $userId = random_int(800000000, 899999999);
+    $saved = $this->preserveSessionKeys(array('mfa__form_state_db_row', 'mfa__code', 'fp_form_errors', 'fp_messages'));
+    try {
+      foreach (array('0', '00', '', '123456') as $entry) {
+        $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
+        unset($_SESSION['mfa__code']);
+        $_SESSION['fp_form_errors'] = array();
+
+        system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => $entry)));
+        $this->assertTrue(form_has_errors(), "The entry '$entry' must not pass when no code exists.");
+        $this->assertArrayNotHasKey('mfa__form_state_db_row', $_SESSION);
+      }
+
+      // An expired code fails even when it is entered correctly, and the login in progress ends.
+      $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
+      $code = system_mfa_create_code();
+      $_SESSION['mfa__code']['expires'] = time() - 1;
+      $_SESSION['fp_form_errors'] = array();
+      system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => $code)));
+      $this->assertTrue(form_has_errors());
+      $this->assertStringContainsString('expired', $_SESSION['fp_form_errors'][0]['msg']);
+      $this->assertArrayNotHasKey('mfa__code', $_SESSION);
+      $this->assertArrayNotHasKey('mfa__form_state_db_row', $_SESSION);
+
+      // Without a login in progress, even a current, correct code fails.
+      $code = system_mfa_create_code();
+      $_SESSION['fp_form_errors'] = array();
+      system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => $code)));
+      $this->assertTrue(form_has_errors());
+    }
+    finally {
+      $this->restoreSessionKeys($saved);
+    }
+  }
+
+  /**
+   * Confirms five incorrect MFA codes cancel the login in progress, after which
+   * even the correct code is refused until the user logs in again.
+   */
+  public function testMfaValidationCancelsLoginAfterFiveIncorrectCodes(): void {
+    $userId = random_int(800000000, 899999999);
+    $saved = $this->preserveSessionKeys(array('mfa__form_state_db_row', 'mfa__code', 'fp_form_errors', 'fp_messages'));
+    try {
+      $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
+      $code = system_mfa_create_code();
+      $wrong = ($code === '123456') ? '654321' : '123456';
+
+      for ($attempt = 1; $attempt <= 4; $attempt++) {
+        $_SESSION['fp_form_errors'] = array();
+        system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => $wrong)));
+        $this->assertTrue(form_has_errors());
+        $this->assertSame($attempt, $_SESSION['mfa__code']['attempts']);
+      }
+
+      $_SESSION['fp_form_errors'] = array();
+      system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => $wrong)));
+      $this->assertStringContainsString('Too many incorrect codes', $_SESSION['fp_form_errors'][0]['msg']);
+      $this->assertArrayNotHasKey('mfa__code', $_SESSION);
+      $this->assertArrayNotHasKey('mfa__form_state_db_row', $_SESSION);
+
+      $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
+      $_SESSION['fp_form_errors'] = array();
+      system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => $code)));
+      $this->assertTrue(form_has_errors());
+    }
+    finally {
+      $this->restoreSessionKeys($saved);
+    }
+  }
+
+  /**
+   * Verifies a remembered device skips MFA only with an unexpired token created
+   * for the same user since the user's password last changed; the old literal
+   * "yes" cookie no longer works.
+   */
+  public function testMfaRememberedDeviceRequiresTokenForSameUserAndPassword(): void {
+    $userName = 'mfa_device_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    db_query('INSERT INTO users (user_name, cwid, password) VALUES (?, ?, ?)', array($userName, strtoupper($userName), user_hash_password('first password', 7)));
+    $userId = intval(db_insert_id());
+    db_query('INSERT INTO users (user_name, cwid, password) VALUES (?, ?, ?)', array($userName . '_b', strtoupper($userName) . '_B', user_hash_password('other password', 7)));
+    $otherId = intval(db_insert_id());
+    $cookieName = system_mfa_device_cookie_name($userId);
+    $cookieExisted = array_key_exists($cookieName, $_COOKIE);
+    $originalCookie = $_COOKIE[$cookieName] ?? NULL;
+    try {
+      $this->assertSame('flightpath_mfa_remember__' . $userId, $cookieName);
+
+      $token = system_mfa_create_device_token($userId, 60);
+      $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $token);
+
+      unset($_COOKIE[$cookieName]);
+      $this->assertFalse(system_mfa_device_is_remembered($userId));
+
+      $_COOKIE[$cookieName] = $token;
+      $this->assertTrue(system_mfa_device_is_remembered($userId));
+
+      $_COOKIE[$cookieName] = 'yes';
+      $this->assertFalse(system_mfa_device_is_remembered($userId));
+
+      $_COOKIE[$cookieName] = system_mfa_create_device_token($otherId, 60);
+      $this->assertFalse(system_mfa_device_is_remembered($userId));
+
+      $_COOKIE[$cookieName] = system_mfa_create_device_token($userId, -1);
+      $this->assertFalse(system_mfa_device_is_remembered($userId));
+
+      // A password change forgets every device remembered before it.
+      $_COOKIE[$cookieName] = $token;
+      db_query('UPDATE users SET password = ? WHERE user_id = ?', array(user_hash_password('second password', 7), $userId));
+      $this->assertFalse(system_mfa_device_is_remembered($userId));
+    }
+    finally {
+      if ($cookieExisted) $_COOKIE[$cookieName] = $originalCookie; else unset($_COOKIE[$cookieName]);
+      db_query('DELETE FROM user_tokens WHERE user_id IN (?, ?)', array($userId, $otherId));
+      db_query('DELETE FROM users WHERE user_id IN (?, ?)', array($userId, $otherId));
+    }
+  }
+
+  /**
+   * Ensures the schema 10 update creates the user_tokens table and removes old
+   * plain-text MFA codes, and that system.info declares that schema.
+   */
+  public function testSchemaTenUpdateCreatesTokenTableAndRemovesPlainTextCodes(): void {
+    if (!function_exists('system_update')) {
+      require_once __DIR__ . '/../../modules/system/system.install';
+    }
+
+    $info = file_get_contents(__DIR__ . '/../../modules/system/system.info');
+    $this->assertSame(1, preg_match('/^schema\s*=\s*(\d+)/m', $info, $matches));
+    $this->assertGreaterThanOrEqual(10, intval($matches[1]));
+
+    $userId = random_int(800000000, 899999999);
+    try {
+      user_set_attribute($userId, 'mfa_validation_code', '123456');
+
+      system_update(9, 10);
+
+      $this->assertSame('', user_get_attribute($userId, 'mfa_validation_code', ''));
+      $this->assertIsArray(db_fetch_array(db_query("SHOW TABLES LIKE 'user_tokens'")));
+    }
+    finally {
+      db_query('DELETE FROM user_attributes WHERE user_id = ?', array($userId));
+    }
+  }
+
+  /**
+   * Records which of the given session keys exist and their values.
+   *
+   * @param array $keys
+   *   Session keys a test will change.
+   *
+   * @return array
+   *   The saved state, for restoreSessionKeys().
+   */
+  private function preserveSessionKeys(array $keys): array {
+    $saved = array();
+    foreach ($keys as $key) {
+      $saved[$key] = array(array_key_exists($key, $_SESSION), $_SESSION[$key] ?? NULL);
+    }
+    return $saved;
+  }
+
+  /**
+   * Puts session keys back as preserveSessionKeys() found them.
+   *
+   * @param array $saved
+   *   The state returned by preserveSessionKeys().
+   */
+  private function restoreSessionKeys(array $saved): void {
+    foreach ($saved as $key => $state) {
+      if ($state[0]) {
+        $_SESSION[$key] = $state[1];
+      }
+      else {
+        unset($_SESSION[$key]);
+      }
     }
   }
 }

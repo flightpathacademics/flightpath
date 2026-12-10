@@ -87,6 +87,48 @@ class UserModuleTest extends FlightPathTestCase {
   }
 
   /**
+   * Confirms user tokens are stored only as keyed hashes, load only with their
+   * own type before they expire, and can be deleted singly or by the cron sweep.
+   */
+  public function testUserTokensStoreOnlyKeyedHashesAndHonorTypeAndExpiry(): void {
+    $userId = random_int(800000000, 899999999);
+    try {
+      $this->assertTrue(user_token_table_is_ready());
+
+      $token = user_token_create($userId, 'phpunit_token', 60, array('purpose' => 'test'));
+      $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $token);
+
+      $stored = db_result(db_query('SELECT token_hash FROM user_tokens WHERE user_id = ?', array($userId)));
+      $this->assertSame(user_token_hash($token), $stored);
+      $this->assertNotSame($token, $stored);
+
+      $row = user_token_load($token, 'phpunit_token');
+      $this->assertIsArray($row);
+      $this->assertSame($userId, intval($row['user_id']));
+      $this->assertSame(array('purpose' => 'test'), $row['data']);
+
+      $this->assertFalse(user_token_load($token, 'another_type'));
+      $this->assertFalse(user_token_load(strtoupper($token), 'phpunit_token'));
+      $this->assertFalse(user_token_load(array($token), 'phpunit_token'));
+      $this->assertFalse(user_token_load('', 'phpunit_token'));
+      $this->assertFalse(user_token_load(str_repeat('0', 64), 'phpunit_token'));
+
+      $expired = user_token_create($userId, 'phpunit_token', -1);
+      $this->assertFalse(user_token_load($expired, 'phpunit_token'));
+      $this->assertGreaterThanOrEqual(1, user_token_delete_expired());
+      $this->assertSame(1, intval(db_result(db_query('SELECT COUNT(*) FROM user_tokens WHERE user_id = ?', array($userId)))));
+
+      user_token_delete($token, 'another_type');
+      $this->assertIsArray(user_token_load($token, 'phpunit_token'));
+      user_token_delete($token, 'phpunit_token');
+      $this->assertFalse(user_token_load($token, 'phpunit_token'));
+    }
+    finally {
+      db_query('DELETE FROM user_tokens WHERE user_id = ?', array($userId));
+    }
+  }
+
+  /**
    * Verifies role-select options omit baseline anonymous/authenticated roles by
    * default but include them when the caller explicitly requests both entries.
    */

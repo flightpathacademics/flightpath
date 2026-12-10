@@ -15,6 +15,11 @@ FlightPath 7.x Changelog
   For new installs, modified auto-generated cron token and encryption
   key to use random_bytes() and random_int().
 
+  Added a new way for MFA remembered devices to be stored, as well as arbitrary
+  "user_tokens" which can expire to also be stored.  They are checked and cleared
+  on hook_cron.  Also, the MFA cookie contains a keyed hash/token for added
+  hardening.
+
 
 2026-11-12
   Added missing calls to invoke_hook for hook_user_login at appropriate points.  Same for
