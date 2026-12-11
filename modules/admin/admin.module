@@ -191,6 +191,25 @@ function admin_menu() {
     "tab_parent" => "admin-tools/admin",
   );
 
+  $items["admin/rebuild-course-inventory-cache"] = array(
+    "title" => "Rebuild course inventory cache",
+    "page_callback" => "fp_render_form",
+    "page_arguments" => array("admin_rebuild_course_inventory_cache_form"),
+    "access_arguments" => array("can_rebuild_course_inventory_cache"),
+    "page_settings" => array(
+      "page_hide_report_error" => TRUE,
+      "menu_links" => array(
+        0 => array(
+          "text" => "Admin Console",
+          "path" => "admin-tools/admin",
+          "query" => "de_catalog_year=%DE_CATALOG_YEAR%",
+        ),
+      ),
+    ),
+    "type" => MENU_TYPE_NORMAL_ITEM,
+    "tab_parent" => "admin-tools/admin",
+  );
+
   ///////////////////////////////////////////////////////
   ////////////////////// Degree Editing ///////////////////
 
@@ -1432,18 +1451,7 @@ function admin_apply_draft_changes_perform_batch_operation(&$batch, $ops) {
   if ($op_command == 'rebuild_cache_course_inventory') {
 
     // Rebuild our course cache file.
-    unset($_SESSION['fp_cache_course_inventory_last_generated']);
-    if (file_exists(fp_get_files_path() . "/cache_data/courses_serialized.info")) {
-      $x = unlink(fp_get_files_path() . "/cache_data/courses_serialized.info");
-      if (!$x) {
-        fpm("Cannot delete cache_data/courses_serialized.info under custom/files.  Permission error or file does not exist?");
-        watchdog("system", "Cannot delete cache_data/courses_serialized.info under custom/files.  Permission error or file does not exist?", array(), WATCHDOG_ERROR);
-      }
-    }
-    variable_set('cache_course_inventory_last_generated', 0);  // reset this so it will be regenerated.
-
-    // Builds new courses cache file on the hard drive.
-    system_reload_and_cache_course_inventory();
+    admin_rebuild_course_inventory_cache();
 
   } // rebuild cache course inventory
 
@@ -1478,6 +1486,190 @@ function admin_apply_draft_changes_perform_batch_operation(&$batch, $ops) {
 
 
 } // admin_apply_draft_changes_perform_batch_operation
+
+
+
+/**
+ * Deletes the course inventory cache file (custom/files/cache_data/courses_serialized.info), then
+ * builds a new one from the courses in the database.
+ *
+ * Every user's session reloads the new file the next time it checks, because the
+ * cache_course_inventory_last_generated variable changes.
+ * See system_check_course_inventory_should_be_reloaded().
+ *
+ * @return bool
+ *   TRUE if a new cache file was written.
+ */
+function admin_rebuild_course_inventory_cache() {
+  $filename = fp_get_files_path() . "/cache_data/courses_serialized.info";
+
+  unset($_SESSION['fp_cache_course_inventory_last_generated']);
+  if (file_exists($filename)) {
+    $x = unlink($filename);
+    if (!$x) {
+      fpm("Cannot delete cache_data/courses_serialized.info under custom/files.  Permission error or file does not exist?");
+      watchdog("system", "Cannot delete cache_data/courses_serialized.info under custom/files.  Permission error or file does not exist?", array(), WATCHDOG_ERROR);
+    }
+  }
+  variable_set('cache_course_inventory_last_generated', 0);  // reset this so it will be regenerated.
+
+  // Start from an empty inventory, so the new file only contains courses which are in the
+  // database now, and not whatever this request (or the old file) had already loaded.
+  $GLOBALS["fp_course_inventory"] = array();
+
+  // PHP caches the result of file_exists() and similar, and we just deleted the file.
+  clearstatcache();
+
+  // Builds new courses cache file on the hard drive.
+  system_reload_and_cache_course_inventory();
+
+  clearstatcache();
+  if (!file_exists($filename) || intval(filesize($filename)) == 0) {
+    return FALSE;
+  }
+
+  // The variable is only set once the file has been built from the database.
+  if (intval(variable_get('cache_course_inventory_last_generated', 0)) == 0) {
+    return FALSE;
+  }
+
+  return TRUE;
+}
+
+
+
+/**
+ * This form lets the user rebuild the course inventory cache (if they can supply the passcode).
+ */
+function admin_rebuild_course_inventory_cache_form() {
+  $form = array();
+  $m = 0;
+
+  $last_generated = intval(variable_get('cache_course_inventory_last_generated', 0));
+  $last_generated_msg = t("The cache has not been built yet.");
+  if ($last_generated > 0) {
+    $last_generated_msg = t("The cache was last built on @date.", array("@date" => format_date(convert_time($last_generated), "pretty")));
+  }
+
+  $form["mark" . $m++] = array(
+    "type" => "markup",
+    "value" => t("FlightPath keeps a cache file of course data (titles, hours, descriptions), so courses do not have to be
+                  loaded from the database one at a time.  You can use this form to delete that file and build a new one from
+                  the courses currently in the production database.") . "
+                <br><br>" . t("You should only need to do this if the cache file is out of date or does not match this
+                  database (for example, after courses were changed directly in the database, or the site was pointed at
+                  a different database), which can make degree plans very slow to load.  Applying draft changes already
+                  rebuilds the cache.") . "
+                <br><br><em>$last_generated_msg</em>",
+  );
+
+  $form["passcode"] = array(
+    "type" => "password",
+    "label" => t("For added security, you must enter the Apply Draft Changes password:"),
+    "required" => TRUE,
+    "description" => t("This is a password set up in FlightPath's System Settings, to provide an extra layer
+                        of security for this powerful action."),
+  );
+
+  $form["submit"] = array(
+    "type" => "submit",
+    "value" => t("Rebuild cache"),
+    "spinner" => TRUE,
+    "description" => t("Note: This action may take several seconds to complete. Do not close this tab or refresh the browser."),
+    "prefix" => "<hr>",
+  );
+
+  return $form;
+}
+
+
+
+/**
+ * Before we rebuild the cache, make sure the password is correct.
+ */
+function admin_rebuild_course_inventory_cache_form_validate($form, &$form_state) {
+
+  $values = $form_state["values"];
+
+  // Check to make sure they entered the transfer passcode correctly.  If the passcode has never
+  // been set, nothing the user enters can match.
+  $passcode = (string) variable_get("admin_transfer_passcode", sha1(mt_rand()));
+  if (!hash_equals($passcode, (string) @$values["passcode"])) {
+
+    form_error("passcode", t("Sorry, but the password you entered is not correct.  Check with the FlightPath administrator
+                              (or check the admin settings pages) to learn the password."));
+    return;
+
+  }
+
+}
+
+
+
+/**
+ * We set up a batch operation to rebuild the cache, since it may take a while when there are a
+ * large number of courses.
+ */
+function admin_rebuild_course_inventory_cache_form_submit($form, $form_state) {
+
+  $batch = array(
+    "operation" => array("admin_rebuild_course_inventory_cache_perform_batch_operation", array()),
+    "title" => t("Rebuild course inventory cache"),
+    "progress_message" => "Rebuilding the course inventory cache...",
+    "display_percent" => FALSE,
+    // When we are finished, return to the Admin Console.
+    "finished_callback" => array("fp_goto", array("admin-tools/admin")),
+  );
+
+  // Set the batch...
+  batch_set($batch);
+
+}
+
+
+
+/**
+ * The batch operation which rebuilds the course inventory cache.  It is a single step.
+ *
+ * @param array $batch
+ *   The batch, from the batch module.
+ */
+function admin_rebuild_course_inventory_cache_perform_batch_operation(&$batch) {
+
+  $batch["results"]["total"] = 1;
+  $batch["results"]["current"] = 0;
+  $batch["results"]["finished"] = FALSE;
+
+  // The form already required this, but it costs little to be sure.
+  if (!user_has_permission("can_rebuild_course_inventory_cache")) {
+    fp_add_message(t("Sorry, but you do not have permission to rebuild the course inventory cache."), "error");
+    $batch["results"]["current"] = 1;
+    $batch["results"]["finished"] = TRUE;
+    return;
+  }
+
+  $bool_success = admin_rebuild_course_inventory_cache();
+
+  if ($bool_success) {
+    $count = 0;
+    if (isset($GLOBALS["fp_course_inventory"]) && is_array($GLOBALS["fp_course_inventory"])) {
+      $count = count($GLOBALS["fp_course_inventory"]);
+    }
+
+    fp_add_message(t("The course inventory cache has been rebuilt successfully.  It now contains @count courses.", array("@count" => $count)));
+    watchdog("admin", "Course inventory cache rebuilt (@count courses).", array("@count" => $count));
+  }
+  else {
+    fp_add_message(t("The course inventory cache could not be rebuilt.  Either there are no courses to cache, or the file
+                      cache_data/courses_serialized.info could not be written under custom/files.  Check the file permissions,
+                      and the watchdog log for more information."), "error");
+    watchdog("admin", "Course inventory cache could not be rebuilt.", array(), WATCHDOG_ERROR);
+  }
+
+  $batch["results"]["current"] = 1;
+  $batch["results"]["finished"] = TRUE;
+
+} // admin_rebuild_course_inventory_cache_perform_batch_operation
 
 
 
@@ -1582,6 +1774,11 @@ function admin_perm() {
     "can_apply_draft_changes" => array(
       "title" => t("Apply draft changes"),
       "description" => t("The user may move draft changes into production."),
+    ),
+    "can_rebuild_course_inventory_cache" => array(
+      "title" => t("Rebuild course inventory cache"),
+      "description" => t("The user may delete and rebuild the cache file of course data, which FlightPath uses
+                          to load courses quickly.  The Apply Draft Changes password is also required."),
     ),
     "can_edit_advising_settings" => array(
       "title" => t("Edit advising settings"),
@@ -2209,7 +2406,13 @@ function admin_display_main() {
                       When you are ready for your draft changes to appear in
                       production, click the link below.") . "</div>";
     }
+    $rebuild_cache_li = "";
+    if (user_has_permission("can_rebuild_course_inventory_cache")) {
+      $rebuild_cache_li = "<li>" . l(t("Rebuild course inventory cache"), "admin/rebuild-course-inventory-cache") . "</li>";
+    }
+
     $rtn .= "<ul class='data-entry-draft-waiting'>
+              $rebuild_cache_li
               <li>" . l(t("Apply draft changes"), "admin/apply-draft-changes") . "</li>
            </ul>";
 

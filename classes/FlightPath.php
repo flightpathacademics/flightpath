@@ -1422,8 +1422,13 @@ class FlightPath extends stdClass
 
 
     // If this user cannot advise, then just return right now.
-    if (!user_has_permission("can_advise_students")) {
-      return;
+    // A user who may only make advising selections because of a module (see
+    // advise_user_can_make_advising_selections()) may save a draft, but never an active session.
+    $bool_can_advise = user_has_permission("can_advise_students");
+    if (!$bool_can_advise) {
+      if (!$bool_draft || !advise_user_can_make_advising_selections($student_id)) {
+        return;
+      }
     }
 
 
@@ -1720,7 +1725,8 @@ class FlightPath extends stdClass
     }
 
 
-    if (isset($_POST["removesubstitution"]) && trim($_POST["removesubstitution"]) != "")
+    // From here down, the user must actually have the can_advise_students permission.
+    if ($bool_can_advise && isset($_POST["removesubstitution"]) && trim($_POST["removesubstitution"]) != "")
     {
       $temp = explode("~",trim($_POST["removesubstitution"]));
       $sub_id = intval($temp[0]) * 1;
@@ -1740,7 +1746,7 @@ class FlightPath extends stdClass
     //             Group Unassignments
     //
     //-------------------------------------------------------
-    if (isset($_POST["unassign_group"]) && trim($_POST["unassign_group"]) != "")
+    if ($bool_can_advise && isset($_POST["unassign_group"]) && trim($_POST["unassign_group"]) != "")
     {
       $temp = explode("~",trim($_POST["unassign_group"]));
       $course_id = $temp[0];
@@ -1762,7 +1768,7 @@ class FlightPath extends stdClass
     }
 
 
-    if (isset($_POST["restore_unassign_group"]) && trim($_POST["restore_unassign_group"]) != "")
+    if ($bool_can_advise && isset($_POST["restore_unassign_group"]) && trim($_POST["restore_unassign_group"]) != "")
     {
       $temp = explode("~",trim($_POST["restore_unassign_group"]));
       $unassign_id = intval($temp[0]) * 1;
@@ -1782,7 +1788,7 @@ class FlightPath extends stdClass
     //             Transfer EQV Unassignments
     //
     //-------------------------------------------------------
-    if (isset($_POST["unassign_transfer_eqv"]) && trim($_POST["unassign_transfer_eqv"]) != "")
+    if ($bool_can_advise && isset($_POST["unassign_transfer_eqv"]) && trim($_POST["unassign_transfer_eqv"]) != "")
     {
       $temp = explode("~",trim($_POST["unassign_transfer_eqv"]));
       $course_id = $temp[0];
@@ -1798,7 +1804,7 @@ class FlightPath extends stdClass
 
     }
 
-    if (isset($_POST["restore_transfer_eqv"]) && trim($_POST["restore_transfer_eqv"]) != "")
+    if ($bool_can_advise && isset($_POST["restore_transfer_eqv"]) && trim($_POST["restore_transfer_eqv"]) != "")
     {
       $temp = explode("~",trim($_POST["restore_transfer_eqv"]));
       $unassign_id = intval($temp[0]) * 1;

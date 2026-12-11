@@ -1128,6 +1128,8 @@ function student_search_render_advisees($adv_array, $title) {
 
     $advising_session_id = $adv_array[$t]["advising_session_id"];
     $advised_image = $adv_array[$t]["advised_image"];
+    // Any extra marker added by another module is displayed next to the advised image.
+    $advised_image .= ($adv_array[$t]["advised_extra_html"] ?? "");
 
 
 
@@ -1365,10 +1367,15 @@ function student_search_query_advisees($sql, $params = array(), $limit = 20, $bo
 
     $rtn_array[$student_id]["advising_session_id"] = $advising_session_id;
     $rtn_array[$student_id]["advised_image"] = $advised_image;
+    // Modules may add their own marker here (see hook_student_search_query_advisees_alter).  It is kept
+    // apart from advised_image, since a non-blank advised_image is what counts the student as "advised".
+    $rtn_array[$student_id]["advised_extra_html"] = "";
 
     $r++;
   }
 
+  // Let other modules alter the advisees we found.
+  invoke_hook("student_search_query_advisees_alter", array(&$rtn_array));
 
   return $rtn_array;
 }

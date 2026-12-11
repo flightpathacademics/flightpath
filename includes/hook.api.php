@@ -1268,6 +1268,62 @@ function hook_menu_handle_replacement_pattern($str) {
 
 
 /**
+ * This hook lets a module allow the current user to make advising selections for a student
+ * (check the box next to a course, select a course from a group, change the advising term),
+ * even though the user does not have the "can_advise_students" permission.
+ *
+ * It is called by advise_user_can_make_advising_selections(), and only for users who do not
+ * have that permission.
+ *
+ * A user allowed this way may only save a DRAFT advising session.  FlightPath will never save
+ * an active advising session, substitution or unassignment for them, so it is up to the module
+ * to decide what happens with the draft (see hook_save_advising_session_from_post).
+ *
+ * @param string $student_id
+ *   The CWID of the student whose degree plan is being displayed or saved.
+ *
+ * @return bool
+ *   Return TRUE to allow the user.  Any other value means "no opinion".
+ */
+function hook_advise_user_can_make_advising_selections($student_id) {
+  global $user;
+
+  // Example: let students plan their own courses, when not in What If mode.
+  if ($user->is_student && $user->cwid == $student_id && @$GLOBALS["fp_advising"]["advising_what_if"] != "yes") {
+    return TRUE;
+  }
+
+  return FALSE;
+}
+
+
+
+/**
+ * This hook lets modules alter the students found for an advisee list or student search, just
+ * before they are returned by student_search_query_advisees().
+ *
+ * Do not set "advised_image" unless you mean for the student to be counted as advised, since
+ * any non-blank value there is counted by the dashboard's advising snapshot.  To display your own
+ * marker in the same column, append it to "advised_extra_html" instead.
+ *
+ * @param array $advisees
+ *   Passed by reference.  An array of students keyed by CWID, each an array with "student_id",
+ *   "school_id", "first_name", "last_name", "rank", "catalog_year", "major", "advised_image",
+ *   "advised_extra_html" and so on.
+ */
+function hook_student_search_query_advisees_alter(&$advisees) {
+
+  foreach ($advisees as $student_id => $details) {
+    if (my_module_student_needs_attention($student_id)) {
+      $advisees[$student_id]["advised_extra_html"] .= "<sup title='" . t("Needs attention") . "'>!</sup>";
+    }
+  }
+
+}
+
+
+
+/**
  * This hook allows modules to perform extra functions just after an advising
  * session is saved by the system.
  *

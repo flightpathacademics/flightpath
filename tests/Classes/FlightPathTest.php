@@ -386,15 +386,112 @@ class FlightPathTest extends FlightPathTestCase
       if ($previousPostMd5Existed) $_SESSION['fp_previous_advising_post_md5'] = $previousPostMd5; else unset($_SESSION['fp_previous_advising_post_md5']);
     }
   }
+
+
+  /**
+   * A user without the can_advise_students permission cannot save an advising
+   * session at all, unless a module allows them to make advising selections
+   * (hook_advise_user_can_make_advising_selections).  Even then, they may only
+   * save a DRAFT: never an active session, and never an unassignment.
+   *
+   * This is what keeps a student's own course planning from ever becoming an
+   * official advising record.
+   */
+  public function testUserAllowedByModuleMaySaveDraftButNeverActiveSession()
+  {
+    global $user;
+
+    $studentId = '999999999';
+    $termOne = '991001';
+    $originalUser = $user;
+    $termsVariableExisted = variable_exists('available_advising_term_ids');
+    $originalTerms = variable_get('available_advising_term_ids', NULL);
+    $postWasArray = is_array($_POST);
+    $originalPost = $postWasArray ? $_POST : NULL;
+    $previousPostMd5Existed = array_key_exists('fp_previous_advising_post_md5', $_SESSION);
+    $previousPostMd5 = $_SESSION['fp_previous_advising_post_md5'] ?? NULL;
+    $hookCacheExisted = array_key_exists('hook_cache', $GLOBALS);
+    $originalHookCache = $GLOBALS['hook_cache'] ?? NULL;
+    $originalModules = $GLOBALS['fp_system_settings']['modules'];
+
+    $countSessions = function () use ($studentId) {
+      return intval(db_result(db_query('SELECT COUNT(*) FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId))));
+    };
+    $countUnassignments = function () use ($studentId) {
+      return intval(db_result(db_query('SELECT COUNT(*) FROM student_unassign_group WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId))));
+    };
+
+    try {
+      variable_set('available_advising_term_ids', $termOne);
+      $fp = $this->buildAdvisingFlightPath();
+
+      // Become the student: no can_advise_students permission.
+      $user = new stdClass();
+      $user->id = 987655;
+      $user->cwid = $studentId;
+      $user->is_student = TRUE;
+      $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
+
+      $basePost = array(
+        'advising_update_student_settings_flag' => '',
+        'advcr_264383_0_0_3_gate1_' . $termOne . '_5450264' => 'true',
+        'unassign_group' => '264383~' . $termOne . '~0~0~5450264',
+      );
+
+      // 1. No module allows it, so neither a draft nor an active session is saved.
+      $_POST = $basePost + array('phpunit_gate' => 'one');
+      unset($_SESSION['fp_previous_advising_post_md5']);
+      $this->assertNull($fp->save_advising_session_from_post(0, TRUE));
+      $_POST = $basePost + array('phpunit_gate' => 'two');
+      $this->assertNull($fp->save_advising_session_from_post(0, FALSE));
+      $this->assertSame(0, $countSessions());
+      $this->assertSame(0, $countUnassignments());
+
+      // 2. A module allows this student to make selections.
+      $GLOBALS['fp_system_settings']['modules']['phpunit_savegate'] = array('name' => 'phpunit_savegate', 'enabled' => '1');
+      unset($GLOBALS['hook_cache']);
+
+      // An active session is still refused...
+      $_POST = $basePost + array('phpunit_gate' => 'three');
+      $this->assertNull($fp->save_advising_session_from_post(0, FALSE));
+      $this->assertSame(0, $countSessions());
+
+      // ...but a draft is saved, under the student's own CWID.
+      $_POST = $basePost + array('phpunit_gate' => 'four');
+      $sessionIds = $fp->save_advising_session_from_post(0, TRUE);
+      $this->assertIsArray($sessionIds);
+      $this->assertGreaterThan(0, intval($sessionIds[$termOne]));
+      $session = advise_get_advising_session_from_advising_session_id($sessionIds[$termOne]);
+      $this->assertSame($studentId, (string) $session['faculty_id']);
+      $this->assertSame(1, intval($session['is_draft']));
+      $this->assertSame(1, intval(db_result(db_query('SELECT COUNT(*) FROM advised_courses WHERE advising_session_id = ?', array($sessionIds[$termOne])))));
+      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM advising_sessions WHERE student_id = ? AND faculty_id = ? AND is_draft = 0', array($studentId, $studentId)))));
+
+      // The unassignment in the POST was ignored, since it needs the actual permission.
+      $this->assertSame(0, $countUnassignments());
+    }
+    finally {
+      $user = $originalUser;
+      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      while ($cur = db_fetch_array($res)) {
+        db_query('DELETE FROM advised_courses WHERE advising_session_id = ?', array($cur['advising_session_id']));
+      }
+      db_query('DELETE FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      db_query('DELETE FROM student_unassign_group WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      $GLOBALS['fp_system_settings']['modules'] = $originalModules;
+      if ($hookCacheExisted) $GLOBALS['hook_cache'] = $originalHookCache; else unset($GLOBALS['hook_cache']);
+      if ($termsVariableExisted) variable_set('available_advising_term_ids', $originalTerms); else variable_delete('available_advising_term_ids');
+      if ($postWasArray) $_POST = $originalPost; else unset($_POST);
+      if ($previousPostMd5Existed) $_SESSION['fp_previous_advising_post_md5'] = $previousPostMd5; else unset($_SESSION['fp_previous_advising_post_md5']);
+    }
+  }
 }
 
 
-
-
-
-
-
-
-
-
-//
+/**
+ * A hook implementation for the fake "phpunit_savegate" module, used by
+ * testUserAllowedByModuleMaySaveDraftButNeverActiveSession().
+ */
+function phpunit_savegate_advise_user_can_make_advising_selections($student_id) {
+  return ($student_id === '999999999');
+}

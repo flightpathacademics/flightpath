@@ -1,6 +1,28 @@
 FlightPath 7.x Changelog
 ========================
 
+2026-12-10
+  Added advise_user_can_make_advising_selections() and a new hook,
+  hook_advise_user_can_make_advising_selections, which lets a module allow
+  a user without the can_advise_students permission to check courses and
+  select group courses on the advising screen.
+
+  Added hook_student_search_query_advisees_alter, and a new
+  "advised_extra_html" value for each advisee, so modules may display
+  their own marker (eg, checkmark) on student search list without 
+  the student being counted as advised.
+
+  Added a "Rebuild course inventory cache" action to the Admin Console
+  (above "Apply draft changes"). It requires the new "Rebuild course 
+  inventory cache" permission.  Also modified how the course inventory 
+  decides which courses to cache.
+
+  Other changes were made to increase speed at which courses and students
+  can be loaded.
+
+  Added a friendlier message when token expires for a protected link or form.
+
+
 2026-12-09
   Hardened the function that generates the site_token.
 

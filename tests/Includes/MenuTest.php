@@ -310,7 +310,132 @@ class MenuTest extends FlightPathTestCase
   {
     $this->assertFalse(menu_get_module_path('__definitely_not_a_real_module__'));
   }
+
+  /**
+   * Verifies that fp_get_internal_referer() only ever returns a page on this
+   * site, as an internal path and query, with or without clean URLs.
+   */
+  public function testInternalRefererIsOnlyEverAPageOnThisSite()
+  {
+    $originalBaseUrl = $GLOBALS['fp_system_settings']['base_url'] ?? NULL;
+    $refererExisted = array_key_exists('HTTP_REFERER', $_SERVER);
+    $originalReferer = $_SERVER['HTTP_REFERER'] ?? NULL;
+
+    try {
+      $GLOBALS['fp_system_settings']['base_url'] = 'https://fp.example.edu/flightpath';
+
+      unset($_SERVER['HTTP_REFERER']);
+      $this->assertFalse(fp_get_internal_referer());
+
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/admin-tools/admin';
+      $this->assertSame(array('path' => 'admin-tools/admin', 'vars' => array()), fp_get_internal_referer());
+
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/history?current_student_id=123&token=abc#top';
+      $this->assertSame(array('path' => 'history', 'vars' => array('current_student_id' => '123', 'token' => 'abc')), fp_get_internal_referer());
+
+      // Without clean URLs, the path is in "q".
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/index.php?q=admin-tools/admin&x=1';
+      $this->assertSame(array('path' => 'admin-tools/admin', 'vars' => array('x' => '1')), fp_get_internal_referer());
+
+      // Another site, a look-alike host, and anything which is not an internal path are refused.
+      foreach (array(
+        'https://evil.example.com/flightpath/admin-tools/admin',
+        'https://fp.example.edu.evil.example.com/flightpath/admin-tools/admin',
+        'https://fp.example.edu/flightpathother/admin-tools/admin',
+        'https://fp.example.edu/flightpath/index.php?q=https://evil.example.com/',
+        'https://fp.example.edu/flightpath//evil.example.com/',
+        'https://fp.example.edu/flightpath/',
+      ) as $referer) {
+        $_SERVER['HTTP_REFERER'] = $referer;
+        $this->assertFalse(fp_get_internal_referer(), $referer);
+      }
+
+      // With no base URL configured, we cannot tell what is on this site.
+      $GLOBALS['fp_system_settings']['base_url'] = '';
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/admin-tools/admin';
+      $this->assertFalse(fp_get_internal_referer());
+    }
+    finally {
+      $GLOBALS['fp_system_settings']['base_url'] = $originalBaseUrl;
+      if ($refererExisted) $_SERVER['HTTP_REFERER'] = $originalReferer; else unset($_SERVER['HTTP_REFERER']);
+    }
+  }
+
+  /**
+   * Verifies where the user is sent when a link's token is missing or out of
+   * date: back to the ordinary page they came from (without its own stale
+   * token), and otherwise to the fallback (the front page, unless the caller
+   * names one).  Also verifies the message they are shown is only added once.
+   */
+  public function testInvalidTokenSendsUserBackToThePageTheyCameFrom()
+  {
+    $originalBaseUrl = $GLOBALS['fp_system_settings']['base_url'] ?? NULL;
+    $refererExisted = array_key_exists('HTTP_REFERER', $_SERVER);
+    $originalReferer = $_SERVER['HTTP_REFERER'] ?? NULL;
+    $messagesExisted = array_key_exists('fp_messages', $_SESSION);
+    $originalMessages = $_SESSION['fp_messages'] ?? NULL;
+    $front = array('path' => '<front>', 'query' => '');
+    $originalPageSettings = (string) db_result(db_query('SELECT page_settings FROM menu_router WHERE path = ?', array('admin-tools/admin')));
+
+    try {
+      $GLOBALS['fp_system_settings']['base_url'] = 'https://fp.example.edu/flightpath';
+
+      // The usual case: a link on the Admin Console.
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/admin-tools/admin';
+      $this->assertSame(array('path' => 'admin-tools/admin', 'query' => ''), menu_get_invalid_token_redirect());
+
+      // The page they came from keeps its query, but not a token of its own.
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/admin-tools/admin?token=stale&current_student_id=123';
+      $this->assertSame(array('path' => 'admin-tools/admin', 'query' => 'current_student_id=123'), menu_get_invalid_token_redirect());
+
+      // No Referer, another site, a page which does not exist, or a page which requires a token itself.
+      unset($_SERVER['HTTP_REFERER']);
+      $this->assertSame($front, menu_get_invalid_token_redirect());
+      $_SERVER['HTTP_REFERER'] = 'https://evil.example.com/flightpath/admin-tools/admin';
+      $this->assertSame($front, menu_get_invalid_token_redirect());
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/no-such-page-phpunit';
+      $this->assertSame($front, menu_get_invalid_token_redirect());
+      // (We mark the Admin Console as requiring a token for a moment, so this does not depend on which
+      // routes the test database has cached.)
+      $settings = unserialize($originalPageSettings, array('allowed_classes' => FALSE));
+      if (!is_array($settings)) {
+        $settings = array();
+      }
+      $settings['token_required'] = TRUE;
+      db_query('UPDATE menu_router SET page_settings = ? WHERE path = ?', array(serialize($settings), 'admin-tools/admin'));
+      $token_item = menu_get_item('admin-tools/admin');
+      $this->assertNotEmpty($token_item['page_settings']['token_required']);
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/admin-tools/admin?token=stale';
+      $this->assertSame($front, menu_get_invalid_token_redirect());
+      db_query('UPDATE menu_router SET page_settings = ? WHERE path = ?', array($originalPageSettings, 'admin-tools/admin'));
+
+      // A form can name its own page as the fallback (ex: the Degree tab), used only when we cannot go back.
+      $view = array('path' => 'view', 'query' => 'current_student_id=123');
+      unset($_SERVER['HTTP_REFERER']);
+      $this->assertSame($view, menu_get_invalid_token_redirect('view', 'current_student_id=123'));
+      $_SERVER['HTTP_REFERER'] = 'https://evil.example.com/flightpath/view';
+      $this->assertSame($view, menu_get_invalid_token_redirect('view', 'current_student_id=123'));
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/view?current_student_id=456';
+      $this->assertSame(array('path' => 'view', 'query' => 'current_student_id=456'), menu_get_invalid_token_redirect('what-if'));
+
+      // The message is a warning, and repeating it on the same page does not show it twice.
+      $_SESSION['fp_messages'] = array();
+      fp_add_expired_token_message();
+      fp_add_expired_token_message();
+      $this->assertCount(1, $_SESSION['fp_messages']);
+      $this->assertSame('warning', $_SESSION['fp_messages'][0]['type']);
+      $this->assertStringContainsString('idle', $_SESSION['fp_messages'][0]['msg']);
+      $this->assertStringContainsString('try your action again', $_SESSION['fp_messages'][0]['msg']);
+    }
+    finally {
+      $GLOBALS['fp_system_settings']['base_url'] = $originalBaseUrl;
+      if ($refererExisted) $_SERVER['HTTP_REFERER'] = $originalReferer; else unset($_SERVER['HTTP_REFERER']);
+      if ($messagesExisted) $_SESSION['fp_messages'] = $originalMessages; else unset($_SESSION['fp_messages']);
+      db_query('UPDATE menu_router SET page_settings = ? WHERE path = ?', array($originalPageSettings, 'admin-tools/admin'));
+    }
+  }
 }
+
 
 /**
  * Test callback used by menu_check_user_access().
