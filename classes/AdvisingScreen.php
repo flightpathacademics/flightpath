@@ -69,6 +69,25 @@ class AdvisingScreen extends stdClass
   } // construct
 
 
+  /**
+   * Returns TRUE if the current user may make advising selections (check a course, select a course
+   * from a group) for the student on this screen.
+   *
+   * @see advise_user_can_make_advising_selections()
+   *
+   * @return bool
+   */
+  function user_can_make_advising_selections()
+  {
+    $student_id = "";
+    if (is_object($this->student)) {
+      $student_id = (string) $this->student->student_id;
+    }
+
+    return advise_user_can_make_advising_selections($student_id);
+  }
+
+
 
   /**
    * This function will attempt to determine automatically
@@ -2321,7 +2340,7 @@ function draw_menu_items($menu_array) {
       $pC .= "</tr>";
     }
 
-    if (user_has_permission("can_advise_students"))
+    if ($this->user_can_make_advising_selections())
     {
       if (!$this->bool_print && !$this->bool_blank)
       {
@@ -3100,12 +3119,12 @@ function draw_menu_items($menu_array) {
 
       $render['#group_js_select'] = $group_js_select;
 
-      if (user_has_permission("can_advise_students"))
+      if ($this->user_can_make_advising_selections())
       {
         $html .= fp_render_button(t("Select Course"), $group_js_select);
       }
     }
-    else if ($show_advising_buttons == false && $course->has_variable_hours() == true && $course->grade == "" && user_has_permission("can_advise_students") && !$this->bool_blank) {
+    else if ($show_advising_buttons == false && $course->has_variable_hours() == true && $course->grade == "" && $this->user_can_make_advising_selections() && !$this->bool_blank) {
       // Show an "update" button, and use the course's assigned_to_group_id and
       // assigned_to_semester_num.
       $html .= "<input type='hidden' name='varHours' id='varHours' value='$var_hours_default'> \n";
@@ -4518,7 +4537,7 @@ function draw_menu_items($menu_array) {
     }
 
 
-    if (!user_has_permission("can_advise_students"))
+    if (!$this->user_can_make_advising_selections())
     {
       // This user does not have the abilty to advise,
       // so take away the ability to toggle anything (like
@@ -5973,7 +5992,7 @@ function draw_menu_items($menu_array) {
 
     if ($bool_display_submit == true && !$this->bool_blank && $bool_no_courses != true)
     {
-      if (user_has_permission("can_advise_students")) {
+      if ($this->user_can_make_advising_selections()) {
         $pC .= "<input type='hidden' name='varHours' id='varHours' value=''>
           <div style='margin-top: 20px;'>
 

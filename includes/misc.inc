@@ -1933,6 +1933,104 @@ function fp_get_token($value = "") {
 
 
 /**
+ * Adds the message which tells the user that the link they clicked, or the form they submitted, could not
+ * be verified (its token belonged to a session which has ended), and that they should try again.
+ *
+ * Use it wherever a token turns out to be missing or invalid, instead of stopping the page.
+ * The action must not be performed.  The message is only shown once per page.
+ *
+ * @see fp_token_is_valid()
+ * @see fp_reload_page_after_invalid_token()
+ */
+function fp_add_expired_token_message() {
+  fp_add_message(t("You were idle on this page for too long, so for your security the page had to be reloaded.
+                    Please try your action again."), "warning", TRUE);
+}
+
+
+/**
+ * Call this when a link's or a form's token is missing or invalid, instead of performing its action.
+ *
+ * The usual cause is harmless: the user left a page open until their session ended, logged in again, and
+ * then clicked a link or submitted a form on the old page, whose token belongs to the old session.  So we
+ * tell the user what happened, and send them back to the page they were on (see
+ * menu_get_invalid_token_redirect()), where the same link or form now has a current token.
+ *
+ * Like fp_goto(), this does not return.  The caller should log the problem first, if it wants to.
+ *
+ * @param string $fallback_path
+ *   Where to go if we cannot tell which page they came from.  Never use a page which performs an action.
+ * @param string $fallback_query
+ *   The query for $fallback_path, if any.
+ */
+function fp_reload_page_after_invalid_token($fallback_path = "<front>", $fallback_query = "") {
+  fp_add_expired_token_message();
+
+  $redirect = menu_get_invalid_token_redirect($fallback_path, $fallback_query);
+  fp_goto($redirect["path"], $redirect["query"]);
+}
+
+
+/**
+ * Returns the page on this site which the browser says it came from (its Referer header), as an
+ * internal path and query variables.
+ *
+ * Because it is never an outside address, it is safe to redirect to with fp_goto().
+ *
+ * @return array|bool
+ *   An array with "path" (ex: "admin-tools/admin") and "vars" (the query string as an array, without "q"),
+ *   or FALSE if there is no Referer, or it is not a page on this site.
+ */
+function fp_get_internal_referer() {
+
+  $referer = (string) ($_SERVER["HTTP_REFERER"] ?? "");
+  $base_url = rtrim((string) ($GLOBALS["fp_system_settings"]["base_url"] ?? ""), "/");
+
+  if ($referer == "" || $base_url == "" || strpos($referer, $base_url . "/") !== 0) {
+    return FALSE;
+  }
+
+  $rest = substr($referer, strlen($base_url) + 1);
+
+  // Remove any #fragment.
+  $hash_pos = strpos($rest, "#");
+  if ($hash_pos !== FALSE) {
+    $rest = substr($rest, 0, $hash_pos);
+  }
+
+  $path = $rest;
+  $query = "";
+  $question_pos = strpos($rest, "?");
+  if ($question_pos !== FALSE) {
+    $path = substr($rest, 0, $question_pos);
+    $query = substr($rest, $question_pos + 1);
+  }
+
+  $vars = array();
+  parse_str($query, $vars);
+
+  // Without clean URLs, the path is in the "q" query value.
+  if ($path == "" || $path == "index.php") {
+    $path = "";
+    if (isset($vars["q"]) && is_string($vars["q"])) {
+      $path = $vars["q"];
+    }
+  }
+  unset($vars["q"]);
+
+  // We only ever return an internal path.
+  if ($path == "" || strpos($path, "://") !== FALSE || substr($path, 0, 1) == "/") {
+    return FALSE;
+  }
+
+  return array(
+    "path" => $path,
+    "vars" => $vars,
+  );
+}
+
+
+/**
  * Returns TRUE if $token is the valid token for $value in the current session.
  *
  * @param mixed $token
@@ -2689,6 +2787,12 @@ function fp_goto($path, $query = "") {
   if ($current_student_id != "" && !strstr($query, "current_student_id=")) {
     // If the query doesn't contain the current_student_id, then add it in.
     $query .= "&current_student_id=$current_student_id";
+  }
+
+  // If courses were added to the course inventory during this page request (for example, we just loaded a student),
+  // keep them in the session, so the page we are redirecting to does not have to look them up again.
+  if (function_exists("system_save_course_inventory_to_session")) {
+    system_save_course_inventory_to_session();
   }
 
   // Close the seesion before we try to redirect.

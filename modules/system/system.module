@@ -2765,54 +2765,16 @@ function system_cron() {
 
 
 /**
- * Handles a form submission whose form_build_id is unknown, usually because the session expired.
+ * Handles a form submission which cannot be verified: its form_build_id is unknown (usually because the
+ * session expired), or it does not match the form which was rendered.
  *
- * Shows a message and sends the user back to the page the form came from, if the
+ * Nothing is submitted.  Shows a message and sends the user back to the page the form came from, if the
  * browser's Referer is a page on this site.  Otherwise it sends them to the front page.
+ *
+ * @see fp_reload_page_after_invalid_token()
  */
 function system_handle_expired_form_submit() {
-  fp_add_message(t("This form has expired or could not be verified.  Please try again."), "error");
-
-  $referer = (string) ($_SERVER["HTTP_REFERER"] ?? "");
-  $base_url = rtrim((string) ($GLOBALS["fp_system_settings"]["base_url"] ?? ""), "/");
-
-  // Only send the user back to a page on this site.  We turn the Referer into an internal
-  // path and query, so fp_goto() never redirects to an outside address.
-  if ($referer != "" && $base_url != "" && strpos($referer, $base_url . "/") === 0) {
-    $rest = substr($referer, strlen($base_url) + 1);
-
-    // Remove any #fragment.
-    $hash_pos = strpos($rest, "#");
-    if ($hash_pos !== FALSE) {
-      $rest = substr($rest, 0, $hash_pos);
-    }
-
-    $path = $rest;
-    $query = "";
-    $question_pos = strpos($rest, "?");
-    if ($question_pos !== FALSE) {
-      $path = substr($rest, 0, $question_pos);
-      $query = substr($rest, $question_pos + 1);
-    }
-
-    $vars = array();
-    parse_str($query, $vars);
-
-    // Without clean URLs, the path is in the "q" query value.
-    if ($path == "" || $path == "index.php") {
-      $path = "";
-      if (isset($vars["q"]) && is_string($vars["q"])) {
-        $path = $vars["q"];
-      }
-    }
-    unset($vars["q"]);
-
-    if ($path != "" && strpos($path, "://") === FALSE && substr($path, 0, 1) != "/") {
-      fp_goto($path, http_build_query($vars));
-    }
-  }
-
-  fp_goto("<front>");
+  fp_reload_page_after_invalid_token();
 }
 
 
@@ -2843,9 +2805,9 @@ function system_handle_form_submit() {
   $posted_callback = $_REQUEST["callback"] ?? '';
   if (!is_string($posted_callback) || $posted_callback !== $callback) {
     watchdog('system', "handle_form_submit - Error; the posted callback does not match the rendered form (@callback).", array("@callback" => $callback), WATCHDOG_ERROR);
-    die(t("Sorry, but you have encountered an error.  A form submission was flagged
-          as possibly being an invalid or forged submission.  This may constitute a bug
-          in the system.  Please report this error to your Systems Administrator."));
+    // Nothing is submitted.  The page is reloaded, with a message.
+    system_handle_expired_form_submit();
+    return;
   }
 
   if ($callback !== 'admin_watchdog_filter_form') {
@@ -4157,6 +4119,8 @@ function system_reload_and_cache_course_inventory() {
       if ($GLOBALS["fp_course_inventory"] = unserialize($_SESSION["fp_cache_course_inventory"])) {
         $last_generated = intval(variable_get('cache_course_inventory_last_generated', 0));
         $_SESSION['fp_cache_course_inventory_last_generated'] = $last_generated;
+        // What we have in memory is now the complete inventory (see system_save_course_inventory_to_session()).
+        $GLOBALS["fp_course_inventory_is_complete"] = TRUE;
         //fpm('reloading from file');
         return;
       }
@@ -4269,12 +4233,21 @@ function system_reload_and_cache_course_inventory() {
       $GLOBALS["cache_course_inventory"] = TRUE;
   } // while cur
 
+  // The query above skips excluded courses (and anything outside of its catalog years), but those courses
+  // can still be listed in groups like Free Electives.  Add an entry for each of them, or they would
+  // each be looked up from the database, one at a time, the first time a student is loaded.
+  if (system_add_missing_courses_to_course_inventory() > 0) {
+    $GLOBALS["cache_course_inventory"] = TRUE;
+  }
+
   // Should we re-cache the course inventory?  If there have been any changes
   // to it, then we will see that in a GLOBALS variable...
   $_SESSION["fp_cache_course_inventory"] = "";
   if ($GLOBALS["cache_course_inventory"] === TRUE)
   {
     $_SESSION["fp_cache_course_inventory"] = serialize($GLOBALS["fp_course_inventory"]);
+    // What we have in memory is now the complete inventory (see system_save_course_inventory_to_session()).
+    $GLOBALS["fp_course_inventory_is_complete"] = TRUE;
   }
 
   // Save to file.
@@ -4305,12 +4278,332 @@ function system_reload_and_cache_course_inventory() {
 } // system_reload_and_cache_course_inventory
 
 
+/**
+ * Adds an entry to the course inventory for every course which is not in it yet.
+ *
+ * When building the inventory, system_reload_and_cache_course_inventory() only reads courses which are
+ * not excluded, from a limited range of catalog years.  A course which is excluded in every catalog year
+ * (or which only exists in older years) is still loaded whenever it is listed in a group, and a group like
+ * Free Electives may list thousands of them.  Each one would cost several queries in
+ * Course::load_descriptive_data().
+ *
+ * The entry we add is the catalog-year-agnostic one (index 0), which is the entry
+ * Course::load_descriptive_data() looks for by default.  It holds what that method would have found
+ * for the course, so the result is the same, without the queries.
+ *
+ * Courses which are already in the inventory are never changed.
+ *
+ * @return int
+ *   The number of courses which were added to the inventory.
+ */
+function system_add_missing_courses_to_course_inventory() {
+
+  if (!isset($GLOBALS["fp_course_inventory"]) || !is_array($GLOBALS["fp_course_inventory"])) {
+    $GLOBALS["fp_course_inventory"] = array();
+  }
+
+  // Find every course which has a usable row, but which is not in the inventory.
+  $missing_course_ids = array();
+  $res = db_query("SELECT DISTINCT course_id FROM courses
+                   WHERE delete_flag = 0
+                   AND subject_id != '' ");
+  while ($cur = db_fetch_array($res)) {
+    $course_id = intval($cur["course_id"]);
+    if ($course_id == 0) {
+      continue;
+    }
+
+    // This is the same test Course::load_descriptive_data() uses to decide if it can use the inventory.
+    if (@$GLOBALS["fp_course_inventory"][$course_id][0]["subject_id"] != "") {
+      continue;
+    }
+
+    $missing_course_ids[] = $course_id;
+  }
+
+  $added_count = 0;
+
+  // Load the rows for the missing courses a few hundred courses at a time, to keep the queries a sensible size.
+  foreach (array_chunk($missing_course_ids, 500) as $chunk) {
+
+    $placeholders = implode(",", array_fill(0, count($chunk), "?"));
+
+    // We deliberately do not sort (or filter) here, so the valid names are found in the same order,
+    // and from the same rows, as in Course::load_descriptive_data().
+    $rows_by_course = array();
+    $res = db_query("SELECT * FROM courses
+                     WHERE course_id IN ($placeholders) ", $chunk);
+    while ($cur = db_fetch_array($res)) {
+      $rows_by_course[intval($cur["course_id"])][] = $cur;
+    }
+
+    foreach ($rows_by_course as $course_id => $rows) {
+      $bool_ambiguous = FALSE;
+      $entry = system_get_course_inventory_entry_from_rows($rows, $bool_ambiguous);
+
+      if ($bool_ambiguous) {
+        // The course has more than one name in its most recent catalog year, and nothing here says which
+        // of them the database would return.  So for these (few) courses, let the course load itself from
+        // the database.  It adds itself to the inventory as it does so.
+        $course = new Course(0, FALSE, NULL, TRUE);
+        $course->course_id = $course_id;
+        $course->load_descriptive_data(FALSE);
+
+        if (@$GLOBALS["fp_course_inventory"][$course_id][0]["subject_id"] != "") {
+          $added_count++;
+        }
+        else {
+          // An entry without a subject is never used, so do not keep it.
+          unset($GLOBALS["fp_course_inventory"][$course_id]);
+        }
+
+        continue;
+      }
+
+      if ($entry == NULL) {
+        continue;
+      }
+
+      $GLOBALS["fp_course_inventory"][$course_id][0] = $entry;
+      $added_count++;
+    }
+
+  }
+
+  return $added_count;
+
+} // system_add_missing_courses_to_course_inventory
+
+
+/**
+ * Builds the catalog-year-agnostic course inventory entry for a single course, from all of its rows in
+ * the courses table.
+ *
+ * This follows the same order of preference, and prepares the values the same way, as
+ * Course::load_descriptive_data() does for a course which is not in the inventory:
+ *   - the row for the current catalog year, if it is not excluded;
+ *   - or else the most recent row, up to the current catalog year, which is not excluded;
+ *   - or else the most recent row, up to the current catalog year, even though it is excluded.
+ *
+ * @param array $rows
+ *   Every row from the courses table for one course_id (deleted and excluded rows included).
+ * @param bool $bool_ambiguous
+ *   Set to TRUE if two or more rows are equally good choices (the course has more than one name in the
+ *   same catalog year).  Which one the database query in Course::load_descriptive_data() returns is then
+ *   up to the database, so the caller should not rely on the entry returned here.
+ *
+ * @return array|null
+ *   The inventory entry, or NULL if there is no row the course could be loaded from.
+ */
+function system_get_course_inventory_entry_from_rows($rows, &$bool_ambiguous = FALSE) {
+
+  $bool_ambiguous = FALSE;
+
+  if (!is_array($rows) || count($rows) == 0) {
+    return NULL;
+  }
+
+  $first_row = reset($rows);
+  $school_id = intval($first_row["school_id"]);
+
+  // As in Course::load_descriptive_data(), we do not look past the current catalog year.
+  $current_catalog_year = intval(variable_get_for_school("current_catalog_year", 2006, $school_id));
+  $earliest_catalog_year = intval(variable_get_for_school("earliest_catalog_year", 2006, $school_id));
+  if ($current_catalog_year < $earliest_catalog_year) {
+    $current_catalog_year = $earliest_catalog_year;
+  }
+
+  $current_year_row = NULL;
+  $recent_row = NULL;
+  $bool_recent_row_tie = FALSE;
+  $recent_excluded_row = NULL;
+  $bool_recent_excluded_row_tie = FALSE;
+  $array_valid_names = array();
+
+  foreach ($rows as $row) {
+
+    $bool_excluded = (intval($row["exclude"]) != 0);
+
+    // The valid names are all of the names for this course which have not been excluded.
+    if (!$bool_excluded) {
+      $name = $row["subject_id"] . "~" . $row["course_num"];
+      if (!in_array($name, $array_valid_names)) {
+        $array_valid_names[] = $name;
+      }
+    }
+
+    if (intval($row["delete_flag"]) != 0) {
+      continue;
+    }
+
+    $catalog_year = intval($row["catalog_year"]);
+    if ($catalog_year > $current_catalog_year) {
+      continue;
+    }
+
+    if (!$bool_excluded && $catalog_year == $current_catalog_year && $current_year_row == NULL) {
+      $current_year_row = $row;
+    }
+
+    if (trim((string) $row["subject_id"]) == "") {
+      continue;
+    }
+
+    if ($bool_excluded) {
+      if ($recent_excluded_row == NULL || $catalog_year > intval($recent_excluded_row["catalog_year"])) {
+        $recent_excluded_row = $row;
+        $bool_recent_excluded_row_tie = FALSE;
+      }
+      else if ($catalog_year == intval($recent_excluded_row["catalog_year"])) {
+        $bool_recent_excluded_row_tie = TRUE;
+      }
+    }
+    else {
+      if ($recent_row == NULL || $catalog_year > intval($recent_row["catalog_year"])) {
+        $recent_row = $row;
+        $bool_recent_row_tie = FALSE;
+      }
+      else if ($catalog_year == intval($recent_row["catalog_year"])) {
+        $bool_recent_row_tie = TRUE;
+      }
+    }
+
+  }
+
+  $cur = $current_year_row;
+  if ($cur == NULL) {
+    $cur = $recent_row;
+    $bool_ambiguous = $bool_recent_row_tie;
+  }
+  if ($cur == NULL) {
+    $cur = $recent_excluded_row;
+    $bool_ambiguous = $bool_recent_excluded_row_tie;
+  }
+  if ($cur == NULL) {
+    return NULL;
+  }
+
+  $subject_id = trim(strtoupper((string) $cur["subject_id"]));
+  $course_num = trim(strtoupper((string) $cur["course_num"]));
+  if ($subject_id == "") {
+    // An entry without a subject is never used by Course::load_descriptive_data(), so there is no point in adding it.
+    return NULL;
+  }
+
+  // We use a (blank) Course object only to format the title the same way as a course loaded from the database.
+  $temp_course = new Course(0, FALSE, NULL, TRUE);
+  $temp_course->school_id = $school_id;
+  $title = $temp_course->fix_title((string) $cur["title"]);
+  if ($title == "") {
+    $title = "$subject_id $course_num";
+  }
+
+  $description = trim((string) $cur["description"]);
+  if ($description == "") {
+    $description = "There is no course description available at this time.";
+  }
+  $description = fp_utf8_encode($description);
+
+  // Hours of zero (or less) are kept as zero in the inventory.  They are turned into "ghost" hours
+  // again when the course is loaded from the inventory.
+  $min_hours = $cur["min_hours"] * 1;
+  if ($min_hours <= 0) {
+    $min_hours = 0;
+  }
+
+  $max_hours = $cur["max_hours"] * 1;
+  if ($max_hours <= 0) {
+    $max_hours = 0;
+  }
+
+  $repeat_hours = $cur["repeat_hours"] * 1;
+  if ($repeat_hours <= 0) {
+    // A course loaded from the database uses its max hours here, where a "ghost" max hour counts as 1.
+    $repeat_hours = $max_hours;
+    if ($repeat_hours <= 0) {
+      $repeat_hours = 1;
+    }
+  }
+
+  $entry = array();
+  $entry["subject_id"] = $subject_id;
+  $entry["course_num"] = $course_num;
+  $entry["title"] = $title;
+  $entry["description"] = $description;
+  $entry["school_id"] = $school_id;
+  $entry["min_hours"] = $min_hours;
+  $entry["max_hours"] = $max_hours;
+  $entry["repeat_hours"] = $repeat_hours;
+  $entry["db_exclude"] = $cur["exclude"];
+  $entry["array_valid_names"] = $array_valid_names;
+
+  return $entry;
+
+} // system_get_course_inventory_entry_from_rows
+
+
+/**
+ * Saves the course inventory to the user's session, if it has changed during this page request.
+ *
+ * Courses which are not in the inventory are loaded from the database as they are needed, and added
+ * to the inventory for the rest of the page request.  This keeps them for the user's next page request too,
+ * so they are only looked up once.
+ *
+ * It is called whenever a page request ends (see system_exit() and fp_goto()), so it does not matter
+ * which page did the loading, or which tab the user is sent to after selecting a student.
+ *
+ * Many pages never load the inventory from the session, and only hold the few courses they happened to
+ * look up.  Saving that would throw away the rest of the session's inventory, so we only save when this
+ * page request started from the complete inventory ($GLOBALS["fp_course_inventory_is_complete"], which is
+ * set where the inventory is loaded from the session or from its file).
+ *
+ * @return bool
+ *   TRUE if the inventory was saved to the session, FALSE if there was nothing to save.
+ */
+function system_save_course_inventory_to_session() {
+
+  if (@$GLOBALS["cache_course_inventory"] != TRUE) {
+    // Nothing has changed since it was loaded or last saved.
+    return FALSE;
+  }
+
+  if (@$GLOBALS["fp_course_inventory_is_complete"] != TRUE) {
+    // We only have the courses which were looked up on this page.  Do not replace the session's inventory with that.
+    return FALSE;
+  }
+
+  if (!isset($GLOBALS["fp_course_inventory"]) || !is_array($GLOBALS["fp_course_inventory"]) || count($GLOBALS["fp_course_inventory"]) == 0) {
+    return FALSE;
+  }
+
+  $_SESSION["fp_cache_course_inventory"] = serialize($GLOBALS["fp_course_inventory"]);
+
+  // It has been saved, so we do not need to save it again unless something else is added.
+  $GLOBALS["cache_course_inventory"] = FALSE;
+
+  return TRUE;
+
+} // system_save_course_inventory_to_session
+
+
+/**
+ * Implements hook_exit.
+ *
+ * The page is finished.  If any courses were added to the course inventory along the way, keep them
+ * in the session for the user's next page request.
+ */
+function system_exit() {
+  system_save_course_inventory_to_session();
+}
+
+
 
 /**
  * Should the course inventory get reloaded from file?  If so, return TRUE.
  */
 function system_check_course_inventory_should_be_reloaded() {
-  $x = intval($_SESSION['fp_cache_course_inventory_last_generated']);
+  // A session which has not loaded the inventory yet (ex: the user has just logged in) has no value at all.
+  $x = intval($_SESSION['fp_cache_course_inventory_last_generated'] ?? 0);
   $last_generated = intval(variable_get('cache_course_inventory_last_generated', 0));
   if ($x !== $last_generated) {
     return TRUE;
@@ -4414,7 +4707,9 @@ function system_display_dashboard_page () {
   //////////////////////////////////////////////////////////
   // To cut down on how long it takes to load huge groups
   // like Free Electives, we will the course inventory from cache here.
-  if (@$_SESSION["fp_cached_inventory_flag_one"] != TRUE)
+  // (Only when this session does not have the current inventory yet.  Reloading it on every visit to the
+  // dashboard would also throw away any courses which were added to the session's copy since.)
+  if (system_check_course_inventory_should_be_reloaded())
   {
     system_reload_and_cache_course_inventory();
   }

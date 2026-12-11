@@ -231,4 +231,158 @@ class AdminTest extends FlightPathTestCase {
       if ($getWasArray) $_GET = $originalGet; else unset($_GET);
     }
   }
+
+  /**
+   * Confirms the course inventory cache can only be rebuilt by a user holding
+   * its own permission, through a form which asks for the Apply Draft Changes
+   * password.
+   */
+  public function testRebuildCourseInventoryCacheRequiresItsOwnPermissionAndPasscode(): void {
+    $items = admin_menu();
+    $this->assertSame('fp_render_form', $items['admin/rebuild-course-inventory-cache']['page_callback']);
+    $this->assertSame(array('admin_rebuild_course_inventory_cache_form'), $items['admin/rebuild-course-inventory-cache']['page_arguments']);
+    $this->assertSame(array('can_rebuild_course_inventory_cache'), $items['admin/rebuild-course-inventory-cache']['access_arguments']);
+
+    $permissions = admin_perm();
+    $this->assertArrayHasKey('can_rebuild_course_inventory_cache', $permissions);
+    // It is not the same permission as applying draft changes.
+    $this->assertNotSame($items['admin/apply-draft-changes']['access_arguments'], $items['admin/rebuild-course-inventory-cache']['access_arguments']);
+
+    $form = admin_rebuild_course_inventory_cache_form();
+    $this->assertSame('password', $form['passcode']['type']);
+    $this->assertTrue($form['passcode']['required']);
+    $this->assertSame('submit', $form['submit']['type']);
+
+    $passcodeExisted = variable_exists('admin_transfer_passcode');
+    $originalPasscode = variable_get('admin_transfer_passcode', NULL);
+    try {
+      variable_set('admin_transfer_passcode', 'phpunit-rebuild-pass');
+
+      unset($_SESSION['fp_form_errors']);
+      $form_state = array('values' => array('passcode' => 'not-the-password'));
+      admin_rebuild_course_inventory_cache_form_validate($form, $form_state);
+      $this->assertTrue(form_has_errors());
+      $this->assertSame('passcode', $_SESSION['fp_form_errors'][0]['name']);
+
+      unset($_SESSION['fp_form_errors']);
+      $form_state = array('values' => array());
+      admin_rebuild_course_inventory_cache_form_validate($form, $form_state);
+      $this->assertTrue(form_has_errors());
+
+      unset($_SESSION['fp_form_errors']);
+      $form_state = array('values' => array('passcode' => 'phpunit-rebuild-pass'));
+      admin_rebuild_course_inventory_cache_form_validate($form, $form_state);
+      $this->assertFalse(form_has_errors());
+    }
+    finally {
+      unset($_SESSION['fp_form_errors']);
+      if ($passcodeExisted) variable_set('admin_transfer_passcode', $originalPasscode); else variable_delete('admin_transfer_passcode');
+    }
+  }
+
+  /**
+   * Confirms a rebuild throws away a cache file which belongs to some other
+   * database and writes a new one from the courses table, and that the batch
+   * operation refuses to do so for a user without the permission.
+   *
+   * The files path is pointed at a temporary directory, so the real cache file
+   * (which a site served from this same working copy would be using) is never
+   * touched.
+   */
+  public function testRebuildCourseInventoryCacheReplacesStaleFileFromDatabase(): void {
+    global $user;
+
+    // A course the rebuild is expected to cache.  It only caches recent catalog years (and 1900).
+    $course_id = intval(db_result(db_query('SELECT course_id FROM courses
+                                            WHERE delete_flag = 0 AND exclude = 0
+                                            AND (catalog_year >= ? OR catalog_year = 1900)
+                                            LIMIT 1', array(intval(date('Y')) - 9))));
+    if ($course_id === 0) {
+      $this->markTestSkipped('The test database has no courses in the catalog years which are cached.');
+    }
+
+    $originalUser = $user;
+    $originalPath = $GLOBALS['fp_system_settings']['file_system_path'];
+    $variableExisted = variable_exists('cache_course_inventory_last_generated');
+    $originalVariable = variable_get('cache_course_inventory_last_generated', NULL);
+    $sessionKeys = array('fp_cache_course_inventory_last_generated', 'fp_cache_course_inventory');
+    $originalSession = array();
+    foreach ($sessionKeys as $key) {
+      if (array_key_exists($key, $_SESSION)) {
+        $originalSession[$key] = $_SESSION[$key];
+      }
+    }
+    $inventoryExisted = isset($GLOBALS['fp_course_inventory']);
+    $originalInventory = $GLOBALS['fp_course_inventory'] ?? NULL;
+
+    $tmp = sys_get_temp_dir() . '/fp_phpunit_inventory_' . uniqid();
+    mkdir($tmp . '/custom/files/cache_data', 0777, TRUE);
+    $file = $tmp . '/custom/files/cache_data/courses_serialized.info';
+    $stale = array(1999999999 => array(0 => array('subject_id' => 'ZZZZ', 'course_num' => '9999')));
+    file_put_contents($file, serialize($stale));
+
+    try {
+      $GLOBALS['fp_system_settings']['file_system_path'] = $tmp;
+      $this->assertSame($tmp . '/custom/files', fp_get_files_path());
+      variable_set('cache_course_inventory_last_generated', 1700000000);
+
+      // A user without the permission cannot run the batch operation.  Nothing is changed.
+      $user = new stdClass();
+      $user->id = 987603;
+      $user->cwid = 'PHPUNIT-ADMIN';
+      $user->permissions = array('can_apply_draft_changes');
+      $batch = array();
+      admin_rebuild_course_inventory_cache_perform_batch_operation($batch);
+      $this->assertTrue($batch['results']['finished']);
+      $this->assertSame(serialize($stale), file_get_contents($file));
+      $this->assertSame(1700000000, intval(variable_get('cache_course_inventory_last_generated', 0)));
+
+      // With the permission, the stale file is replaced from the database, even though the stale
+      // courses had already been loaded into this request.
+      $user->permissions = array('can_rebuild_course_inventory_cache');
+      $GLOBALS['fp_course_inventory'] = $stale;
+      $before = time();
+      $batch = array();
+      admin_rebuild_course_inventory_cache_perform_batch_operation($batch);
+      $this->assertTrue($batch['results']['finished']);
+      $this->assertSame(1, $batch['results']['total']);
+      $this->assertSame(1, $batch['results']['current']);
+
+      clearstatcache();
+      $inventory = unserialize(file_get_contents($file), array('allowed_classes' => FALSE));
+      $this->assertIsArray($inventory);
+      $this->assertArrayNotHasKey(1999999999, $inventory);
+      $this->assertArrayHasKey($course_id, $inventory);
+      $this->assertNotSame('', (string) $inventory[$course_id][0]['subject_id']);
+
+      // Other sessions find out through the variable, which no longer matches theirs.
+      $generated = intval(variable_get('cache_course_inventory_last_generated', 0));
+      $this->assertGreaterThanOrEqual($before, $generated);
+      $this->assertSame($generated, intval($_SESSION['fp_cache_course_inventory_last_generated']));
+      $_SESSION['fp_cache_course_inventory_last_generated'] = 1700000000;
+      $this->assertTrue(system_check_course_inventory_should_be_reloaded());
+
+      // The helper reports failure if no file could be written.
+      $GLOBALS['fp_system_settings']['file_system_path'] = $tmp . '/does-not-exist';
+      $this->assertFalse(@admin_rebuild_course_inventory_cache());
+    }
+    finally {
+      $GLOBALS['fp_system_settings']['file_system_path'] = $originalPath;
+      $user = $originalUser;
+      if ($variableExisted) variable_set('cache_course_inventory_last_generated', $originalVariable); else variable_delete('cache_course_inventory_last_generated');
+      foreach ($sessionKeys as $key) {
+        if (array_key_exists($key, $originalSession)) $_SESSION[$key] = $originalSession[$key]; else unset($_SESSION[$key]);
+      }
+      if ($inventoryExisted) $GLOBALS['fp_course_inventory'] = $originalInventory; else unset($GLOBALS['fp_course_inventory']);
+      unset($GLOBALS['cache_course_inventory']);
+      unset($GLOBALS['fp_course_inventory_is_complete']);
+
+      foreach (array($file, $tmp . '/custom/files/cache_data/.htaccess') as $path) {
+        if (file_exists($path)) unlink($path);
+      }
+      foreach (array('/custom/files/cache_data', '/custom/files', '/custom', '') as $dir) {
+        if (is_dir($tmp . $dir)) rmdir($tmp . $dir);
+      }
+    }
+  }
 }

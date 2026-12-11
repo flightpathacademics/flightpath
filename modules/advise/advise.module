@@ -136,7 +136,8 @@ function advise_menu() {
   $items["advise/popup-change-term"] = array(
     "title" => "Change advising term",
     "page_callback" => "advise_display_popup_change_term",
-    "access_arguments" => array("can_advise_students"),
+    "access_callback" => "advise_user_can_make_advising_selections",
+    "access_arguments" => array(),
     "page_settings" => array(
       "page_is_popup" => TRUE,
       "display_currently_advising" => FALSE,
@@ -471,6 +472,46 @@ function advise_can_access_view($student_id = "") {
   return FALSE;
 
 }
+
+
+/**
+ * Returns TRUE if the current user may make advising selections for the student.  That is, check
+ * the box next to a course, select a course from a group, or change the advising term.
+ *
+ * Users with the "can_advise_students" permission always may.  Otherwise, modules may grant this
+ * through hook_advise_user_can_make_advising_selections().
+ *
+ * Important: this is not the same as being allowed to advise.  A user who only passes because of a
+ * module may save a draft advising session, but never an active one.
+ * See FlightPath::save_advising_session_from_post().
+ *
+ * @param string $student_id
+ *   The student's CWID.  If blank, the current student is used.
+ *
+ * @return bool
+ */
+function advise_user_can_make_advising_selections($student_id = "") {
+  global $current_student_id;
+
+  if (user_has_permission("can_advise_students")) {
+    return TRUE;
+  }
+
+  if ($student_id == "") {
+    $student_id = $current_student_id;
+  }
+
+  // See if any module grants this for the student.
+  $results = invoke_hook("advise_user_can_make_advising_selections", array($student_id));
+  foreach ($results as $result) {
+    if ($result === TRUE) {
+      return TRUE;
+    }
+  }
+
+  return FALSE;
+}
+
 
 function advise_get_advisees($faculty_id = "") {
   global $user;
@@ -1662,8 +1703,8 @@ function advise_display_view($view = "view") {
 
     $advising_term_id = @$GLOBALS["fp_advising"]["advising_term_id"];
 
-    if ($advising_term_id != "" && user_has_permission("can_advise_students")) {
-      // If this is someone who is allowed to change terms. (advisor or above)
+    if ($advising_term_id != "" && advise_user_can_make_advising_selections($current_student_id)) {
+      // If this is someone who is allowed to change terms. (advisor or above, or allowed by a module)
 
       $t_term_id = $advising_term_id;
       $for_term = " " . t("for") . " ";
@@ -1702,9 +1743,7 @@ function advise_display_view($view = "view") {
   //  print_pre($student->list_courses_taken->toString());
   // Should we re-cache the course inventory?  If there have been any changes
   // to it, then we will see that in a GLOBALS variable...
-  if (@$GLOBALS["cache_course_inventory"] == true) {
-    $_SESSION["fp_cache_course_inventory"] = serialize(@$GLOBALS["fp_course_inventory"]);
-  }
+  system_save_course_inventory_to_session();
 
 
   // Let's set our breadcrumbs
@@ -2581,6 +2620,32 @@ function advise_perform_clear_advising_cache() {
 
 
 
+/**
+ * Called when the advising form (on the Degree or What If tab) is submitted without a valid form_token.
+ *
+ * Usually the user left the tab open until their session ended.  Nothing is saved: we log it, then reload
+ * the page they were on, with a message asking them to try again.  This does not return.
+ *
+ * @see fp_reload_page_after_invalid_token()
+ */
+function advise_handle_invalid_form_token() {
+  global $current_student_id;
+
+  watchdog("advise", "Missing or invalid form token when saving advising for student @student.", array("@student" => $current_student_id), WATCHDOG_NOTICE);
+
+  // If the browser does not tell us which page they came from, reload this one (without saving).
+  // We use the path as defined in hook_menu (ex: "view" or "what-if"), never anything from the request.
+  $fallback_path = "<front>";
+  $router_path = (string) ($GLOBALS["fp_current_menu_router_item"]["path"] ?? "");
+  if ($router_path != "" && strpos($router_path, "%") === FALSE) {
+    $fallback_path = $router_path;
+  }
+
+  fp_reload_page_after_invalid_token($fallback_path);
+}
+
+
+
 function advise_init_screen() {
 
   global $degree_plan, $student, $fp, $window_mode, $user, $current_student_id, $screen;
@@ -2639,6 +2704,8 @@ function advise_init_screen() {
   if (isset($_SESSION["fp_cache_course_inventory"]) && fp_trim($_SESSION["fp_cache_course_inventory"]) != '') {
     if ($course_inventory = unserialize($_SESSION["fp_cache_course_inventory"])) {
       $GLOBALS["fp_course_inventory"] = $course_inventory;
+      // What we have in memory is now the complete inventory (see system_save_course_inventory_to_session()).
+      $GLOBALS["fp_course_inventory_is_complete"] = TRUE;
     }
   }
 
@@ -2673,9 +2740,9 @@ function advise_init_screen() {
   $posted_form_token = $_REQUEST["form_token"] ?? "";
   if ($perform_action == "save_draft") {
     if (!fp_token_is_valid($posted_form_token, "advise_display_view")) {
-      die(t("Sorry, but you have encountered an error.  A form submission was flagged
-      as possibly being an invalid or forged submission.  This may constitute a bug
-      in the system.  Please report this error to your Systems Administrator."));
+      // Nothing is saved.  The page is reloaded, with a message.
+      advise_handle_invalid_form_token();
+      return;
     }
 
     // Save, then reload the student.
@@ -2687,9 +2754,9 @@ function advise_init_screen() {
   }
   else if ($perform_action == "save_active") {
     if (!fp_token_is_valid($posted_form_token, "advise_display_view")) {
-      die(t("Sorry, but you have encountered an error.  A form submission was flagged
-      as possibly being an invalid or forged submission.  This may constitute a bug
-      in the system.  Please report this error to your Systems Administrator."));
+      // Nothing is saved.  The page is reloaded, with a message.
+      advise_handle_invalid_form_token();
+      return;
     }
 
     // Save, then go to the history screen.

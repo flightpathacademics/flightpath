@@ -148,6 +148,66 @@ function menu_get_token_query($router_path) {
 }
 
 
+/**
+ * Called when a page which requires a token (see "token_required" in hook_menu's page_settings) was
+ * requested without a valid one.  The page's action is NOT performed.
+ *
+ * The usual cause is harmless: the user left a page open until their session ended, logged in again, and
+ * then clicked a link on the old page, whose token belongs to the old session.  So we log it, tell the
+ * user what happened, and reload the page they were on, where the same link now has a current token.
+ *
+ * @param array $router_item
+ *   The menu router item which was requested.
+ */
+function menu_handle_invalid_token($router_item) {
+  watchdog("menu", "Missing or invalid token for path @path.", array("@path" => $router_item["path"]), WATCHDOG_ERROR);
+
+  fp_reload_page_after_invalid_token();
+}
+
+
+/**
+ * Returns where to send the user when a link's or form's token was missing or invalid: the page on this
+ * site which they came from, or the fallback (normally the front page) if we cannot tell, or should not
+ * go back there.
+ *
+ * @param string $fallback_path
+ *   Where to go if the page they came from is unknown.  Never use a page which performs an action.
+ * @param string $fallback_query
+ *   The query for $fallback_path, if any.
+ *
+ * @return array
+ *   An array with "path" and "query", suitable for fp_goto().
+ *
+ * @see fp_reload_page_after_invalid_token()
+ */
+function menu_get_invalid_token_redirect($fallback_path = "<front>", $fallback_query = "") {
+
+  $referer = fp_get_internal_referer();
+  if ($referer) {
+    // A token in the address of the page they came from is just as out of date.  Leave it out, so that
+    // reloading that page cannot repeat an action of its own.
+    $vars = $referer["vars"];
+    unset($vars["token"]);
+
+    // Only go back to an ordinary page.  If the page they came from requires a token itself, we would
+    // just end up here again.
+    $referer_item = menu_get_item($referer["path"]);
+    if ($referer_item && empty($referer_item["page_settings"]["token_required"])) {
+      return array(
+        "path" => $referer["path"],
+        "query" => http_build_query($vars),
+      );
+    }
+  }
+
+  return array(
+    "path" => $fallback_path,
+    "query" => $fallback_query,
+  );
+}
+
+
 function menu_execute_page_request($path = "") {
 
   if ($path == "") {
@@ -181,10 +241,9 @@ function menu_execute_page_request($path = "") {
       // The token is fp_get_token() of the router path.  See menu_get_token_query().
       if (!empty($router_item["page_settings"]["token_required"])) {
         if (!fp_token_is_valid($_GET["token"] ?? "", $router_item["path"])) {
-          watchdog("menu", "Missing or invalid token for path @path.", array("@path" => $router_item["path"]), WATCHDOG_ERROR);
-          die(t("Sorry, but you have encountered an error.  This request was flagged
-                as possibly being an invalid or forged request.  This may constitute a bug
-                in the system.  Please report this error to your Systems Administrator."));
+          // The page callback is never called.  The user is sent back to the page they came from, with a message.
+          menu_handle_invalid_token($router_item);
+          return;
         }
       }
 

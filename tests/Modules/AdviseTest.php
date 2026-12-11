@@ -372,13 +372,54 @@ class AdviseTest extends FlightPathTestCase {
     $items = advise_menu();
 
     $this->assertSame('advise_display_popup_change_term', $items['advise/popup-change-term']['page_callback']);
-    $this->assertSame(array('can_advise_students'), $items['advise/popup-change-term']['access_arguments']);
+    // Changing the advising term is open to anyone who may make advising selections (advisors, or
+    // users a module allows through hook_advise_user_can_make_advising_selections).
+    $this->assertSame('advise_user_can_make_advising_selections', $items['advise/popup-change-term']['access_callback']);
+    $this->assertSame(array(), $items['advise/popup-change-term']['access_arguments']);
     $this->assertTrue($items['advise/popup-change-term']['page_settings']['page_is_popup']);
     $this->assertSame('advise_display_popup_course_description', $items['advise/popup-course-description']['page_callback']);
     $this->assertSame(array('view_degree_plan_course_descriptions'), $items['advise/popup-course-description']['access_arguments']);
     $this->assertSame('advise_display_popup_toolbox_substitutions', $items['advise/popup-toolbox/substitutions']['page_callback']);
     $this->assertSame(array('can_substitute'), $items['advise/popup-toolbox/substitutions']['access_arguments']);
     $this->assertSame('advise-toolbox', $items['advise/popup-toolbox/substitutions']['tab_family']);
+  }
+
+  /**
+   * Confirms advisors may always make advising selections, while a user without the
+   * can_advise_students permission may not unless a module allows it through
+   * hook_advise_user_can_make_advising_selections.
+   */
+  public function testMakingAdvisingSelectionsRequiresPermissionOrModuleHook(): void {
+    global $user;
+
+    $hookCacheExisted = array_key_exists('hook_cache', $GLOBALS);
+    $originalHookCache = $GLOBALS['hook_cache'] ?? NULL;
+    $originalModules = $GLOBALS['fp_system_settings']['modules'];
+
+    try {
+      $user->id = 987654;
+      $user->cwid = 'PHPUNIT-SEL-STUDENT';
+      $user->permissions = array('access_logged_in_content', 'can_advise_students');
+      $this->assertTrue(advise_user_can_make_advising_selections('PHPUNIT-SEL-STUDENT'));
+
+      // Without the permission, and with no module allowing it, the answer is no.
+      $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
+      $this->assertFalse(advise_user_can_make_advising_selections('PHPUNIT-SEL-STUDENT'));
+
+      // A module may allow it for a particular student.
+      $GLOBALS['fp_system_settings']['modules']['phpunit_adviseselect'] = array('name' => 'phpunit_adviseselect', 'enabled' => '1');
+      unset($GLOBALS['hook_cache']);
+      $this->assertTrue(advise_user_can_make_advising_selections('PHPUNIT-SEL-STUDENT'));
+      $this->assertFalse(advise_user_can_make_advising_selections('PHPUNIT-SEL-OTHER'));
+
+      // A blank student_id means the current student.
+      $GLOBALS['current_student_id'] = 'PHPUNIT-SEL-STUDENT';
+      $this->assertTrue(advise_user_can_make_advising_selections());
+    }
+    finally {
+      $GLOBALS['fp_system_settings']['modules'] = $originalModules;
+      if ($hookCacheExisted) $GLOBALS['hook_cache'] = $originalHookCache; else unset($GLOBALS['hook_cache']);
+    }
   }
 
   /**
@@ -1602,4 +1643,13 @@ class AdviseTest extends FlightPathTestCase {
     $this->assertArrayNotHasKey('catalog_year', $form);
     $this->assertArrayNotHasKey('submit_btn', $form);
   }
+}
+
+
+/**
+ * A hook implementation for the fake "phpunit_adviseselect" module, used by
+ * testMakingAdvisingSelectionsRequiresPermissionOrModuleHook().
+ */
+function phpunit_adviseselect_advise_user_can_make_advising_selections($student_id) {
+  return ($student_id === 'PHPUNIT-SEL-STUDENT');
 }
