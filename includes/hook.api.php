@@ -1314,9 +1314,7 @@ function hook_advise_user_can_make_advising_selections($student_id) {
 function hook_student_search_query_advisees_alter(&$advisees) {
 
   foreach ($advisees as $student_id => $details) {
-    if (my_module_student_needs_attention($student_id)) {
-      $advisees[$student_id]["advised_extra_html"] .= "<sup title='" . t("Needs attention") . "'>!</sup>";
-    }
+    $advisees[$student_id]["advised_extra_html"] .= "<sup title='" . t("Needs attention") . "'>!</sup>";
   }
 
 }
