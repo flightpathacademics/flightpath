@@ -33,13 +33,17 @@
 // check session variable for valid token
 session_start();
 
-$token = $_GET["token"];
-$sess_token = $_SESSION["fp_pie_chart_token"];
+$token = (string) ($_GET["token"] ?? "");
+$sess_token = (string) ($_SESSION["fp_pie_chart_token"] ?? "");
 
-if ($token == "" || $sess_token == "" || ($token != $sess_token && $sess_token != "")) {
+if ($token === "" || $sess_token === "" || !hash_equals($sess_token, $token)) {
   
   die("Token mismatch");
 }
+
+// The largest width/height (and radius) in pixels this script will draw, so that one request
+// cannot make it allocate a huge image.
+define("FP_PIE_CHART_MAX_SIZE", 500);
 
 
 // Include the pChart classes...
@@ -71,6 +75,7 @@ $size = 75;   // the default
 if (@$_GET['size'] != "") {
   $size = intval($_GET['size']);
 }
+$size = max(1, min($size, FP_PIE_CHART_MAX_SIZE));
 
 $picture = new pImage($size, $size, $data);
 
@@ -89,6 +94,7 @@ $radius = 25;
 if (@$_GET['radius'] != "") {
   $radius = intval($_GET['radius']);
 }
+$radius = max(1, min($radius, FP_PIE_CHART_MAX_SIZE));
 
 
 $chart->draw2DPie(38, 38, array("Radius" => $radius, "Border" => TRUE));

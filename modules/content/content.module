@@ -237,10 +237,17 @@ function content_files_user_may_download_file($fid) {
 
   if ($user->id == 1) return TRUE; // this is the admin user.
 
+  // A file which does not exist cannot be downloaded.
+  if (!$file) return FALSE;
+
   // Get cid of original piece of content this file belonged to.
   $cid = intval($file['cid']);
 
-  if ($cid === 0) return TRUE; // no CID attached, so we can assume they can view it.
+  if ($cid === 0) {
+    // Files without a cid are the "public files" (see content_public_files_form()), which anyone may
+    // download.  Any other file without a cid is refused.
+    return (intval($file['attributes'] ?? CONTENT_ENCRYPTED_FILE) === CONTENT_PUBLIC_FILE);
+  }
 
   // Otherwise, see if the user is allowed to "view" this piece of content.  If so, that means they
   // can view any files attached as well.
@@ -672,6 +679,11 @@ function content_user_access($op, $var) {
   if ($op == 'view' && is_object($content) && user_has_permission("view_" . $content->type . "_content")) {
     if (intval($content->published) === 1) {
 
+      // A "Faculty/Staff only" announcement also needs the announcements module's own permission (the same one
+      // the dashboard checks in system_display_dashboard_page()).
+      if ($content->type == "announcement" && ($content->field__visibility['value'] ?? '') == "faculty" && !user_has_permission("view_faculty_announcements")) {
+        return FALSE;
+      }
 
       // If the user is a student, we must take special considerations into account, like if
       // the visibility is set to faculty/staff only, and if the content is not ABOUT the student.
@@ -733,7 +745,8 @@ function content_user_access($op, $var) {
  */
 function content_menu_handle_replacement_pattern($str) {
 
-  $cid = @$_REQUEST["cid"];
+  // Content ids are whole numbers; never put the raw request value into a menu string.
+  $cid = intval($_REQUEST["cid"] ?? 0);
   if ($cid) {
     $content = content_load($cid);
     if (is_array($content)) {
@@ -873,29 +886,32 @@ function content_view_content($cid) {
   if (is_array($types[$type]['fields'])) {
     foreach($types[$type]["fields"] as $field_name => $field_details) {
 
-      $display_value = $content->{"field__$field_name"}['display_value'];
+      // A field may have no type (plain markup, such as survey's "mark_top"), and a cfieldset has no value of its own.
+      $field_type = $field_details['type'] ?? '';
+      $display_value = $content->{"field__$field_name"}['display_value'] ?? '';
 
-      if ($field_details['type'] != 'hidden' && $field_details['type'] != 'cfieldset') {
+      if ($field_type != 'hidden' && $field_type != 'cfieldset') {
         $render['field__' . $field_name] = array(
           'type' => 'markup',
-          'label' => $field_details['label'],
+          'label' => $field_details['label'] ?? '',
           'value' => "<div class='field-value'>$display_value</div>",
           'weight' => $weight += 10,
         );
 
       }
 
-      if ($field_details['type'] == 'cfieldset') {
+      if ($field_type == 'cfieldset') {
         // TODO:  make this appear within a fieldset?
         foreach ($field_details['elements'] as $k => $v) {
           foreach ($field_details['elements'][$k] as $efield_name => $edetails) {
 
-            $display_value = $content->{"field__$efield_name"}['display_value'];
+            $etype = $edetails['type'] ?? '';
+            $display_value = $content->{"field__$efield_name"}['display_value'] ?? '';
 
-            if ($edetails['type'] != 'hidden' && $edetails['type'] != 'cfieldset') {
+            if ($etype != 'hidden' && $etype != 'cfieldset') {
               $render['field__' . $efield_name] = array(
                 'type' => 'markup',
-                'label' => $edetails['label'],
+                'label' => $edetails['label'] ?? '',
                 'value' => "<div class='field-value'>$display_value</div>",
                 'weight' => $weight += 10,
               );
@@ -1754,6 +1770,9 @@ function content_edit_content_form_submit(&$form, &$form_state) {
  *
  */
 function content_add_new_uploaded_file($file, $cid = 0, $bool_override_original_filename = TRUE, $attributes = CONTENT_ENCRYPTED_FILE, $bool_replace_exsting_filename = FALSE, $filename_prefix = "file__") {
+  // Make sure the upload folders cannot be served or run directly.
+  content_protect_upload_directories();
+
   // Store the file information in the content_files table, and then THIS field contains the fid reference number.
   $original_filename = @$file["name"];
   $type = @$file["type"];
@@ -1853,6 +1872,21 @@ function content_add_new_uploaded_file($file, $cid = 0, $bool_override_original_
   return db_insert_id();
 
 }
+
+
+/**
+ * Writes protective .htaccess files into the content upload folders, if they are missing.
+ *
+ * Files in content_uploads/ are only ever downloaded through content-files/handle-download/%, which
+ * checks access, so the folder denies all direct access.  Public files in public_uploads/ are linked
+ * directly, so that folder allows downloads, but never runs anything as a script.
+ */
+function content_protect_upload_directories() {
+  $path = fp_get_files_path() . "/content_uploads";
+  system_protect_files_directory($path, TRUE);
+  system_protect_files_directory($path . "/public_uploads", FALSE);
+}
+
 
 
 /**
@@ -2213,6 +2247,9 @@ function content_content_load(&$content) {
 
   foreach ($types[$content->type]['fields'] as $fieldname => $details) {
 
+    // A field with no type is plain markup (as in the Form API), so treat its type as ''.
+    $details['type'] = $details['type'] ?? '';
+
     if ($details['type'] != 'cfieldset') {
       $val = (string) @$fieldvals['field__' . $fieldname];
 
@@ -2338,6 +2375,7 @@ function content_content_load(&$content) {
       // This is a fieldset, so we need to go into all its elements.
       foreach ($details['elements'] as $c => $v) {
         foreach ($details['elements'][$c] as $fieldname => $edetails) {
+          $edetails['type'] = $edetails['type'] ?? '';
           $val = @$fieldvals['field__' . $fieldname];
           if (is_serialized_string($val)) {
             $val = unserialize($val);
@@ -2345,6 +2383,10 @@ function content_content_load(&$content) {
 
           $content->{'field__' . $fieldname} = array('value' => $val, 'field' => $details);
           $display_value = $val;
+          // A field with no saved value is NULL; display it as an empty string.
+          if ($display_value === NULL) {
+            $display_value = '';
+          }
           if (isset($edetails['filter']) && $edetails['filter'] != 'plain') {
             $display_value = filter_markup(trim($display_value), $edetails['filter']);
           }
@@ -2442,6 +2484,9 @@ function content_content_load(&$content) {
  * hook_cron
  */
 function content_cron() {
+
+  // Make sure the upload folders (on sites created before these files were written) are protected.
+  content_protect_upload_directories();
 
   // We want to delete any content (and files!) which have been scheduled for deletion.
   // Check to see when the last time we did this.  If less than X number of days, we don't do it.

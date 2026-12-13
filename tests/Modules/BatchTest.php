@@ -111,6 +111,35 @@ class BatchTest extends FlightPathTestCase {
   }
 
   /**
+   * batch_token_is_valid() accepts only a batch started in this session, and
+   * refuses a missing batch or a missing, empty or non-string token.
+   */
+  public function testTokenIsValidOnlyForThisSessionsBatch(): void {
+    $batchId = batch_set(array('operation' => array('batch_test_operation', array())));
+    $this->batchIds[] = $batchId;
+
+    $this->assertTrue(batch_token_is_valid(batch_get($batchId)));
+
+    db_query('UPDATE batch_queue SET token = ? WHERE batch_id = ?', array('different-session-token', $batchId));
+    $this->assertFalse(batch_token_is_valid(batch_get($batchId)));
+
+    $this->assertFalse(batch_token_is_valid(FALSE));
+    $this->assertFalse(batch_token_is_valid(array()));
+    $this->assertFalse(batch_token_is_valid(array('token' => '')));
+    $this->assertFalse(batch_token_is_valid(array('token' => NULL)));
+    $this->assertFalse(batch_token_is_valid(array('token' => array(batch_get_token()))));
+  }
+
+  /**
+   * A batch which does not exist is refused by the processing and finished
+   * pages, without calling anything.
+   */
+  public function testPagesRejectMissingBatch(): void {
+    $this->assertStringContainsString('token mismatch', strip_tags(batch_processing_page(999999999)));
+    $this->assertStringContainsString('token mismatch', strip_tags(batch_finished_page(999999999)));
+  }
+
+  /**
    * Ensures processing-page access rejects a queue item whose session token no
    * longer matches, preventing another browser session from running the job.
    */
@@ -170,5 +199,24 @@ class BatchTest extends FlightPathTestCase {
     $this->assertSame(array('batch_run_test'), array_keys($permissions));
     $this->assertSame('Run test batch function', $permissions['batch_run_test']['title']);
     $this->assertTrue($permissions['batch_run_test']['admin_restricted']);
+  }
+
+  /**
+   * batch_get_token() uses the user's id (->id), so another user in the same session gets a
+   * different token.  (It used to read ->user_id, which user objects never have.)
+   */
+  public function testTokenDependsOnTheUsersId(): void {
+    global $user;
+    $originalUser = clone $user;
+    try {
+      $user->id = 61;
+      $first = batch_get_token();
+      $this->assertSame(md5('61' . session_id()), $first);
+      $user->id = 62;
+      $this->assertNotSame($first, batch_get_token());
+    }
+    finally {
+      $user = $originalUser;
+    }
   }
 }

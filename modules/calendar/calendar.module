@@ -54,11 +54,13 @@ function calendar_menu() {
 
 
 
+  // Booking needs the can_schedule_appointments_with_staff permission.  Logged-out visitors are let
+  // through only to see a "please log in" message (see calendar_can_schedule_appointment()).
   $items['schedule-appointment/%'] = array(
     'title' => 'Schedule Appointment',
     'page_callback' => 'calendar_display_schedule_appointment_page',
     'page_arguments' => array(1),
-    'access_callback' => TRUE,
+    'access_callback' => 'calendar_can_schedule_appointment',
     'type' => MENU_TYPE_NORMAL_ITEM,
   );
 
@@ -67,7 +69,7 @@ function calendar_menu() {
     'title' => 'Confirm Appointment',
     'page_callback' => 'fp_render_form',
     'page_arguments' => array('calendar_schedule_appointment_confirm_form', 'normal', 1),
-    'access_callback' => TRUE,
+    'access_callback' => 'calendar_can_schedule_appointment',
     'type' => MENU_TYPE_NORMAL_ITEM,
   );
 
@@ -801,6 +803,94 @@ function calendar_display_schedule_staff_page() {
 
 
 
+
+
+
+/**
+ * Access callback for the appointment booking pages (schedule-appointment/% and its confirm page).
+ *
+ * Booking needs a login and the can_schedule_appointments_with_staff permission.  A logged-out
+ * visitor is let through only so the page can ask them to log in, instead of showing Access
+ * Denied: the booking page and the confirm form show nothing else to them, and the confirm form's
+ * handlers refuse them (see calendar_user_may_schedule_appointment()).
+ *
+ * @return bool
+ */
+function calendar_can_schedule_appointment() {
+  global $user;
+
+  if (!is_object($user) || intval($user->id ?? 0) <= 0) {
+    return TRUE;
+  }
+
+  return user_has_permission('can_schedule_appointments_with_staff');
+}
+
+
+
+/**
+ * Returns TRUE if the current user is logged in and may book appointments with faculty/staff.
+ *
+ * @return bool
+ */
+function calendar_user_may_schedule_appointment() {
+  global $user;
+
+  if (!is_object($user) || intval($user->id ?? 0) <= 0) {
+    return FALSE;
+  }
+
+  return user_has_permission('can_schedule_appointments_with_staff');
+}
+
+
+
+/**
+ * Returns the message shown on the appointment booking pages to someone who may not book.
+ *
+ * A logged-out visitor is asked to log in.  (A logged-in user without the permission is normally
+ * stopped by the route's access callback, but may still reach the page until the menu cache is
+ * rebuilt.)
+ *
+ * @return string
+ */
+function calendar_get_schedule_appointment_login_message() {
+  global $user;
+
+  if (is_object($user) && intval($user->id ?? 0) > 0) {
+    return "<p class='schedule-appointment-login-message'>" . t("Sorry, you do not have permission to schedule appointments.") . "</p>";
+  }
+
+  return "<p class='schedule-appointment-login-message'>" . t("Please log in to schedule an appointment.") . "</p>
+          <p>" . l(t("Log in"), "login", "", array("class" => "button")) . "</p>";
+}
+
+
+
+/**
+ * Returns the booking student's details, taken from the logged-in user's account.
+ *
+ * The confirm form shows these, and its handlers use them, so a booking is always made under the
+ * logged-in user's own CWID, name, email and phone, never values posted by the browser.
+ *
+ * @return array
+ *   With keys name, cwid, email and phone.
+ */
+function calendar_get_scheduling_student_info() {
+  global $user;
+
+  $phone = "";
+  if (function_exists("engagements_convert_to_pretty_phone_number")) {
+    $phone = engagements_convert_to_pretty_phone_number($user->attributes['mobile_phone'] ?? '');
+  }
+
+  return array(
+    'name' => trim(($user->f_name ?? '') . " " . ($user->l_name ?? '')),
+    'cwid' => (string) ($user->cwid ?? ''),
+    'email' => (string) ($user->email ?? ''),
+    'phone' => (string) $phone,
+  );
+}
 
 
 
@@ -1958,6 +2048,44 @@ function calendar_get_available_faculty_schedule($faculty_id, $event_type_cid, $
 
 
 /**
+ * Loads an appointment (event) type which a student may book with this faculty member.
+ *
+ * The event type id comes from the URL or the form, so it must be an existing, enabled
+ * schedule_event_type which belongs to the faculty member, and which is not deleted.
+ *
+ * @param int $event_type_cid
+ * @param string $faculty_cwid
+ *
+ * @return object|false
+ *   The event type's content object, or FALSE.
+ */
+function calendar_load_event_type_for_faculty($event_type_cid, $faculty_cwid) {
+  $event_type_cid = intval($event_type_cid);
+  $faculty_cwid = (string) $faculty_cwid;
+  if ($event_type_cid <= 0 || $faculty_cwid === '') {
+    return FALSE;
+  }
+
+  $content = content_load($event_type_cid);
+  if (!is_object($content) || ($content->type ?? '') !== 'schedule_event_type') {
+    return FALSE;
+  }
+  if (intval($content->delete_flag ?? 0) === 1) {
+    return FALSE;
+  }
+  if ((string) ($content->field__faculty_id['value'] ?? '') !== $faculty_cwid) {
+    return FALSE;
+  }
+  if (($content->field__enabled['value'] ?? '') != 'enabled') {
+    return FALSE;
+  }
+
+  return $content;
+}
+
+
+
+/**
  * The confirmation form the user will see once they have made
  * their schedule selections.
  */
@@ -1982,8 +2110,22 @@ function calendar_schedule_appointment_confirm_form($faculty_user_id) {
 
   fp_set_title(t("Confirm Appointment with @name", array("@name" => $faculty_name)));
 
-  $event_type_cid = intval($_REQUEST['event_type_cid']);
-  $content = content_load($event_type_cid);
+  // Booking needs a login (the route lets logged-out visitors in only to see this message).
+  if (!calendar_user_may_schedule_appointment()) {
+    $form['mark_login'] = array(
+      'value' => calendar_get_schedule_appointment_login_message(),
+    );
+    return $form;
+  }
+
+  $event_type_cid = intval($_REQUEST['event_type_cid'] ?? 0);
+  $content = calendar_load_event_type_for_faculty($event_type_cid, $faculty_id);
+  if (!$content) {
+    $form['mark_invalid'] = array(
+      'value' => "<p>" . t("We're sorry! The link you followed is either invalid, or that appointment type is no longer available.") . "</p>",
+    );
+    return $form;
+  }
 
   $date = $_REQUEST['date'] ?? '';
   $begin_hm = $_REQUEST['begin_hm'] ?? '';
@@ -2073,50 +2215,27 @@ function calendar_schedule_appointment_confirm_form($faculty_user_id) {
   );
 
 
-  $name = $cwid = $email = $phone = "";
-
-  $field_attributes = array();
-
-  if ($user->id > 0) {
-    // Meaning, the user is logged in!
-    $name = $user->f_name . " " . $user->l_name;
-    $cwid = $user->cwid;
-    $email = $user->email;
-    $phone = engagements_convert_to_pretty_phone_number(@$user->attributes['mobile_phone']);
-
-
-
-    $field_attributes = array("readonly" => "readonly", "class" => "readonly");
-
+  // The student's details come from their account, kept server-side as "value" elements (the
+  // handlers use calendar_get_scheduling_student_info() again, never the posted values).
+  $info = calendar_get_scheduling_student_info();
+  foreach ($info as $key => $val) {
+    $form[$key] = array(
+      'type' => 'value',
+      'value' => $val,
+    );
   }
 
+  $student_html = "<div class='confirm-schedule-appt-student'>";
+  $student_html .= "<div class='confirm-schedule-appt-name'><strong>" . t("Your Name:") . "</strong> " . fp_no_html_xss($info['name']) . "</div>";
+  $student_html .= "<div class='confirm-schedule-appt-cwid'><strong>" . t("Your CWID:") . "</strong> " . fp_no_html_xss($info['cwid']) . "</div>";
+  $student_html .= "<div class='confirm-schedule-appt-email'><strong>" . t("Your Email:") . "</strong> " . fp_no_html_xss($info['email']) . "</div>";
+  if ($info['phone'] !== "") {
+    $student_html .= "<div class='confirm-schedule-appt-phone'><strong>" . t("Your Phone:") . "</strong> " . fp_no_html_xss($info['phone']) . "</div>";
+  }
+  $student_html .= "</div>";
 
-  $form['name'] = array(
-    'type' => 'textfield',
-    'label' => t('Your Name:'),
-    'value' => $name,
-    'attributes' => $field_attributes,
-  );
-
-  $form['cwid'] = array(
-    'type' => 'textfield',
-    'label' => t('Your CWID:'),
-    'value' => $cwid,
-    'attributes' => $field_attributes,
-  );
-
-  $form['email'] = array(
-    'type' => 'textfield',
-    'label' => t('Your Email:'),
-    'value' => $email,
-    'attributes' => $field_attributes,
-  );
-
-  $form['phone'] = array(
-    'type' => 'textfield',
-    'label' => t('Your Phone:'),
-    'value' => $phone,
-    'attributes' => $field_attributes,
+  $form['mark_student_info'] = array(
+    'value' => $student_html,
   );
 
   $form['comments'] = array(
@@ -2173,9 +2292,19 @@ function calendar_schedule_appointment_confirm_form($faculty_user_id) {
  */
 function calendar_schedule_appointment_confirm_form_validate($form, &$form_state) {
 
+  // Booking needs a login and the permission (see calendar_can_schedule_appointment()).
+  if (!calendar_user_may_schedule_appointment()) {
+    form_error('', t("Please log in to schedule an appointment."));
+    return;
+  }
+
 
   $faculty_user_id = intval($form_state['values']['faculty_user_id']);
   $faculty_user = fp_load_user($faculty_user_id);
+  if (!$faculty_user || $faculty_user->is_faculty != TRUE) {
+    form_error('', t("Sorry, but there was an issue attempting to save this appointment.  Please try again."));
+    return;
+  }
   $faculty_cwid = $faculty_user->cwid;
   $faculty_name = $faculty_user->f_name . " " . $faculty_user->l_name;
 
@@ -2196,34 +2325,36 @@ function calendar_schedule_appointment_confirm_form_validate($form, &$form_state
 
 
   $event_type_cid = intval($form_state['values']['event_type_cid']);
-  $event_type_content = content_load($event_type_cid);
-
-  $event_duration_minutes = intval($event_type_content->field__event_duration_minutes['value']);
-  // Confirm that the faculty_cwid matches this event type's faculty member.
-  if ($faculty_cwid != $event_type_content->field__faculty_id['value']) {
+  // The event type must exist, be enabled, and belong to this faculty member.
+  $event_type_content = calendar_load_event_type_for_faculty($event_type_cid, $faculty_cwid);
+  if (!$event_type_content) {
     form_error('', t("Sorry, but there was an issue attempting to save this appointment.  Please try again."));
     return;
   }
+
+  $event_duration_minutes = intval($event_type_content->field__event_duration_minutes['value']);
 
 
 
 
   $db = get_global_database_handler();
 
-  $student_name = trim($form_state['values']['name']);
-  $student_cwid = trim($form_state['values']['cwid']);
+  // The student is always the logged-in user.
+  $info = calendar_get_scheduling_student_info();
+  $student_name = $info['name'];
+  $student_cwid = $info['cwid'];
   // Make sure this cwid actually exists.
   $x = $db->get_student_name($student_cwid);
   if (!$x) {
     $x = $db->get_faculty_name($student_cwid);
     if (!$x) {
-      form_error('cwid', t("Sorry, but the CWID entered does not match any records.  Please make sure you typed it correctly and try again."));
+      form_error('', t("Sorry, but your CWID does not match any student or faculty/staff records, so the appointment cannot be scheduled."));
       return;
     }
   }
 
-  $student_email = trim($form_state['values']['email']);
-  $student_phone = trim($form_state['values']['phone']);
+  $student_email = $info['email'];
+  $student_phone = $info['phone'];
   $student_comments = trim($form_state['values']['comments']);
 
 
@@ -2331,6 +2462,12 @@ function calendar_schedule_appointment_confirm_form_validate($form, &$form_state
  */
 function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) {
 
+  // The validate handler has already checked this; check again, since this saves the appointment.
+  if (!calendar_user_may_schedule_appointment()) {
+    fp_add_message(t("Please log in to schedule an appointment."), "error");
+    return;
+  }
+
   $schedule_date = $form_state['values']['schedule_date'];
   $schedule_begin_hm = $form_state['values']['schedule_begin_hm'];
 
@@ -2348,21 +2485,28 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
 
   $faculty_user_id = intval($form_state['values']['faculty_user_id']);
   $faculty_user = fp_load_user($faculty_user_id);
-  $faculty_cwid = $faculty_user->cwid;
+  $faculty_cwid = $faculty_user ? $faculty_user->cwid : '';
 
   $faculty_name = fp_get_faculty_name($faculty_cwid);
 
   $event_type_cid = intval($form_state['values']['event_type_cid']);
-  $event_type_content = content_load($event_type_cid);
+  // Validation already checked this; check again so a missing event type can never be booked.
+  $event_type_content = calendar_load_event_type_for_faculty($event_type_cid, $faculty_cwid);
+  if (!$event_type_content) {
+    fp_add_message(t("Sorry, but there was an issue attempting to save this appointment.  Please try again."), 'error');
+    return;
+  }
   $event_additional_msg = fp_trim(@$event_type_content->field__additional_email_msg['display_value']);
 
 
   $event_duration_minutes = intval($event_type_content->field__event_duration_minutes['value']);
 
-  $student_name = trim(filter_markup($form_state['values']['name'], 'plain'));
-  $student_cwid = trim(filter_markup($form_state['values']['cwid'], 'plain'));
-  $student_email = trim(filter_markup($form_state['values']['email'], 'plain'));
-  $student_phone = trim(filter_markup($form_state['values']['phone'], 'plain'));
+  // The student is always the logged-in user (never values posted by the browser).
+  $info = calendar_get_scheduling_student_info();
+  $student_name = trim(filter_markup($info['name'], 'plain'));
+  $student_cwid = trim(filter_markup($info['cwid'], 'plain'));
+  $student_email = trim(filter_markup($info['email'], 'plain'));
+  $student_phone = trim(filter_markup($info['phone'], 'plain'));
   $student_comments = trim(filter_markup($form_state['values']['comments'], 'plain'));
 
   $video_info = $video_data = $join_url = $dial_in = $meeting_id = "";
@@ -2549,6 +2693,11 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
 
   fp_set_title(t("Schedule Appointment with @name", array("@name" => $faculty_name)));
 
+  // Booking needs a login (the route lets logged-out visitors in only to see this message).
+  if (!calendar_user_may_schedule_appointment()) {
+    return calendar_get_schedule_appointment_login_message();
+  }
+
 
   $image_url = @$faculty_user->settings['image_url'];
   $image_html = "";
@@ -2600,8 +2749,11 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
   if ($stage == '2') {
 
 
-    $event_type_cid = intval($_REQUEST['event_type_cid']);
-    $content = content_load($event_type_cid);
+    $event_type_cid = intval($_REQUEST['event_type_cid'] ?? 0);
+    $content = calendar_load_event_type_for_faculty($event_type_cid, $faculty_id);
+    if (!$content) {
+      return $rtn . "<p>" . t("We're sorry! The link you followed is either invalid, or that appointment type is no longer available.") . "</p>";
+    }
 
 
     $month_year = fp_trim(@$_REQUEST['month_year']);
@@ -2658,8 +2810,11 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
   // The user has selected a day, display the available times.
   if ($stage == '3') {
 
-    $event_type_cid = intval($_REQUEST['event_type_cid']);
-    $content = content_load($event_type_cid);
+    $event_type_cid = intval($_REQUEST['event_type_cid'] ?? 0);
+    $content = calendar_load_event_type_for_faculty($event_type_cid, $faculty_id);
+    if (!$content) {
+      return $rtn . "<p>" . t("We're sorry! The link you followed is either invalid, or that appointment type is no longer available.") . "</p>";
+    }
 
     $month_year = fp_trim(@$_REQUEST['month_year']);
     if (!$month_year) {

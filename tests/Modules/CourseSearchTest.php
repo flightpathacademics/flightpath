@@ -76,7 +76,7 @@ class CourseSearchTest extends FlightPathTestCase {
 
       $result = course_search_menu_handle_replacement_pattern('context-%SCHOOL_ID%/%SEV_FILTER%/%TYPE_FILTER%/%PAGE%');
 
-      $this->assertSame('context-27/1/1/1', $result);
+      $this->assertSame('context-27/warning/rotation/3', $result);
       $this->assertArrayNotHasKey('last_saved_school_id', $_SESSION);
     }
     finally {
@@ -114,5 +114,23 @@ class CourseSearchTest extends FlightPathTestCase {
         if ($value['exists']) variable_set($name, $value['value']); else variable_delete($name);
       }
     }
+  }
+
+  /**
+   * Ensures the course search replacement patterns put the URL-encoded request value
+   * into links (FP-35), never the raw value (or the old "1").
+   */
+  public function testReplacementPatternsUrlEncodeRequestValues(): void {
+    $_GET['sev_filter'] = "x' onmouseover='alert(1)";
+    $_GET['type_filter'] = 'a&b=c';
+    $_GET['page'] = '3';
+    $this->assertSame(
+      'a=x%27%20onmouseover%3D%27alert%281%29&b=a%26b%3Dc&p=3',
+      course_search_menu_handle_replacement_pattern('a=%SEV_FILTER%&b=%TYPE_FILTER%&p=%PAGE%')
+    );
+
+    $_GET['sev_filter'] = array('x');
+    unset($_GET['type_filter'], $_GET['page']);
+    $this->assertSame('a=&b=&p=', course_search_menu_handle_replacement_pattern('a=%SEV_FILTER%&b=%TYPE_FILTER%&p=%PAGE%'));
   }
 }

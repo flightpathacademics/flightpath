@@ -109,4 +109,16 @@ class SmtpTest extends FlightPathTestCase {
   public function testMailRejectsInvalidRecipientBeforeSending(): void {
     $this->assertFalse(smtp_mail('not-an-email-address', 'Test subject', 'Test message'));
   }
+
+  /**
+   * fp_mail() tells its caller when the mail was not sent (here, SMTP refuses the address), so
+   * callers such as the PHP error report can keep what they meant to send.
+   */
+  public function testFpMailReturnsFalseWhenTheMailIsNotSent(): void {
+    if (!module_enabled('smtp')) {
+      $this->markTestSkipped('The smtp module is not enabled in the test database.');
+    }
+    unset($_SESSION['fp_mail_last_sent_md5']);
+    $this->assertFalse(fp_mail('not-an-email-address', 'Test subject', 'Test message ' . uniqid('', TRUE)));
+  }
 }

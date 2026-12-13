@@ -1993,6 +1993,7 @@ function engagements_handle_incoming_sms($vars = array())
 
       $ext = engagements_get_file_extension_from_mime_type($media_type);
       if (!$ext || $ext == "html" || $ext == "htm") continue; // skip if its not a type we care about.
+      $ext = engagements_get_safe_file_extension($ext);  // ex: an svg or js file is saved as .txt
 
       // Create a new random filename to save it as.
       $filename = 'sms__' . $from_mobile . '_' . time() . '_' .  mt_rand(1, 9999) . '.' . $ext;
@@ -2705,6 +2706,35 @@ function engagements_get_fp_price($price, $direction, $num_segments = 1, $type =
  *
  * We will only have the ones we think students might actually try to txt to their teachers.
  */
+/**
+ * Returns a file extension which is safe to save an incoming email or text message attachment under.
+ *
+ * The extension comes from the attachment's detected type or, failing that, from the type the sender
+ * declared.  Anything a web server might run as a script, or a browser might open as a page, is
+ * changed to "txt", so an attachment can never be saved as (for example) a .php file.
+ *
+ * @param string $ext
+ *
+ * @return string
+ */
+function engagements_get_safe_file_extension($ext) {
+  $ext = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) $ext));
+  $ext = substr($ext, 0, 10);
+  if ($ext === '') {
+    return 'bin';
+  }
+
+  $unsafe = array('phtml', 'pht', 'phar', 'cgi', 'pl', 'py', 'sh', 'asp', 'aspx', 'jsp', 'htaccess',
+                  'html', 'htm', 'xhtml', 'shtml', 'svg', 'svgz', 'js', 'mjs', 'hta', 'swf');
+  if (strpos($ext, 'php') !== FALSE || in_array($ext, $unsafe)) {
+    return 'txt';
+  }
+
+  return $ext;
+}
+
+
+
 function engagements_get_file_extension_from_mime_type($mime)
 {
   $mime_map = array(
@@ -3155,6 +3185,8 @@ function _engagements_imap_get_attachments($inbox, $email_number, $from_email_ma
         if ($new_ext) {
           $ext = $new_ext;
         }
+        // The fallback above comes from the sender, so never let it (or the detected type) give a script or page extension.
+        $ext = engagements_get_safe_file_extension($ext);
 
         $filename .= ".$ext";  // the filename doesn't have its extension already for whatever reason.
 

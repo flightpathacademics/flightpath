@@ -568,6 +568,74 @@ function form_basic_validate($form, $form_state) {
 
 
 /**
+ * Puts the value from the form definition into $form_state['values'] for every element of type "value",
+ * in place of what the browser submitted.
+ *
+ * form_basic_validate() refuses a submission which changes a top-level "value" element, but it compares
+ * trimmed strings (so " 123 " would pass for "123"), and it does not check elements inside a fieldset at
+ * all.  system_handle_form_submit() calls this right after it, so validate and submit handlers only ever
+ * see the server's value.  The value is turned into a string the same way fp_render_element() writes it
+ * into the page, so a normal submission sees exactly what it saw before.
+ *
+ * Elements inside a "fieldset" or "cfieldset" are included.  Both keep their elements the same way, as
+ * $element["elements"][$i][$name], and system_handle_form_submit() collects them one level deep, so the
+ * same is done here.
+ *
+ * @param array $form
+ *   The form, rebuilt on the server from the parameters it was rendered with.
+ * @param array $form_state
+ *   Passed by reference; its "values" are updated.
+ */
+function form_restore_value_elements($form, &$form_state) {
+  foreach ($form as $name => $element) {
+    if (is_string($name) && substr($name, 0, 1) === '#') {
+      continue;
+    }
+    if (!is_array($element)) {
+      continue;
+    }
+
+    if (($element['type'] ?? '') === 'value') {
+      $form_state['values'][$name] = form_get_value_element_string($element);
+    }
+
+    // Elements inside a fieldset or cfieldset.
+    if (isset($element['elements']) && is_array($element['elements'])) {
+      foreach ($element['elements'] as $group) {
+        if (!is_array($group)) {
+          continue;
+        }
+        foreach ($group as $cname => $celement) {
+          if (is_array($celement) && ($celement['type'] ?? '') === 'value') {
+            $form_state['values'][$cname] = form_get_value_element_string($celement);
+          }
+        }
+      }
+    }
+  }
+}
+
+
+/**
+ * Returns a "value" element's value as the string fp_render_element() writes into the page.
+ *
+ * NULL, FALSE and arrays become "", anything else is cast to a string (so 0 stays "0").
+ *
+ * @param array $element
+ *
+ * @return string
+ */
+function form_get_value_element_string($element) {
+  $value = $element['value'] ?? '';
+  if ($value === NULL || $value === FALSE || is_array($value)) {
+    $value = '';
+  }
+
+  return (string) $value;
+}
+
+
+/**
  * Register a form_error in the SESSION.
  *
  * If bool_stop_futher_validators is set to TRUE, then (in system_handle_form_submit) we will

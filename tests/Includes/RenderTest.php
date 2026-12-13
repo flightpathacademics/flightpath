@@ -555,6 +555,137 @@ class RenderTest extends FlightPathTestCase
   }
 
   /**
+   * form_basic_validate() compares trimmed values, so a padded value passes it.
+   * form_restore_value_elements() then replaces every top-level value element
+   * with the form definition's value, turned into a string the same way it is
+   * written into the page, so handlers never see what the browser sent.
+   */
+  public function testRestoreValueElementsReplacesSubmittedValuesWithServerValues()
+  {
+    unset($_SESSION['fp_form_errors']);
+
+    $form = [
+      '#submit_handlers' => ['x'],
+      'student_id' => ['type' => 'value', 'value' => '123'],
+      'count' => ['type' => 'value', 'value' => 0],
+      'flag_on' => ['type' => 'value', 'value' => TRUE],
+      'flag_off' => ['type' => 'value', 'value' => FALSE],
+      'nothing' => ['type' => 'value', 'value' => NULL],
+      'missing' => ['type' => 'value'],
+      'visible' => ['type' => 'textfield', 'value' => 'default'],
+      'client' => ['type' => 'hidden', 'value' => 'rendered'],
+    ];
+
+    $form_state = [
+      'values' => [
+        'student_id' => ' 123 ',
+        'count' => '0',
+        'flag_on' => '1',
+        'flag_off' => 'tampered',
+        'nothing' => 'tampered',
+        'missing' => 'tampered',
+        'visible' => 'typed by the user',
+        'client' => 'changed by the user',
+      ],
+    ];
+
+    // The padded student id gets past the trimmed comparison...
+    form_basic_validate($form, ['values' => ['student_id' => ' 123 ', 'count' => '0', 'flag_on' => '1', 'flag_off' => '', 'nothing' => '', 'missing' => '']]);
+    $this->assertFalse(form_has_errors());
+
+    // ...but the handlers get the server's values.
+    form_restore_value_elements($form, $form_state);
+
+    $this->assertSame('123', $form_state['values']['student_id']);
+    $this->assertSame('0', $form_state['values']['count']);
+    $this->assertSame('1', $form_state['values']['flag_on']);
+    $this->assertSame('', $form_state['values']['flag_off']);
+    $this->assertSame('', $form_state['values']['nothing']);
+    $this->assertSame('', $form_state['values']['missing']);
+
+    // Other element types keep what was submitted.
+    $this->assertSame('typed by the user', $form_state['values']['visible']);
+    $this->assertSame('changed by the user', $form_state['values']['client']);
+    $this->assertArrayNotHasKey('#submit_handlers', $form_state['values']);
+  }
+
+  /**
+   * Value elements inside a "fieldset" or a "cfieldset" (both keep them as
+   * $element['elements'][$i][$name]) are restored too.  form_basic_validate()
+   * does not check them at all, so without this they were fully controlled by
+   * the browser.
+   */
+  public function testRestoreValueElementsIncludesElementsInsideFieldsets()
+  {
+    $form = [
+      'plain_fs' => [
+        'type' => 'fieldset',
+        'label' => 'Plain',
+        'elements' => [
+          [
+            'record_id' => ['type' => 'value', 'value' => 42],
+            'note' => ['type' => 'textfield', 'value' => ''],
+          ],
+          [
+            'second_group_id' => ['type' => 'value', 'value' => 'abc'],
+          ],
+        ],
+      ],
+      'collapsible_fs' => [
+        'type' => 'cfieldset',
+        'label' => 'Collapsible',
+        'elements' => [
+          [
+            'owner_cwid' => ['type' => 'value', 'value' => 'CWID-1'],
+            'secret' => ['type' => 'value', 'value' => NULL],
+          ],
+        ],
+      ],
+    ];
+
+    $form_state = [
+      'values' => [
+        'record_id' => '999',
+        'note' => 'typed by the user',
+        'second_group_id' => 'tampered',
+        'owner_cwid' => 'CWID-OTHER',
+        'secret' => 'tampered',
+      ],
+    ];
+
+    form_restore_value_elements($form, $form_state);
+
+    $this->assertSame('42', $form_state['values']['record_id']);
+    $this->assertSame('abc', $form_state['values']['second_group_id']);
+    $this->assertSame('CWID-1', $form_state['values']['owner_cwid']);
+    $this->assertSame('', $form_state['values']['secret']);
+    $this->assertSame('typed by the user', $form_state['values']['note']);
+    $this->assertArrayNotHasKey('plain_fs', $form_state['values']);
+    $this->assertArrayNotHasKey('collapsible_fs', $form_state['values']);
+  }
+
+  /**
+   * system_handle_form_submit() ends in a redirect, so it cannot be called
+   * here.  Confirm it restores value elements right after the basic validation,
+   * before any custom validator or submit handler runs.
+   */
+  public function testFormSubmitHandlerRestoresValueElementsBeforeHandlersRun()
+  {
+    $source = file_get_contents(__DIR__ . '/../../modules/system/system.module');
+    $this->assertIsString($source);
+
+    $validate = strpos($source, 'form_basic_validate($form, $form_state);');
+    $restore = strpos($source, 'form_restore_value_elements($form, $form_state);');
+    $handlers = strpos($source, 'foreach ($validate_handlers as $validate_callback)');
+
+    $this->assertNotFalse($validate);
+    $this->assertNotFalse($restore);
+    $this->assertNotFalse($handlers);
+    $this->assertGreaterThan($validate, $restore);
+    $this->assertLessThan($handlers, $restore);
+  }
+
+  /**
    * Verifies that form_error() records the error in the session and marks
    * validation as failed.
    */

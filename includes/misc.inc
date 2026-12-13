@@ -687,12 +687,19 @@ function _fp_map_php_error_code($code) {
  *
  * For method #2, $bool_string_attachment must be set to TRUE.
  *
+ * @return bool
+ *   TRUE if the mail was handed off for delivery, FALSE if it was not sent (a repeat of the
+ *   message just sent, a disabled recipient, or a sending error).
  */
 function fp_mail($to, $subject, $msg, $bool_html = FALSE, $attachments = array(), $bool_string_attachment = FALSE) {
 
 
   // TODO: In the future, check to see if there are any other modules which invoke a hook to intercept mail.
 
+  // The recipient and subject become mail headers, so they must never contain a line break (which could be
+  // used to add headers of its own, such as Bcc).  Values such as the contact form's category reach the subject.
+  $to = trim(str_replace(array("\r\n", "\r", "\n"), " ", (string) $to));
+  $subject = trim(str_replace(array("\r\n", "\r", "\n"), " ", (string) $subject));
 
   // The reason we do this md5 check is so that we don't try to send identical emails over and over.  This can happen if we are trying
   // to email regarding the mysql server being down, and when we try to do a "watchdog", which has to use the mysql server,
@@ -700,7 +707,7 @@ function fp_mail($to, $subject, $msg, $bool_html = FALSE, $attachments = array()
   $md5_check = md5($to . $subject . $msg . time());
   if (isset($_SESSION['fp_mail_last_sent_md5'])) {
     if ($_SESSION['fp_mail_last_sent_md5'] == $md5_check) {
-      return;
+      return FALSE;
     }
   }
   $_SESSION['fp_mail_last_sent_md5'] = $md5_check;
@@ -717,15 +724,14 @@ function fp_mail($to, $subject, $msg, $bool_html = FALSE, $attachments = array()
   if ($cur) {
     if (intval($cur['is_disabled']) === 1) {
       watchdog('fp_mail_not_send', "NOT sending to @to, user is marked as is_disabled in users table.", array('@to' => $to), WATCHDOG_DEBUG);
-      return;
+      return FALSE;
     }
   }
 
 
 
   if (module_enabled('smtp')) {
-    smtp_mail($to, $subject, $msg, $bool_html, $attachments, $bool_string_attachment);
-    return;
+    return (smtp_mail($to, $subject, $msg, $bool_html, $attachments, $bool_string_attachment) === TRUE);
   }
   else {
 
@@ -736,7 +742,7 @@ function fp_mail($to, $subject, $msg, $bool_html = FALSE, $attachments = array()
       $headers[] = 'Content-type: text/html; charset=iso-8859-1';
     }
 
-    mail($to, $subject, $msg, implode("\r\n", $headers));
+    return (mail($to, $subject, $msg, implode("\r\n", $headers)) === TRUE);
   }
 
 
@@ -2779,8 +2785,9 @@ function fp_goto($path, $query = "") {
 
   // Were we sent an array instead of separate values?  That's OK if so, let's separate them back out.
   if (is_array($path)) {
-    $path = $path[0] ?? '';
+    // Read the query before $path is replaced by its first element.
     $query = (string) ($path[1] ?? '');
+    $path = (string) ($path[0] ?? '');
   }
 
 

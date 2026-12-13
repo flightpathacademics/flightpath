@@ -61,12 +61,15 @@ function announcements_content_register_content_type() {
 /**
  * Implementation of hook_perm
  *
+ * Announcements marked visible to "Faculty/Staff only" are shown only to users with
+ * view_faculty_announcements (see system_display_dashboard_page()).
  */
 function announcements_perm() {
 
   return array(
     "view_faculty_announcements" => array(
       "title" => t("View faculty announcements"),
+      "description" => t("The user may see announcements marked visible to Faculty/Staff only."),
     ),
   );
 }

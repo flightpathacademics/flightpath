@@ -49,15 +49,42 @@ function blank_degrees_menu() {
 
 
 /**
+ * Returns the blank_catalog_year from the request: a whole number, the word "current", or "".
+ *
+ * The value is echoed into links, titles and menu strings, so the raw request string is never
+ * returned.
+ *
+ * @return int|string
+ */
+function blank_degrees_get_request_catalog_year() {
+  $val = $_REQUEST["blank_catalog_year"] ?? "";
+  if (!is_scalar($val)) {
+    return "";
+  }
+
+  $val = trim((string) $val);
+  if ($val === "") {
+    return "";
+  }
+  if (strtolower($val) === "current") {
+    return "current";
+  }
+
+  return intval($val);
+}
+
+
+
+/**
  * This is an implementation of hook_menu_handle_replacement_pattern.
  * It will search for and replace replacement patterns which we are aware of it in $str.
  */
 function blank_degrees_menu_handle_replacement_pattern($str) {
 
   if (strpos($str, "%BLANK_CATALOG_YEAR%") !== 0) {
-    // It contains this replacement pattern!
-    $bcy = (string) @$_REQUEST["blank_catalog_year"];
-    $str = str_replace("%BLANK_CATALOG_YEAR%", $bcy, $str);
+    // It contains this replacement pattern!  A catalog year is a whole number (or "current").
+    $bcy = blank_degrees_get_request_catalog_year();
+    $str = str_replace("%BLANK_CATALOG_YEAR%", rawurlencode((string) $bcy), $str);
   }
 
   $school_id = 0;
@@ -96,8 +123,17 @@ function blank_degrees_prereqs_get_prereq_warnings_for_course(&$rtn, $course, $s
 function blank_degrees_display_blank_degree() {
   global $screen, $student, $fp;
 
-  $blank_degree_id = intval($_REQUEST["blank_degree_id"] ?? 0);
-  $blank_catalog_year = intval($_REQUEST["blank_catalog_year"] ?? 0);
+  // blank_degree_id is a degree id, or "major_code_" followed by a major code (looked up below, with a
+  // bound parameter).  blank_catalog_year is a year, or the word "current".
+  $blank_degree_id = $_REQUEST["blank_degree_id"] ?? 0;
+  if (!is_scalar($blank_degree_id)) {
+    $blank_degree_id = 0;
+  }
+  $blank_degree_id = trim((string) $blank_degree_id);
+  if (strpos($blank_degree_id, "major_code_") !== 0) {
+    $blank_degree_id = intval($blank_degree_id);
+  }
+  $blank_catalog_year = blank_degrees_get_request_catalog_year();
   $school_id = 0;
   if (isset($_REQUEST['school_id'])) {
     $school_id = intval($_REQUEST['school_id'] ?? 0);
@@ -106,14 +142,15 @@ function blank_degrees_display_blank_degree() {
   $blank_view = $_REQUEST["blank_view"] ?? '';
 
   // If we used the word "current" for catalog_year, then find out what the current is.
-  if (strtolower($blank_catalog_year) == "current") {
+  if ($blank_catalog_year === "current") {
     $blank_catalog_year = variable_get_for_school("current_catalog_year", 2006, $school_id);
   }
+  $blank_catalog_year = intval($blank_catalog_year);
 
   $blank_degree = NULL;
 
   // If the blank_degree_id begins with "major_code_" then figure out the degree based on major_code.
-  if (strstr($blank_degree_id, "major_code_")) {
+  if (is_string($blank_degree_id)) {
     $blank_major_code = str_replace("major_code_", "", $blank_degree_id);
     // Okay, figure out the degree id based on the major code and catalog year.
     $db = get_global_database_handler();
@@ -122,7 +159,7 @@ function blank_degrees_display_blank_degree() {
       // Couldn't be found!
       $rtn = "<br>" . t("Checking for major code: %blank_major_code, year: %blank_catalog_year
               <br><br>
-              Sorry, but that major code/track combination and catalog year could not be found.  Please check your URL and try again.", array('%blank_major_code' => $blank_major_code, '%blank_catalog_year' => $blank_catalog_year));
+              Sorry, but that major code/track combination and catalog year could not be found.  Please check your URL and try again.", array('%blank_major_code' => fp_no_html_xss($blank_major_code), '%blank_catalog_year' => $blank_catalog_year));
       return $rtn;
     }
   }
@@ -237,8 +274,8 @@ function blank_degrees_display_blank_degree() {
                 " . t("This degree may be linked to directly using the following URLs:") . "
                 <ul>
                   <li>Internal ID for $blank_catalog_year: <a href='" . $GLOBALS["fp_system_settings"]["base_url"] . "/" . fp_url("blank-degrees/display", "blank_degree_id=$blank_degree_id&blank_catalog_year=$blank_catalog_year&school_id=$school_id", FALSE) . "'>Link</a></li>
-                  <li>Major-code $blank_major_code for $blank_catalog_year: <a href='" . $GLOBALS["fp_system_settings"]["base_url"] . "/" . fp_url("blank-degrees/display", "blank_degree_id=major_code_$blank_major_code&blank_catalog_year=$blank_catalog_year&school_id=$school_id", FALSE) . "'>Link</a></li>
-                  <li>Major-code $blank_major_code always <b>current</b> catalog: <a href='" . $GLOBALS["fp_system_settings"]["base_url"] . "/" . fp_url("blank-degrees/display", "blank_degree_id=major_code_$blank_major_code&blank_catalog_year=current&school_id=$school_id", FALSE) . "'>Link</a></li>
+                  <li>Major-code " . fp_no_html_xss($blank_major_code) . " for $blank_catalog_year: <a href='" . $GLOBALS["fp_system_settings"]["base_url"] . "/" . fp_url("blank-degrees/display", "blank_degree_id=major_code_" . rawurlencode($blank_major_code) . "&blank_catalog_year=$blank_catalog_year&school_id=$school_id", FALSE) . "'>Link</a></li>
+                  <li>Major-code " . fp_no_html_xss($blank_major_code) . " always <b>current</b> catalog: <a href='" . $GLOBALS["fp_system_settings"]["base_url"] . "/" . fp_url("blank-degrees/display", "blank_degree_id=major_code_" . rawurlencode($blank_major_code) . "&blank_catalog_year=current&school_id=$school_id", FALSE) . "'>Link</a></li>
                 </ul>
               </div>
              ", t("View URL Options"), TRUE, 'view-url-options-fs'),
@@ -363,14 +400,14 @@ function blank_degrees_select_degree_form($bool_show_change_catalog_year = TRUE)
   );
 
 
-  $blank_catalog_year = (string) @$_REQUEST["blank_catalog_year"];
+  $blank_catalog_year = blank_degrees_get_request_catalog_year();
 
   // If we used the word "current" for catalog_year, then find out what the current is.
-  if (strtolower($blank_catalog_year) == "current") {
-    $blank_catalog_year = variable_get_for_school("current_catalog_year", 2006, $school_id);
+  if ($blank_catalog_year === "current") {
+    $blank_catalog_year = intval(variable_get_for_school("current_catalog_year", 2006, $school_id));
   }
 
-  if ($blank_catalog_year == "") {
+  if ($blank_catalog_year === "") {
     // The user must first select the desired catalog year.
 
     $catalog_year_options = array();
@@ -434,7 +471,7 @@ function blank_degrees_select_degree_form($bool_show_change_catalog_year = TRUE)
 
 
         $mobile_markup .= "<a class='degree-search-degree-row'
-                    href='" . fp_url("blank-degrees/display", "blank_degree_id=$degree_id&blank_catalog_year={$_REQUEST["blank_catalog_year"]}") . "'>
+                    href='" . fp_url("blank-degrees/display", "blank_degree_id=" . intval($degree_id) . "&blank_catalog_year=$blank_catalog_year") . "'>
                       <div class='degree-search-degree-title'>$title</div>
                   </a>";
 
@@ -486,6 +523,13 @@ function blank_degrees_select_degree_form_submit($form, $form_state) {
 
   // If all the user did was select catalog year, we need to redirect
   // back to the form with blank_catalog_year set.
+  // Both come from the browser (a select and a hidden field), and go into a URL.
+  foreach (array("blank_degree_id", "blank_catalog_year") as $key) {
+    if (isset($form_state["values"][$key]) && $form_state["values"][$key] !== "") {
+      $form_state["values"][$key] = intval($form_state["values"][$key]);
+    }
+  }
+
   if (($form_state["values"]["blank_degree_id"] ?? '') == "" && ($form_state["values"]["blank_catalog_year"] ?? '') != "") {
     // Go to degree selection.
     fp_goto("tools/blank-degrees", "blank_catalog_year=" . $form_state["values"]["blank_catalog_year"] . "&school_id=$school_id");

@@ -306,4 +306,215 @@ class UserModuleTest extends FlightPathTestCase {
 
     return $grants;
   }
+
+  /**
+   * Ensures user/%/edit-attribute/% (FP-38) needs the attribute's own permission and a
+   * registered attribute, and reaches a student only for someone who may pull that
+   * student up, any other account only with manage_users, and user 1 only as user 1.
+   */
+  public function testEditAttributeAccessChecksPermissionAndTargetAccount(): void {
+    global $user;
+    $originalUser = clone $user;
+    $suffix = substr(sha1(uniqid('', TRUE)), 0, 10);
+    db_query('INSERT INTO users (user_name, cwid, is_student, is_faculty) VALUES (?, ?, 1, 0)', array('attr_stu_' . $suffix, 'ATTR_STU_' . $suffix));
+    $studentUserId = intval(db_insert_id());
+    db_query('INSERT INTO users (user_name, cwid, is_student, is_faculty) VALUES (?, ?, 0, 1)', array('attr_fac_' . $suffix, 'ATTR_FAC_' . $suffix));
+    $facultyUserId = intval(db_insert_id());
+
+    try {
+      $GLOBALS['user_registered_attributes_cache'] = array('phpunit_attr' => array('title' => 'PHPUnit attribute'));
+      $user = new stdClass();
+      $user->id = 16;
+      $user->cwid = 'ATTR_EDITOR_' . $suffix;
+      $user->is_student = FALSE;
+      $base = array('access_logged_in_content', 'edit_attribute_phpunit_attr');
+
+      // Without the attribute's permission, or without being logged in, nothing is editable.
+      $user->permissions = array('access_logged_in_content', 'view_any_advising_session', 'manage_users');
+      $this->assertFalse(user_can_edit_attribute($studentUserId, 'phpunit_attr'));
+      $this->assertFalse(user_can_edit_attribute($facultyUserId, 'phpunit_attr'));
+      $user->permissions = array('edit_attribute_phpunit_attr', 'view_any_advising_session', 'manage_users');
+      $this->assertFalse(user_can_edit_attribute($studentUserId, 'phpunit_attr'));
+
+      // A student: only if the editor may pull up that student.
+      $user->permissions = $base;
+      $this->assertFalse(user_can_edit_attribute($studentUserId, 'phpunit_attr'));
+      $user->permissions = array_merge($base, array('view_any_advising_session'));
+      $this->assertTrue(user_can_edit_attribute($studentUserId, 'phpunit_attr'));
+      $this->assertTrue(user_can_edit_attribute((string) $studentUserId, 'phpunit_attr'));
+
+      // Any other account needs manage_users.
+      $this->assertFalse(user_can_edit_attribute($facultyUserId, 'phpunit_attr'));
+      $user->permissions = array_merge($base, array('manage_users'));
+      $this->assertTrue(user_can_edit_attribute($facultyUserId, 'phpunit_attr'));
+
+      // Unregistered attributes, bad or unknown ids, and user 1 are refused.
+      $user->permissions = array_merge($base, array('manage_users', 'view_any_advising_session', 'edit_attribute_unregistered'));
+      $this->assertFalse(user_can_edit_attribute($facultyUserId, 'unregistered'));
+      $this->assertFalse(user_can_edit_attribute($facultyUserId, ''));
+      $this->assertFalse(user_can_edit_attribute($facultyUserId, array('phpunit_attr')));
+      foreach (array(0, -1, '0', 'abc', $facultyUserId . 'x', array($facultyUserId), 2147480000) as $badId) {
+        $this->assertFalse(user_can_edit_attribute($badId, 'phpunit_attr'));
+      }
+      $this->assertFalse(user_can_edit_attribute(1, 'phpunit_attr'));
+
+      // A student granted the permission may edit their own attribute, and nobody else's.
+      $user = new stdClass();
+      $user->id = $studentUserId;
+      $user->cwid = 'ATTR_STU_' . $suffix;
+      $user->is_student = TRUE;
+      $user->permissions = array_merge($base, array('view_own_advising_session'));
+      $this->assertTrue(user_can_edit_attribute($studentUserId, 'phpunit_attr'));
+      $this->assertFalse(user_can_edit_attribute($facultyUserId, 'phpunit_attr'));
+
+      // User 1 may edit user 1.
+      $user = clone $originalUser;
+      $user->id = 1;
+      $this->assertTrue(user_can_edit_attribute(1, 'phpunit_attr'));
+    }
+    finally {
+      $user = $originalUser;
+      unset($GLOBALS['user_registered_attributes_cache']);
+      db_query('DELETE FROM users WHERE user_id IN (?, ?)', array($studentUserId, $facultyUserId));
+    }
+  }
+
+  /**
+   * Ensures the attribute form's submit handler checks access again, using the user id
+   * and attribute name the form was rendered with, and only saves that attribute's fields.
+   */
+  public function testEditAttributeSubmitRechecksAccessAndSavesOnlyThatAttribute(): void {
+    global $user;
+    $originalUser = clone $user;
+    $suffix = substr(sha1(uniqid('', TRUE)), 0, 10);
+    db_query('INSERT INTO users (user_name, cwid, is_student, is_faculty) VALUES (?, ?, 1, 0)', array('attr_sub_' . $suffix, 'ATTR_SUB_' . $suffix));
+    $studentUserId = intval(db_insert_id());
+    $savedMessages = $_SESSION['fp_messages'] ?? NULL;
+
+    try {
+      $GLOBALS['user_registered_attributes_cache'] = array('phpunit_attr' => array('title' => 'PHPUnit attribute'));
+      $user = new stdClass();
+      $user->id = 16;
+      $user->cwid = 'ATTR_EDITOR_' . $suffix;
+      $user->is_student = FALSE;
+      $form = array(
+        'attribute_name' => array('type' => 'value', 'value' => 'phpunit_attr'),
+        'user_id' => array('type' => 'value', 'value' => $studentUserId),
+      );
+      $values = array('phpunit_attr__status' => 'changed', 'other_attr__status' => 'changed');
+
+      // No access to this student: nothing is saved.
+      $user->permissions = array('access_logged_in_content', 'edit_attribute_phpunit_attr');
+      $this->assertFalse(user_edit_attribute_form_submit($form, array('values' => $values)));
+      $this->assertSame('', (string) user_get_attribute($studentUserId, 'phpunit_attr__status', ''));
+
+      // With access, only this attribute's fields are saved.
+      $user->permissions[] = 'view_any_advising_session';
+      user_edit_attribute_form_submit($form, array('values' => $values));
+      $this->assertSame('changed', user_get_attribute($studentUserId, 'phpunit_attr__status'));
+      $this->assertSame('', (string) user_get_attribute($studentUserId, 'other_attr__status', ''));
+    }
+    finally {
+      $user = $originalUser;
+      unset($GLOBALS['user_registered_attributes_cache']);
+      if ($savedMessages === NULL) unset($_SESSION['fp_messages']); else $_SESSION['fp_messages'] = $savedMessages;
+      db_query('DELETE FROM user_attributes WHERE user_id = ?', array($studentUserId));
+      db_query('DELETE FROM users WHERE user_id = ?', array($studentUserId));
+    }
+  }
+
+  /**
+   * Verifies login flood control (FP-33): the seventh failure within the window blocks
+   * the account, clearing it (after a good login or a password reset) lifts the block,
+   * and failures older than the window are forgotten.
+   */
+  public function testLoginFloodBlocksAfterSevenFailuresAndCanBeCleared(): void {
+    $userId = random_int(800000000, 899999999);
+    $blockName = user_flood_block_variable_name($userId);
+    $countName = user_flood_failures_variable_name($userId);
+
+    try {
+      $this->assertSame('user_flood_block_login_' . $userId . '_until', $blockName);
+      $this->assertSame(7, USER_FLOOD_LOGIN_MAX_FAILURES);
+      $this->assertSame(300, USER_FLOOD_LOGIN_BLOCK_SECONDS);
+      $this->assertFalse(user_flood_login_is_blocked($userId));
+
+      for ($t = 1; $t < USER_FLOOD_LOGIN_MAX_FAILURES; $t++) {
+        $this->assertFalse(user_flood_login_register_failure($userId));
+        $this->assertFalse(user_flood_login_is_blocked($userId));
+      }
+      $failures = variable_get($countName, array());
+      $this->assertSame(USER_FLOOD_LOGIN_MAX_FAILURES - 1, intval($failures['count']));
+
+      $this->assertTrue(user_flood_login_register_failure($userId));
+      $this->assertTrue(user_flood_login_is_blocked($userId));
+      $this->assertGreaterThanOrEqual(time() + USER_FLOOD_LOGIN_BLOCK_SECONDS - 5, intval(variable_get($blockName, 0)));
+      $this->assertFalse($this->variableIsStored($countName));
+
+      user_flood_clear($userId);
+      $this->assertFalse(user_flood_login_is_blocked($userId));
+      $this->assertFalse($this->variableIsStored($blockName));
+
+      // Failures older than the window are forgotten, so the count starts again.
+      variable_set($countName, array('count' => 6, 'last' => time() - USER_FLOOD_LOGIN_FAILURE_WINDOW - 10));
+      $this->assertFalse(user_flood_login_register_failure($userId));
+      $failures = variable_get($countName, array());
+      $this->assertSame(1, intval($failures['count']));
+
+      // A block which has ended no longer blocks, and ids which cannot be users are ignored.
+      variable_set($blockName, time() - 1);
+      $this->assertFalse(user_flood_login_is_blocked($userId));
+      $this->assertFalse(user_flood_login_register_failure(0));
+      $this->assertFalse(user_flood_login_is_blocked(0));
+
+      $message = user_flood_login_blocked_message();
+      $this->assertStringContainsString('too many failed login attempts', $message);
+      $this->assertStringContainsString('5 minutes', $message);
+      $this->assertStringContainsString('reset your password', $message);
+    }
+    finally {
+      variable_delete($blockName);
+      variable_delete($countName);
+    }
+  }
+
+  /**
+   * Ensures user_cron() deletes login blocks which have ended and stale failure counts,
+   * and leaves current ones alone.
+   */
+  public function testUserCronDeletesOnlyExpiredFloodVariables(): void {
+    $base = random_int(800000000, 899999990);
+    $expiredBlock = user_flood_block_variable_name($base);
+    $activeBlock = user_flood_block_variable_name($base + 1);
+    $staleCount = user_flood_failures_variable_name($base + 2);
+    $freshCount = user_flood_failures_variable_name($base + 3);
+
+    try {
+      variable_set($expiredBlock, time() - 1);
+      variable_set($activeBlock, time() + 300);
+      variable_set($staleCount, array('count' => 3, 'last' => time() - USER_FLOOD_LOGIN_FAILURE_WINDOW - 10));
+      variable_set($freshCount, array('count' => 3, 'last' => time()));
+
+      user_cron();
+
+      $this->assertFalse($this->variableIsStored($expiredBlock));
+      $this->assertFalse($this->variableIsStored($staleCount));
+      $this->assertTrue($this->variableIsStored($activeBlock));
+      $this->assertTrue($this->variableIsStored($freshCount));
+      $this->assertTrue(user_flood_login_is_blocked($base + 1));
+    }
+    finally {
+      foreach (array($expiredBlock, $activeBlock, $staleCount, $freshCount) as $name) {
+        variable_delete($name);
+      }
+    }
+  }
+
+  /**
+   * Returns TRUE if a variable has a row in the variables table.  (variable_exists() also
+   * answers TRUE for a missing variable once variable_get() has cached it as FALSE.)
+   */
+  private function variableIsStored(string $name): bool {
+    return intval(db_result(db_query('SELECT COUNT(*) FROM variables WHERE name = ?', array($name)))) > 0;
+  }
 }

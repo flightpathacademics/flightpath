@@ -2738,29 +2738,53 @@ function system_cron() {
 
 
   // Should we email someone of php errors?
-  $tomail = trim(variable_get("notify_php_error_email_address", ""));
-  if ($tomail != "") {
-
-    // We should add this to our "to email" file, which will get emailed to this mail address later on.
-    $error_files_dir = fp_get_files_path() . "/private";
-
-    // Make sure our log file exists
-    if (file_exists($error_files_dir . '/fp_php_errors_to_email_log.txt')) {
-
-      // is there anything for us to email?
-      $emsg = file_get_contents($error_files_dir . '/fp_php_errors_to_email_log.txt');
-      if ($emsg && fp_trim($emsg) != "") {
-        $hostname = php_uname('n');
-        fp_mail($tomail, "PHP Error(s) in FlightPath ($hostname)", $emsg);
-        // Make the file blank.
-        file_put_contents($error_files_dir . '/fp_php_errors_to_email_log.txt', '');
-      }
-
-    }
-  }
+  system_email_php_error_log();
 
 
 } // hook_cron
+
+
+
+/**
+ * Emails the PHP errors collected in private/fp_php_errors_to_email_log.txt (see _fp_error_handler())
+ * to the "notify_php_error_email_address", if one is set.  Called from system_cron().
+ *
+ * The file is only made blank once the email was sent, so a failed send (see the smtp watchdog
+ * entries) does not lose the errors.  They are sent again on the next cron run.
+ *
+ * @return bool
+ *   TRUE if an email was sent.
+ */
+function system_email_php_error_log() {
+  $tomail = trim(variable_get("notify_php_error_email_address", ""));
+  if ($tomail == "") {
+    return FALSE;
+  }
+
+  // Errors are added to this "to email" file, which is emailed to this mail address here.
+  $error_files_dir = fp_get_files_path() . "/private";
+
+  // Make sure our log file exists
+  if (!file_exists($error_files_dir . '/fp_php_errors_to_email_log.txt')) {
+    return FALSE;
+  }
+
+  // is there anything for us to email?
+  $emsg = file_get_contents($error_files_dir . '/fp_php_errors_to_email_log.txt');
+  if (!$emsg || fp_trim($emsg) == "") {
+    return FALSE;
+  }
+
+  $hostname = php_uname('n');
+  if (!fp_mail($tomail, "PHP Error(s) in FlightPath ($hostname)", $emsg)) {
+    return FALSE;
+  }
+
+  // Make the file blank.
+  file_put_contents($error_files_dir . '/fp_php_errors_to_email_log.txt', '');
+
+  return TRUE;
+}
 
 
 
@@ -3049,6 +3073,9 @@ function system_handle_form_submit() {
   // Let's pass this through our default form validator (mainly to check for required fields
   // which do not have values entered)
   form_basic_validate($form, $form_state);
+
+  // From here on, "value" elements hold the form definition's values, never what was submitted.
+  form_restore_value_elements($form, $form_state);
 
   if (!form_has_errors()) {
     // Let's now pass it through all of our custom validators, if there are any.
@@ -3927,13 +3954,34 @@ function system_login_form_validate($form, &$form_state) {
   $res = db_query("SELECT * FROM users WHERE user_name = ? AND is_disabled = '0' ", $user);
   $cur = db_fetch_array($res);
 
+  // Too many failed logins for this account?  Then refuse, even with the right password, until the
+  // block ends or the password is reset.  (See user_flood_login_register_failure().)
+  $flood_user_id = 0;
+  if (is_array($cur)) {
+    $flood_user_id = intval($cur["user_id"]);
+  }
+  if ($flood_user_id > 0 && function_exists("user_flood_login_is_blocked") && user_flood_login_is_blocked($flood_user_id)) {
+    watchdog("login", "@user has not logged in.  Too many failed logins; the account is temporarily blocked.", array("@user" => $user), WATCHDOG_ALERT);
+    form_error("password", user_flood_login_blocked_message());
+    return;
+  }
+
   // Check the user's password is valid.
   $stored_hash = @$cur["password"];
   if (!user_check_password($password, $stored_hash)) {
     watchdog("login", "@user has not logged in.  Username/password could not be verified.  Incorrect password?", array("@user" => $user), WATCHDOG_ALERT);
+    if ($flood_user_id > 0 && function_exists("user_flood_login_register_failure") && user_flood_login_register_failure($flood_user_id)) {
+      form_error("password", user_flood_login_blocked_message());
+      return;
+    }
     form_error("password", t("Sorry, but that username and password combination could not
                             be found.  Please check your spelling and try again."));
     return;
+  }
+
+  // The password was right, so forget any earlier failed logins.
+  if ($flood_user_id > 0 && function_exists("user_flood_clear")) {
+    user_flood_clear($flood_user_id);
   }
 
 
@@ -4619,9 +4667,19 @@ function system_check_course_inventory_should_be_reloaded() {
  * Returns back a string for an .htaccess file which doesn't allow Apache to serve any
  * files from that directory.  Used in the /files/cache_data directory and other
  * directories as needed.
+ *
+ * With $bool_deny_access = FALSE, files may still be downloaded (as in the public files folder),
+ * but nothing in the directory is run as a script.
+ *
+ * @param bool $bool_deny_access
+ *
+ * @return string
+ *
+ * @see system_protect_files_directory()
  */
-function system_get_private_htaccess() {
-  $x = "
+function system_get_private_htaccess($bool_deny_access = TRUE) {
+  if ($bool_deny_access) {
+    $x = "
     # Deny all requests from Apache 2.4+.
     <IfModule mod_authz_core.c>
       Require all denied
@@ -4631,7 +4689,24 @@ function system_get_private_htaccess() {
     <IfModule !mod_authz_core.c>
       Deny from all
     </IfModule>
+    ";
+  }
+  else {
+    $x = "
+    # Files here may be downloaded (Apache 2.4+).
+    <IfModule mod_authz_core.c>
+      Require all granted
+    </IfModule>
 
+    # Files here may be downloaded (Apache 2.0-2.2).
+    <IfModule !mod_authz_core.c>
+      Order allow,deny
+      Allow from all
+    </IfModule>
+    ";
+  }
+
+  $x .= "
     # Turn off all options we don't need.
     Options None
     Options +FollowSymLinks
@@ -4649,10 +4724,58 @@ function system_get_private_htaccess() {
     <IfModule mod_php5.c>
       php_flag engine off
     </IfModule>
+    <IfModule mod_php7.c>
+      php_flag engine off
+    </IfModule>
+    <IfModule mod_php.c>
+      php_flag engine off
+    </IfModule>
   ";
 
-  return trim($x);
+  // Each line is indented in the code above; remove that, so the file is tidy.
+  $lines = array();
+  foreach (explode("\n", trim($x)) as $line) {
+    $lines[] = trim($line);
+  }
+
+  return implode("\n", $lines) . "\n";
 } // system_get_private_htaccess()
+
+
+
+/**
+ * Writes FlightPath's protective .htaccess file (see system_get_private_htaccess()) into a directory.
+ *
+ * Nothing is written if the directory does not exist, or if it already has an .htaccess file (so an
+ * administrator's own rules are never replaced).
+ *
+ * @param string $dir
+ *   The full path of the directory.
+ * @param bool $bool_deny_access
+ *   TRUE to deny all direct access; FALSE to allow downloads, but never run scripts.
+ *
+ * @return bool
+ *   TRUE if the directory has an .htaccess file afterwards.
+ */
+function system_protect_files_directory($dir, $bool_deny_access = TRUE) {
+  $dir = rtrim((string) $dir, "/\\");
+  if ($dir === "" || !is_dir($dir)) {
+    return FALSE;
+  }
+
+  $file = $dir . "/.htaccess";
+  if (file_exists($file)) {
+    return TRUE;
+  }
+
+  if (@file_put_contents($file, system_get_private_htaccess($bool_deny_access)) === FALSE) {
+    watchdog("system", "Could not write an .htaccess file to @dir.  Permission error?", array("@dir" => $dir), WATCHDOG_ERROR);
+    return FALSE;
+  }
+
+  watchdog("system", "Wrote a protective .htaccess file to @dir.", array("@dir" => $dir), WATCHDOG_DEBUG);
+  return TRUE;
+}
 
 
 
@@ -4769,8 +4892,9 @@ function system_display_dashboard_page () {
     $cid = $cur->cid;
     $content = content_load($cid);
 
-    // is this "faculty" visibility?  If so, do we have access to view?
-    if ($content->field__visibility['value'] == 'faculty' && !user_has_permission('can_view_faculty_engagements')) {
+    // is this "faculty" visibility?  If so, do we have access to view?  (The announcements module's own
+    // permission, which has nothing to do with engagements.)
+    if ($content->field__visibility['value'] == 'faculty' && !user_has_permission('view_faculty_announcements')) {
       continue;
     }
 

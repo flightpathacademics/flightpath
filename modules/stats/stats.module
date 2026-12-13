@@ -269,19 +269,83 @@ function stats_menu() {
 
 
 /**
+ * Returns the batch whose CSV export the current user may download, or FALSE.
+ *
+ * The routes only need can_access_stats, and batch ids are sequential, so the batch must also have
+ * been started in this user's session (its token must match batch_get_token()).  Otherwise any
+ * can_access_stats user could download every other user's exports.
+ *
+ * @param mixed $batch_id
+ *   The batch id from the URL.
+ *
+ * @return array|false
+ */
+function stats_get_downloadable_batch($batch_id) {
+  if (!is_scalar($batch_id) || !preg_match('/^[0-9]+$/', (string) $batch_id) || intval($batch_id) <= 0) {
+    return FALSE;
+  }
+
+  $batch = batch_get(intval($batch_id));
+  if (!batch_token_is_valid($batch)) {
+    return FALSE;
+  }
+
+  return $batch;
+}
+
+
+
+/**
+ * Returns the path of the CSV file a batch wrote to the files/private directory.
+ *
+ * @param array $batch
+ *   The batch, as returned by stats_get_downloadable_batch().
+ *
+ * @return string
+ */
+function stats_get_batch_csv_filepath($batch) {
+  return fp_get_files_path() . "/private/batch_" . intval($batch['batch_id']) . "__" . intval($batch['created']) . ".csv.tmp";
+}
+
+
+
+/**
+ * Returns the download filename (without .csv) requested in the URL, made safe for a header.
+ *
+ * @return string
+ */
+function stats_get_requested_csv_filename() {
+  $filename = $_REQUEST["filename"] ?? "";
+  if (!is_scalar($filename)) {
+    $filename = "";
+  }
+
+  $filename = fp_get_machine_readable(strtolower((string) $filename));
+  if ($filename === "") {
+    $filename = "export";
+  }
+
+  return $filename;
+}
+
+
+
+/**
  * Lets the user download a CSV file from a completed batch.
  *
- * There are no permissions on this, except the can_access_stats permission.
+ * Needs can_access_stats (the route), and the batch must have been started in this user's
+ * session (see stats_get_downloadable_batch()).
  *
  * @param int $batch_id
  */
 function stats_download_csv_from_batch($batch_id) {
 
-  $filename = fp_get_machine_readable(strtolower($_REQUEST["filename"]));
+  $filename = stats_get_requested_csv_filename();
 
-  $batch = batch_get($batch_id);
+  $batch = stats_get_downloadable_batch($batch_id);
   if (!$batch) {
-    print "Error trying to download CSV.";
+    watchdog('stats', "Refused download_csv_from_batch batch_id:@id (missing, or started in another session).", array('@id' => is_scalar($batch_id) ? $batch_id : ''), WATCHDOG_ALERT);
+    display_access_denied();
     die;
   }
 
@@ -302,22 +366,31 @@ function stats_download_csv_from_batch($batch_id) {
 /**
  * Lets the user download a CSV file from a completed batch, from a file created during the batch operation.
  *
+ * Needs can_access_stats (the route), and the batch must have been started in this user's
+ * session (see stats_get_downloadable_batch()).
  *
  * @param int $batch_id
  */
 function stats_download_csv_from_batch_file($batch_id) {
 
-  $filename = fp_get_machine_readable(strtolower($_REQUEST["filename"]));
+  $filename = stats_get_requested_csv_filename();
 
-  $batch = batch_get($batch_id);
+  $batch = stats_get_downloadable_batch($batch_id);
+  if (!$batch) {
+    watchdog('stats', "Refused download_csv_from_batch_file batch_id:@id (missing, or started in another session).", array('@id' => is_scalar($batch_id) ? $batch_id : ''), WATCHDOG_ALERT);
+    display_access_denied();
+    die;
+  }
 
+  $batch_id = intval($batch['batch_id']);
   watchdog('stats', "download_csv_from_batch_file batch_id:$batch_id, filename:$filename.csv", array());
 
   // calcuate the full path to the file...
-  $private_path = fp_get_files_path() . "/private";
-  $batch_id = $batch['batch_id'];
-  $created = $batch['created'];
-  $filepath = $private_path . '/batch_' . $batch_id . '__' . $created . '.csv.tmp';
+  $filepath = stats_get_batch_csv_filepath($batch);
+  if (!is_file($filepath)) {
+    print t("Sorry, this file is no longer available.  Please run the report again.");
+    die;
+  }
 
 
   // Give it to the browser...

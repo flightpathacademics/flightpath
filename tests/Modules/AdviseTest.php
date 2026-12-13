@@ -229,6 +229,64 @@ class AdviseTest extends FlightPathTestCase {
   }
 
   /**
+   * The advising summary popup shows every session in a comma-separated list, so its access check
+   * must cover every one of them, not only the first (MySQL compares "12,34" as 12).
+   */
+  public function testSummaryPopupAccessCoversEverySessionInTheList(): void {
+    global $user;
+    $original_user = clone $user;
+    $saved_request = $_REQUEST['advising_session_id'] ?? NULL;
+
+    $own = 'PHPUNIT_SUM_OWN_' . uniqid();
+    $advisee = 'PHPUNIT_SUM_ADV_' . uniqid();
+    $other = 'PHPUNIT_SUM_OTH_' . uniqid();
+    $faculty = 'PHPUNIT_SUM_FAC_' . uniqid();
+
+    try {
+      $ownId = $this->insertAdvisingSession(array('student_id' => $own));
+      $adviseeId = $this->insertAdvisingSession(array('student_id' => $advisee));
+      $otherId = $this->insertAdvisingSession(array('student_id' => $other));
+      db_query('INSERT INTO advisor_student (faculty_id, student_id) VALUES (?, ?)', array($faculty, $advisee));
+      $this->advisorAssignments[] = array('faculty_id' => $faculty, 'student_id' => $advisee);
+
+      // A student with view_own_advising_session.
+      $user->id = 987655;
+      $user->cwid = $own;
+      $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
+
+      $_REQUEST['advising_session_id'] = (string) $ownId;
+      $this->assertTrue(advise_user_can_view_advising_session_access_callback());
+      $_REQUEST['advising_session_id'] = "$ownId,";
+      $this->assertTrue(advise_user_can_view_advising_session_access_callback());
+      $_REQUEST['advising_session_id'] = "$ownId,$otherId";
+      $this->assertFalse(advise_user_can_view_advising_session_access_callback());
+      $_REQUEST['advising_session_id'] = (string) $otherId;
+      $this->assertFalse(advise_user_can_view_advising_session_access_callback());
+      $_REQUEST['advising_session_id'] = '';
+      $this->assertFalse(advise_user_can_view_advising_session_access_callback());
+
+      // An advisor limited to their advisees.
+      $user->cwid = $faculty;
+      $user->permissions = array('access_logged_in_content', 'view_advisee_advising_session');
+      $_REQUEST['advising_session_id'] = "$adviseeId";
+      $this->assertTrue(advise_user_can_view_advising_session_access_callback());
+      $_REQUEST['advising_session_id'] = "$adviseeId,$otherId";
+      $this->assertFalse(advise_user_can_view_advising_session_access_callback());
+      $_REQUEST['advising_session_id'] = "$adviseeId,$ownId";
+      $this->assertFalse(advise_user_can_view_advising_session_access_callback());
+    }
+    finally {
+      $user = $original_user;
+      if ($saved_request === NULL) {
+        unset($_REQUEST['advising_session_id']);
+      }
+      else {
+        $_REQUEST['advising_session_id'] = $saved_request;
+      }
+    }
+  }
+
+  /**
    * Creates the linked user and student rows required by advised-course counts.
    */
   private function insertStudentAccount(string $studentId, bool $isActive = TRUE, int $catalogYear = 2024): void {
@@ -1020,6 +1078,69 @@ class AdviseTest extends FlightPathTestCase {
   }
 
   /**
+   * A student may never choose their own degrees or tracks, not even for their
+   * session: requested or remembered major codes, tracks and the settings flag
+   * are ignored, and the student's stored degrees are used.  Their What If
+   * choices still work, and an advisor's requested tracks are still honored.
+   */
+  public function testStudentCannotChooseDegreesOrTracksEvenForTheSession(): void {
+    global $user;
+
+    $studentId = '999999999';
+    $originalUser = $user;
+
+    try {
+      $user = (object) array(
+        'id' => 987658,
+        'cwid' => $studentId,
+        'name' => 'phpunit_track_student',
+        'is_student' => TRUE,
+        'is_faculty' => FALSE,
+        'permissions' => array('access_logged_in_content'),
+      );
+
+      $_SESSION['advising_major_code' . $studentId] = 'BIOL';
+      $_SESSION['advising_track_degree_ids' . $studentId] = '301';
+      $_SESSION['advising_update_student_settings_flag' . $studentId] = '1';
+      $_REQUEST = array(
+        'current_student_id' => $studentId,
+        'advising_major_code' => 'ENGL',
+        'advising_track_degree_ids' => '742224',
+        'advising_update_student_settings_flag' => '1',
+        'what_if_major_code' => 'PHYS',
+        'what_if_track_degree_ids' => '201',
+      );
+
+      advise_init_advising_variables();
+
+      $this->assertSame('COSC', $GLOBALS['fp_advising']['advising_major_code']);
+      $this->assertSame('', $GLOBALS['fp_advising']['advising_track_degree_ids']);
+      $this->assertSame('', $GLOBALS['fp_advising']['advising_update_student_settings_flag']);
+      $this->assertSame('COSC', $_SESSION['advising_major_code' . $studentId]);
+      $this->assertSame('', $_SESSION['advising_track_degree_ids' . $studentId]);
+      $this->assertSame('PHYS', $GLOBALS['fp_advising']['what_if_major_code']);
+      $this->assertSame('201', $GLOBALS['fp_advising']['what_if_track_degree_ids']);
+
+      // An advisor viewing the same student may still preview other tracks.
+      $user = $originalUser;
+      $_REQUEST = array(
+        'current_student_id' => $studentId,
+        'advising_major_code' => 'ENGL',
+        'advising_track_degree_ids' => '742224',
+      );
+
+      advise_init_advising_variables();
+
+      $this->assertSame('ENGL', $GLOBALS['fp_advising']['advising_major_code']);
+      $this->assertSame('742224', $GLOBALS['fp_advising']['advising_track_degree_ids']);
+    }
+    finally {
+      $user = $originalUser;
+      unset($_SESSION['advising_major_code' . $studentId], $_SESSION['advising_track_degree_ids' . $studentId], $_SESSION['advising_update_student_settings_flag' . $studentId]);
+    }
+  }
+
+  /**
    * Ensures a request without an advising term uses the configured school
    * default and persists it in the current student's scoped session state.
    */
@@ -1407,6 +1528,63 @@ class AdviseTest extends FlightPathTestCase {
     $this->assertStringNotContainsString($draftTerm, $visibleText);
     $this->assertStringNotContainsString($emptyTerm, $visibleText);
     $this->assertStringNotContainsString($deletedTerm, $visibleText);
+  }
+
+  /**
+   * Ensures the History tab only highlights just-saved sessions which arrive as
+   * JSON and belong to the student being viewed (FP-27), and ignores anything else,
+   * including the old serialized form.
+   */
+  public function testJustSavedSessionIdsAreJsonAndBelongToTheStudent(): void {
+    if (!function_exists('advise_get_just_saved_session_ids')) {
+      require_once __DIR__ . '/../../modules/advise/advise.history.inc';
+    }
+    $studentId = 'JUST_SAVED_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    $own = $this->insertAdvisingSession(array(
+      'student_id' => $studentId,
+      'term_id' => '990201',
+      'advising_session_token' => 'just-saved-' . uniqid(),
+    ));
+    $other = $this->insertAdvisingSession(array(
+      'student_id' => $studentId . '_OTHER',
+      'term_id' => '990202',
+      'advising_session_token' => 'just-saved-other-' . uniqid(),
+    ));
+
+    try {
+      $_REQUEST['adv_id_array_json'] = json_encode(array(
+        '990201' => $own,
+        '990202' => $other,
+        '990203' => 0,
+        '990204' => array($own),
+        '990205' => 'abc',
+        '990206' => 2147480000,
+      ));
+      $this->assertSame(array('990201' => $own), advise_get_just_saved_session_ids($studentId));
+
+      // Ids may arrive as strings.
+      $_REQUEST['adv_id_array_json'] = json_encode(array('990201' => (string) $own));
+      $this->assertSame(array('990201' => $own), advise_get_just_saved_session_ids($studentId));
+
+      // Anything which is not a JSON list of ids is ignored.
+      $bad = array(
+        serialize(array('990201' => $own)),
+        'null',
+        '"' . $own . '"',
+        '[' . str_repeat(' ', 5000) . $own . ']',
+        array(json_encode(array('990201' => $own))),
+      );
+      foreach ($bad as $value) {
+        $_REQUEST['adv_id_array_json'] = $value;
+        $this->assertSame(array(), advise_get_just_saved_session_ids($studentId));
+      }
+
+      unset($_REQUEST['adv_id_array_json']);
+      $this->assertSame(array(), advise_get_just_saved_session_ids($studentId));
+    }
+    finally {
+      unset($_REQUEST['adv_id_array_json']);
+    }
   }
 
   /**

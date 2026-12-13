@@ -32,7 +32,37 @@ CREATE TABLE `content__announcement` (
 
 
 
+/**
+ * Implementation of hook_update.  Called when the schema in announcements.info is newer than the one installed.
+ *
+ * @param int $old_schema
+ * @param int $new_schema
+ */
 function announcements_update($old_schema, $new_schema) {
+
+  if (intval($old_schema) < 1) {
+    // Until schema 1, "Faculty/Staff only" announcements were shown to users with the engagements module's
+    // can_view_faculty_engagements permission.  They now need this module's own view_faculty_announcements.
+    // So that nobody loses access when the site is updated, give view_faculty_announcements to every role
+    // which has can_view_faculty_engagements and does not already have it.  (role_permissions has no unique
+    // key on rid + perm, so we check first.)
+    $rids = array();
+    $res = db_query("SELECT DISTINCT rid FROM role_permissions WHERE perm = 'can_view_faculty_engagements'");
+    while ($cur = db_fetch_array($res)) {
+      $rids[] = intval($cur['rid']);
+    }
+
+    $count = 0;
+    foreach ($rids as $rid) {
+      $exists = intval(db_result(db_query("SELECT COUNT(*) FROM role_permissions WHERE rid = ? AND perm = 'view_faculty_announcements'", array($rid))));
+      if ($exists === 0) {
+        db_query("INSERT INTO role_permissions (rid, perm) VALUES (?, 'view_faculty_announcements')", array($rid));
+        $count++;
+      }
+    }
+
+    watchdog("announcements", "Update: gave view_faculty_announcements to @count role(s) which had can_view_faculty_engagements.", array("@count" => $count));
+  }
 
 }
 

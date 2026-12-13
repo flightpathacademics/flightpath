@@ -126,20 +126,15 @@ function course_search_menu_handle_replacement_pattern($str) {
     unset($_SESSION['last_saved_school_id']);
   }
 
-  if (strpos($str, "%SEV_FILTER%") !== 0) {
-    // It contains this replacement pattern!
-    $str = str_replace("%SEV_FILTER%", (@$_GET["sev_filter"] OR ""), $str);
-  }
-
-  if (strpos($str, "%TYPE_FILTER%") !== 0) {
-    // It contains this replacement pattern!
-    $str = str_replace("%TYPE_FILTER%", (@$_GET["type_filter"] OR ""), $str);
-  }
-
-
-  if (strpos($str, "%PAGE%") !== 0) {
-    // It contains this replacement pattern!
-    $str = str_replace("%PAGE%", (@$_GET["page"] OR ""), $str);
+  // These patterns are only used inside query strings, so the request values are URL-encoded.
+  // (The old "$_GET[...] OR ''" always produced "1" or "", never the value.)
+  foreach (array("%SEV_FILTER%" => "sev_filter", "%TYPE_FILTER%" => "type_filter", "%PAGE%" => "page") as $pattern => $key) {
+    if (strpos($str, $pattern) !== 0) {
+      // It contains this replacement pattern!
+      $val = $_GET[$key] ?? "";
+      if (!is_scalar($val)) $val = "";
+      $str = str_replace($pattern, rawurlencode((string) $val), $str);
+    }
   }
 
 

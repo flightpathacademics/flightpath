@@ -1678,6 +1678,15 @@ function admin_rebuild_course_inventory_cache_perform_batch_operation(&$batch) {
 /**
  * Get the "de_catalog_year" from the REQUEST.
  * If it's not there or invalid, pull it from our system settings.
+ *
+ * Catalog years are whole numbers, so the request value is cast to an integer.  Its callers echo it
+ * into titles, links and JavaScript, so it must never be returned as the raw request string.
+ *
+ * @param bool $bool_set_earliest_if_blank
+ * @param int $school_id
+ *
+ * @return int|string
+ *   The catalog year, or "" if none was requested and $bool_set_earliest_if_blank is FALSE.
  */
 function admin_get_de_catalog_year($bool_set_earliest_if_blank = TRUE, $school_id = 0) {
   global $current_student_id;
@@ -1687,7 +1696,13 @@ function admin_get_de_catalog_year($bool_set_earliest_if_blank = TRUE, $school_i
   }
 
 
-  $de_catalog_year = @$_REQUEST["de_catalog_year"];
+  $de_catalog_year = $_REQUEST["de_catalog_year"] ?? "";
+  if (!is_scalar($de_catalog_year)) {
+    $de_catalog_year = "";
+  }
+  if ($de_catalog_year !== "") {
+    $de_catalog_year = intval($de_catalog_year);
+  }
 
   if ($bool_set_earliest_if_blank) {
     if (!$de_catalog_year || $de_catalog_year < variable_get_for_school("earliest_catalog_year", 2006, $school_id)) {
@@ -1712,16 +1727,20 @@ function admin_menu_handle_replacement_pattern($str) {
     $str = str_replace("%DE_CATALOG_YEAR%", admin_get_de_catalog_year(), $str);
   }
 
+  // These patterns are only used inside query strings, and l()/fp_url() do not escape, so the request
+  // values are URL-encoded here (which also makes them safe inside an href attribute).
   if (strpos($str, "%SEV_FILTER%") !== 0) {
     // It contains this replacement pattern!
-    $sev_filter = (string) @$_GET["sev_filter"];
-    $str = str_replace("%SEV_FILTER%", $sev_filter, $str);
+    $sev_filter = $_GET["sev_filter"] ?? "";
+    if (!is_scalar($sev_filter)) $sev_filter = "";
+    $str = str_replace("%SEV_FILTER%", rawurlencode((string) $sev_filter), $str);
   }
 
   if (strpos($str, "%TYPE_FILTER%") !== 0) {
     // It contains this replacement pattern!
-    $type_filter = (string) @$_GET["type_filter"];
-    $str = str_replace("%TYPE_FILTER%", $type_filter, $str);
+    $type_filter = $_GET["type_filter"] ?? "";
+    if (!is_scalar($type_filter)) $type_filter = "";
+    $str = str_replace("%TYPE_FILTER%", rawurlencode((string) $type_filter), $str);
   }
 
 
@@ -1731,7 +1750,7 @@ function admin_menu_handle_replacement_pattern($str) {
     if (isset($_GET['page']) && !is_array($_GET["page"]) && !is_object($_GET['page'])) {
       $page = (string) $_GET["page"];
     }
-    $str = str_replace("%PAGE%", $page, $str);
+    $str = str_replace("%PAGE%", rawurlencode($page), $str);
   }
 
 

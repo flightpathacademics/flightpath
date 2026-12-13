@@ -93,10 +93,48 @@ CREATE TABLE `content__schedule_unavailable_time` (
 
 
     
+  // Booking an appointment requires can_schedule_appointments_with_staff.
+  calendar_grant_schedule_permission_if_unassigned();
+
 }
   
 
+/**
+ * Gives can_schedule_appointments_with_staff to "authenticated user" (rid 2), unless some role has it.
+ *
+ * Until schema 1 that permission was never checked, and anyone (even logged out) could book an
+ * appointment.  Booking now needs it, so this keeps booking working for logged-in users on sites
+ * which never granted it.  Sites which already gave it to some role are left alone.
+ *
+ * @return bool
+ *   TRUE if the permission was granted.
+ */
+function calendar_grant_schedule_permission_if_unassigned() {
+  $count = intval(db_result(db_query("SELECT COUNT(*) FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'")));
+  if ($count > 0) {
+    return FALSE;
+  }
+
+  db_query("INSERT INTO role_permissions (rid, perm) VALUES (2, 'can_schedule_appointments_with_staff')");
+  watchdog("calendar", "Gave can_schedule_appointments_with_staff to the authenticated user role, since no role had it.  Booking an appointment now requires it.");
+
+  return TRUE;
+}
+
+
+
+/**
+ * Implements hook_update.  Called when the schema in calendar.info is newer than the one installed.
+ *
+ * @param int $old_schema
+ * @param int $new_schema
+ */
 function calendar_update($old_schema, $new_schema) {
+
+  if (intval($old_schema) < 1) {
+    // Booking an appointment now requires can_schedule_appointments_with_staff (and a login).
+    calendar_grant_schedule_permission_if_unassigned();
+  }
 
     
 }

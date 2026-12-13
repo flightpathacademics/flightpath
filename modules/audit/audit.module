@@ -53,7 +53,8 @@ function audit_menu() {
     "title" => "Edit Approval",
     "page_callback" => "fp_render_form",
     "page_arguments" => array("audit_popup_edit_approval_form", "normal", 2, 3),
-    "access_arguments" => array("edit_audit_approvals"),
+    "access_callback" => "audit_can_edit_approval",
+    "access_arguments" => array(2, 3),
     "page_settings" => array(
       "page_is_popup" => TRUE,
       "page_hide_report_error" => TRUE,
@@ -258,12 +259,15 @@ function audit_popup_edit_approval_form($approval_type, $student_id) {
 
 
   $types = audit_get_approval_types($school_id);
-  $details = $types[$approval_type];
-  $approval_type_title = $details["title"];
+  $details = $types[$approval_type] ?? array();
+  $approval_type_title = (string) ($details["title"] ?? "");
   if ($approval_type_title == "") $approval_type_title = $approval_type;
 
+  // The approval type and student come from the URL, so escape them wherever they are displayed.
+  // (The route's access callback, audit_can_edit_approval(), has already checked them.)
+  $approval_type_title = fp_no_html_xss($approval_type_title);
 
-  fp_set_title("Edit approval for " . fp_get_student_name($student_id) . " ($student_id)");
+  fp_set_title(fp_no_html_xss("Edit approval for " . fp_get_student_name($student_id) . " ($student_id)"));
 
   // Get current value from the database
   $current_value = "";
@@ -307,7 +311,10 @@ function audit_popup_edit_approval_form($approval_type, $student_id) {
   );
 
 
-  $form["#attributes"] = array("onSubmit" => "return auditPopupEditApprovalFormSubmit(\"$approval_type\",\"$student_id\");");
+  // The attribute is written inside single quotes, so encode the values as JavaScript strings in which
+  // quotes, ampersands and angle brackets are all escaped.
+  $js_flags = JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP;
+  $form["#attributes"] = array("onSubmit" => "return auditPopupEditApprovalFormSubmit(" . json_encode((string) $approval_type, $js_flags) . "," . json_encode((string) $student_id, $js_flags) . ");");
 
   watchdog("audit", "popup_edit_approval student_id:$student_id, approval_type:$approval_type", array(), WATCHDOG_DEBUG);
 
@@ -530,14 +537,17 @@ function audit_display_audit() {
         $dt = $faculty_name = " -- ";
       }
 
-      $approval_value_desc = $options[$approval_value];
-      if ($approval_value_desc == "") @$approval_value_desc = $approval_value;
+      // A value saved before approvals were checked against the options (or by hand) may be anything,
+      // so it is escaped wherever it is displayed.
+      $approval_value_desc = $options[$approval_value] ?? "";
+      if ($approval_value_desc == "") $approval_value_desc = fp_no_html_xss($approval_value);
+      $approval_class = fp_get_machine_readable($approval_value);
 
-      $rtn .= "<tr class='audit-approval-row audit-approval-row-" . $approval_value . "'>";
+      $rtn .= "<tr class='audit-approval-row audit-approval-row-" . $approval_class . "'>";
 
       $rtn .= "
-        <td><div class='audit-approval-title audit-approval-" . $approval_value . "'>$approval_title</div>
-        <td class='audit-approval-value audit-approval-desc-" . $approval_value . "'>" . $approval_value_desc . "</td>
+        <td><div class='audit-approval-title audit-approval-" . $approval_class . "'>$approval_title</div>
+        <td class='audit-approval-value audit-approval-desc-" . $approval_class . "'>" . $approval_value_desc . "</td>
         <td class='audit-approval-datetime'>" . $dt . "</td>
         <td class='audit-approval-faculty'>" . $faculty_name . "</td>";
 
@@ -552,7 +562,7 @@ function audit_display_audit() {
       // If the is an approval_description, show it in a new row....
       if ($approval_description != "") {
         $rtn .= "<tr>
-                  <td colspan='5' class='audit-approval-description audit-approval-description=" . $approval_value . "'><div>$approval_description</div></td>
+                  <td colspan='5' class='audit-approval-description audit-approval-description=" . $approval_class . "'><div>$approval_description</div></td>
                  </tr>";
       }
 
@@ -629,18 +639,32 @@ function audit_display_audit() {
 }
 
 
+/**
+ * The form for adding an audit comment about a student.
+ *
+ * The student and faculty ids are "value" elements, not "hidden" ones: form_basic_validate() refuses a
+ * submission which changes them, and audit_comment_form_submit() uses the values from the form as it was
+ * rendered.
+ *
+ * @param string $student_id
+ *   The student's CWID.
+ * @param string $faculty_id
+ *   The CWID of the user adding the comment.
+ *
+ * @return array
+ */
 function audit_comment_form($student_id, $faculty_id) {
 
   $form = array();
 
 
   $form["student_id"] = array(
-    "type" => "hidden",
+    "type" => "value",
     "value" => $student_id,
   );
 
   $form["faculty_id"] = array(
-    "type" => "hidden",
+    "type" => "value",
     "value" => $faculty_id,
   );
 
@@ -658,12 +682,43 @@ function audit_comment_form($student_id, $faculty_id) {
 }
 
 
+/**
+ * Submit handler for audit_comment_form().
+ *
+ * @param array $form
+ *   The form, rebuilt on the server from the parameters it was rendered with.
+ * @param array $form_state
+ */
 function audit_comment_form_submit($form, $form_state) {
-  global $user, $current_student_id;
-  $faculty_id = $form_state["values"]["faculty_id"];
-  $student_id = $form_state["values"]["student_id"];
+  // Use the ids from the form as it was rendered, never the submitted copies.  (form_basic_validate()
+  // has already refused a submission which changed them.)
+  $student_id = (string) ($form["student_id"]["value"] ?? "");
+  $faculty_id = (string) ($form["faculty_id"]["value"] ?? "");
+
+  if ($student_id === "" || !audit_can_access_audit($student_id)) {
+    fp_add_message(t("You do not have permission to add audit comments for this student."), "error");
+    return FALSE;
+  }
+
+  audit_save_comment($student_id, $faculty_id, (string) ($form_state["values"]["comment"] ?? ""));
+}
+
+
+/**
+ * Saves an "audit private" comment about a student.
+ *
+ * Callers must already have checked that the user may access the student's audit.
+ *
+ * @param string $student_id
+ *   The student's CWID.
+ * @param string $faculty_id
+ *   The CWID of the user adding the comment.
+ * @param string $comment
+ *   The comment.  It is passed through filter_plain() before it is saved.
+ */
+function audit_save_comment($student_id, $faculty_id, $comment) {
   $type = "audit private";
-  $comment = filter_plain($form_state["values"]["comment"]);
+  $comment = filter_plain($comment);
 
   // Perform the save!
   if ($comment) {
@@ -728,7 +783,16 @@ function audit_hidden_approval_form_submit($form, $form_state) {
 
 
 
+  // The type and value are filled in by JavaScript, so the browser controls them.  Only accept a
+  // defined approval type and one of the approval options.
   $types = audit_get_approval_types($school_id);
+  $options = audit_get_approval_options();
+  if (!is_string($approval_type) || !isset($types[$approval_type]) || !is_string($approval_value) || !isset($options[$approval_value])) {
+    fp_add_message(t("The approval could not be saved, because its type or value is not valid."), "error");
+    watchdog("audit", "Refused an approval with an unknown type or value for student @student.", array("@student" => fp_no_html_xss((string) $student_id)), WATCHDOG_ERROR);
+    return FALSE;
+  }
+
   $details = $types[$approval_type];
   $approval_type_title = $details["title"];
   if ($approval_type_title == "") $approval_type_title = $approval_type;
@@ -752,7 +816,6 @@ function audit_hidden_approval_form_submit($form, $form_state) {
 
   // Also write to our comments table, and include the comment.
   //$approval_desc = ($approval_value == "no_approve") ? t("Not approved") : t("Approved");
-  $options = audit_get_approval_options();
   $approval_desc = $options[$approval_value];
   if ($approval_desc == "") $approval_desc = $approval_value;
 
@@ -763,13 +826,8 @@ function audit_hidden_approval_form_submit($form, $form_state) {
   if ($comment != "") {
     $new_comment .= "<br><br>" . t("Additional comment:") . " <br>-----------<br><em>" . nl2br($comment) . "</em>";
   }
-  $new_values = array(
-    "student_id" => $student_id,
-    "faculty_id" => $faculty_id,
-    "comment" => $new_comment,
-  );
-
-  audit_comment_form_submit(array(), array("values" => $new_values));
+  // Access to this student was checked above.
+  audit_save_comment($student_id, $faculty_id, $new_comment);
 
 
 
@@ -800,6 +858,33 @@ function audit_can_access_audit($student_id = "") {
 
   return FALSE;
 
+}
+
+
+/**
+ * Access callback for the edit-approval popup (audit/popup-edit-approval/TYPE/STUDENT CWID).
+ *
+ * Both values come from the URL.  The user must be allowed to edit approvals, must be allowed to see
+ * this student's audit, and the approval type must be one defined for the student's school.
+ *
+ * @param string $approval_type
+ * @param string $student_id
+ *   The student's CWID.
+ *
+ * @return bool
+ */
+function audit_can_edit_approval($approval_type = "", $student_id = "") {
+  if (!is_string($approval_type) || !is_string($student_id) || $approval_type === "" || $student_id === "") {
+    return FALSE;
+  }
+
+  if (!user_has_permission("edit_audit_approvals") || !audit_can_access_audit($student_id)) {
+    return FALSE;
+  }
+
+  $types = audit_get_approval_types(db_get_school_id_for_student_id($student_id));
+
+  return isset($types[$approval_type]);
 }
 
 

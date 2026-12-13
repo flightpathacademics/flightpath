@@ -116,4 +116,46 @@ class StatsTest extends FlightPathTestCase {
       }
     }
   }
+
+  /**
+   * A batch's CSV export may be downloaded only in the session which started the batch (FP-36);
+   * missing batches and bad ids are refused.
+   */
+  public function testBatchExportDownloadsOnlyForTheSessionWhichRanIt(): void {
+    $batchId = batch_set(array('operation' => array('stats_test_operation', array())));
+    try {
+      $batch = stats_get_downloadable_batch($batchId);
+      $this->assertIsArray($batch);
+      $this->assertSame(intval($batchId), intval($batch['batch_id']));
+      $this->assertIsArray(stats_get_downloadable_batch((string) $batchId));
+
+      $this->assertSame(
+        fp_get_files_path() . '/private/batch_' . intval($batchId) . '__' . intval($batch['created']) . '.csv.tmp',
+        stats_get_batch_csv_filepath($batch)
+      );
+
+      // Another session's (or user's) batch is refused.
+      db_query('UPDATE batch_queue SET token = ? WHERE batch_id = ?', array(md5('someone else'), $batchId));
+      $this->assertFalse(stats_get_downloadable_batch($batchId));
+
+      foreach (array(0, -1, '', 'abc', $batchId . 'x', array($batchId), 999999999) as $badId) {
+        $this->assertFalse(stats_get_downloadable_batch($badId));
+      }
+    }
+    finally {
+      db_query('DELETE FROM batch_queue WHERE batch_id = ?', array($batchId));
+    }
+  }
+
+  /**
+   * The download filename from the URL is reduced to safe characters, with a default.
+   */
+  public function testRequestedCsvFilenameIsMadeSafe(): void {
+    $_REQUEST['filename'] = "Report \"x\"\r\nSet-Cookie: a=b";
+    $this->assertMatchesRegularExpression('/^[a-z0-9_]+$/', stats_get_requested_csv_filename());
+    $_REQUEST['filename'] = array('x');
+    $this->assertSame('export', stats_get_requested_csv_filename());
+    unset($_REQUEST['filename']);
+    $this->assertSame('export', stats_get_requested_csv_filename());
+  }
 }

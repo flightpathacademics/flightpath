@@ -339,7 +339,7 @@ function user_student_list_filter_form() {
    
   $form['de_catalog_year'] = array(
     'type' => 'hidden',
-    'value' => @$_REQUEST['de_catalog_year'],
+    'value' => admin_get_de_catalog_year(FALSE),
   );
   
   
@@ -501,7 +501,7 @@ function user_student_edit_student_courses_form() {
   $student_cwid = $_REQUEST["student_cwid"];  // now getting it from argument
   $user_id = db_get_user_id_from_cwid($student_cwid, "student");
 
-  $de_catalog_year = @$_REQUEST["de_catalog_year"];
+  $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
 
   // Figure out what the page's sub-tabs should be, and set them.
   $tab_array = array();
@@ -814,7 +814,7 @@ function user_edit_student_user_form() {
   $form = array();
   $m = 0;
   $student_cwid = @$_REQUEST["student_cwid"];  // now getting it from argument
-  $de_catalog_year = @$_REQUEST["de_catalog_year"];
+  $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
   $user_id = db_get_user_id_from_cwid($student_cwid, "student");
 
   $db = get_global_database_handler();

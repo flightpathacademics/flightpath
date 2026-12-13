@@ -1,5 +1,13 @@
 <?php
 
+// Login flood protection (see user_flood_login_register_failure()): after this many failed logins
+// for one account, with no more than USER_FLOOD_LOGIN_FAILURE_WINDOW seconds between them, the
+// account cannot log in for USER_FLOOD_LOGIN_BLOCK_SECONDS seconds (or until its password is reset).
+define("USER_FLOOD_LOGIN_MAX_FAILURES", 7);
+define("USER_FLOOD_LOGIN_BLOCK_SECONDS", 300);
+define("USER_FLOOD_LOGIN_FAILURE_WINDOW", 3600);
+
+
 /**
  * Implementation of hook_menu
  */
@@ -278,7 +286,8 @@ function user_menu() {
     "title" => "Edit Attribute",
     "page_callback" => "fp_render_form",
     "page_arguments" => array("user_edit_attribute_form", "", 1, 3),
-    "access_arguments" => array("access_logged_in_content"),
+    "access_callback" => "user_can_edit_attribute",
+    "access_arguments" => array(1, 3),
     "page_settings" => array(
       "page_hide_report_error" => TRUE,
     ),
@@ -304,7 +313,7 @@ function user_edit_user_attributes_form() {
   $user_id = intval($_REQUEST['user_id']);
   $student_cwid = @strip_tags($_REQUEST["student_cwid"]);  // now getting it from argument
   $faculty_cwid = @strip_tags($_REQUEST["faculty_cwid"]);  // now getting it from argument
-  $de_catalog_year = @strip_tags($_REQUEST["de_catalog_year"]);
+  $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
   $user_type = strip_tags($_REQUEST['user_type']);
 
 
@@ -727,15 +736,81 @@ function user_get_registered_attributes() {
 
 
 /**
+ * Access callback for user/%/edit-attribute/% (and re-checked when that form is submitted).
+ *
+ * The user must hold edit_attribute_NAME for a registered attribute, and must be allowed to work
+ * with the account: a student's attributes may be edited by anyone who may access that student,
+ * any other account's only by a user with manage_users.  User 1 may only be edited by user 1.
+ *
+ * @param int|string $user_id
+ *   The id of the user whose attribute would be edited (from the URL).
+ * @param string $attribute_name
+ *   The registered attribute's machine name (from the URL).
+ *
+ * @return bool
+ */
+function user_can_edit_attribute($user_id = 0, $attribute_name = "") {
+  global $user;
+
+  if (!user_has_permission("access_logged_in_content")) {
+    return FALSE;
+  }
+
+  if (!is_scalar($user_id) || !preg_match('/^[0-9]+$/', (string) $user_id) || intval($user_id) <= 0) {
+    return FALSE;
+  }
+  $user_id = intval($user_id);
+
+  if (!is_string($attribute_name) || $attribute_name === "") {
+    return FALSE;
+  }
+  $attributes = user_get_registered_attributes();
+  if (!isset($attributes[$attribute_name])) {
+    return FALSE;
+  }
+
+  if (!user_has_permission("edit_attribute_" . $attribute_name)) {
+    return FALSE;
+  }
+
+  if ($user_id === 1 && intval($user->id) !== 1) {
+    return FALSE;
+  }
+
+  $account = fp_load_user($user_id);
+  if (!$account || intval($account->id) !== $user_id) {
+    return FALSE;
+  }
+
+  if (!empty($account->is_student)) {
+    return system_can_access_student($account->cwid);
+  }
+
+  return user_has_permission("manage_users");
+}
+
+
+
+/**
  * The form which lets us actually edit this user's attribute (ex: Visa Status)
  * Meant to be very similar to:
  *  @see content_edit_content_form()
+ *
+ * Its route's access callback, user_can_edit_attribute(), has already checked the user id and
+ * attribute name from the URL.  They are kept as "value" elements, so the submit handler uses
+ * these, never posted copies.
+ *
+ * @param int $user_id
+ * @param string $attribute_name
+ *
+ * @return array
  */
 function user_edit_attribute_form($user_id = 0, $attribute_name = "") {
 
 
   $form = array();
 
+  $user_id = intval($user_id);
   if ($user_id === 0) {
     fp_add_message(t("Could not find user."), 'error');
     return;
@@ -757,12 +832,13 @@ function user_edit_attribute_form($user_id = 0, $attribute_name = "") {
 
   $name = $attribute_name;
 
-  $title = $attributes[$name]['title'];
-  fp_set_title(t("Edit %title for @name", array("%title" => $title, "@name" => "$account->f_name $account->l_name ($account->cwid)")));
+  $title = fp_no_html_xss((string) ($attributes[$name]['title'] ?? $name));
+  $account_label = fp_no_html_xss("$account->f_name $account->l_name ($account->cwid)");
+  fp_set_title(t("Edit %title for @name", array("%title" => $title, "@name" => $account_label)));
 
-  if ($_REQUEST['window_mode'] == 'popup') {
+  if (($_REQUEST['window_mode'] ?? '') == 'popup') {
     $form['mark_top'] = array(
-      'value' => '<h2>' . t("Edit %title for @name", array("%title" => $title, "@name" => "$account->f_name $account->l_name ($account->cwid)")) . "</h2>",
+      'value' => '<h2>' . t("Edit %title for @name", array("%title" => $title, "@name" => $account_label)) . "</h2>",
     );
   }
 
@@ -776,12 +852,12 @@ function user_edit_attribute_form($user_id = 0, $attribute_name = "") {
   $form["#attributes"] = array("enctype" => 'multipart/form-data');
 
   $form["attribute_name"] = array(
-    "type" => "hidden",
+    "type" => "value",
     "value" => $name,
   );
 
   $form["user_id"] = array(
-    "type" => "hidden",
+    "type" => "value",
     "value" => $account->id,
   );
 
@@ -914,15 +990,29 @@ function user_edit_attribute_form($user_id = 0, $attribute_name = "") {
 
 
 
+/**
+ * Submit handler for user_edit_attribute_form().
+ *
+ * @param array $form
+ *   The form, rebuilt on the server from the parameters it was rendered with.
+ * @param array $form_state
+ */
 function user_edit_attribute_form_submit($form, $form_state) {
 
   $values = $form_state['values'];
-  $name = $values['attribute_name'];
-  $user_id = intval($values['user_id']);
+  // Use the user id and attribute name from the form as it was rendered, and check access again.
+  $name = (string) ($form['attribute_name']['value'] ?? '');
+  $user_id = intval($form['user_id']['value'] ?? 0);
+
+  if (!user_can_edit_attribute($user_id, $name)) {
+    fp_add_message(t("You do not have permission to edit this attribute."), "error");
+    watchdog('user', "Refused attribute edit. user_id:$user_id name:$name", array(), WATCHDOG_ALERT);
+    return FALSE;
+  }
 
   // Find and save the values from the form....
   foreach ($values as $key => $val) {
-    if (str_starts_with($key, $name . "__")) {
+    if (strpos((string) $key, $name . "__") === 0) {
       user_set_attribute($user_id, $key, $val);
     }
   }
@@ -1444,6 +1534,166 @@ function user_token_delete($token, $type) {
 
 
 /**
+ * Returns the name of the variable which holds when a user's login block ends.
+ *
+ * @param int $user_id
+ *
+ * @return string
+ */
+function user_flood_block_variable_name($user_id) {
+  return "user_flood_block_login_" . intval($user_id) . "_until";
+}
+
+
+
+/**
+ * Returns the name of the variable which counts a user's recent failed logins.
+ *
+ * Its value is array("count" => failures so far, "last" => timestamp of the latest failure).
+ *
+ * @param int $user_id
+ *
+ * @return string
+ */
+function user_flood_failures_variable_name($user_id) {
+  return "user_flood_failed_logins_" . intval($user_id);
+}
+
+
+
+/**
+ * Returns TRUE if a user may not log in right now because of too many failed logins.
+ *
+ * @param int $user_id
+ *
+ * @return bool
+ */
+function user_flood_login_is_blocked($user_id) {
+  $user_id = intval($user_id);
+  if ($user_id <= 0) {
+    return FALSE;
+  }
+
+  $until = intval(variable_get(user_flood_block_variable_name($user_id), 0));
+
+  return ($until > time());
+}
+
+
+
+/**
+ * Records a failed login for a user, and blocks the account once there have been too many.
+ *
+ * Failures are counted in a variable, and forgotten once USER_FLOOD_LOGIN_FAILURE_WINDOW seconds
+ * pass without another.  The USER_FLOOD_LOGIN_MAX_FAILURES-th failure sets
+ * user_flood_block_login_USERID_until to the time the block ends, and starts the count again.
+ * A successful login or a password reset clears both (user_flood_clear()), and user_cron()
+ * deletes them once they have expired.
+ *
+ * @param int $user_id
+ *   The id (users.user_id) of the account someone failed to log in to.
+ *
+ * @return bool
+ *   TRUE if the account is now blocked.
+ */
+function user_flood_login_register_failure($user_id) {
+  $user_id = intval($user_id);
+  if ($user_id <= 0) {
+    return FALSE;
+  }
+
+  $now = time();
+  $name = user_flood_failures_variable_name($user_id);
+  $failures = variable_get($name, array());
+  if (!is_array($failures) || intval($failures["last"] ?? 0) < $now - USER_FLOOD_LOGIN_FAILURE_WINDOW) {
+    $failures = array("count" => 0, "last" => 0);
+  }
+
+  $failures["count"] = intval($failures["count"] ?? 0) + 1;
+  $failures["last"] = $now;
+
+  if ($failures["count"] >= USER_FLOOD_LOGIN_MAX_FAILURES) {
+    variable_set(user_flood_block_variable_name($user_id), $now + USER_FLOOD_LOGIN_BLOCK_SECONDS);
+    variable_delete($name);
+    watchdog("login", "Too many failed logins for user_id @uid.  Logins are blocked for @sec seconds.", array("@uid" => $user_id, "@sec" => USER_FLOOD_LOGIN_BLOCK_SECONDS), WATCHDOG_ALERT);
+    return TRUE;
+  }
+
+  variable_set($name, $failures);
+
+  return FALSE;
+}
+
+
+
+/**
+ * Clears a user's failed-login count and lifts any login block.
+ *
+ * Called after a successful login and when the user resets their password.
+ *
+ * @param int $user_id
+ */
+function user_flood_clear($user_id) {
+  $user_id = intval($user_id);
+  if ($user_id <= 0) {
+    return;
+  }
+
+  variable_delete(user_flood_block_variable_name($user_id));
+  variable_delete(user_flood_failures_variable_name($user_id));
+}
+
+
+
+/**
+ * Returns the message shown to someone trying to log in to a blocked account.
+ *
+ * @return string
+ */
+function user_flood_login_blocked_message() {
+  return t("There have been too many failed login attempts for this account, so it has been blocked for a short time.
+            Please wait at least @minutes minutes and try again.  If you reset your password, the block is lifted immediately.",
+            array("@minutes" => intval(ceil(USER_FLOOD_LOGIN_BLOCK_SECONDS / 60))));
+}
+
+
+
+/**
+ * Implements hook_cron.
+ *
+ * Deletes login blocks which have ended, and failed-login counts which have been forgotten.
+ */
+function user_cron() {
+  $now = time();
+  $deleted = 0;
+
+  $res = db_query("SELECT name, value FROM variables WHERE name LIKE 'user\\_flood\\_%'");
+  while ($cur = db_fetch_array($res)) {
+    $name = (string) $cur["name"];
+    $value = @unserialize((string) $cur["value"], array("allowed_classes" => FALSE));
+
+    $bool_expired = FALSE;
+    if (preg_match('/^user_flood_block_login_[0-9]+_until$/', $name)) {
+      $bool_expired = (intval($value) <= $now);
+    }
+    else if (preg_match('/^user_flood_failed_logins_[0-9]+$/', $name)) {
+      $bool_expired = (!is_array($value) || intval($value["last"] ?? 0) < $now - USER_FLOOD_LOGIN_FAILURE_WINDOW);
+    }
+
+    if ($bool_expired) {
+      variable_delete($name);
+      $deleted++;
+    }
+  }
+
+  if ($deleted > 0) {
+    watchdog("user", "@count expired login flood variables deleted on cron run.", array("@count" => $deleted), WATCHDOG_DEBUG);
+  }
+}
+
+
+
+/**
  * Deletes every expired token.  Called on system cron runs.
  *
  * @return int
@@ -1941,7 +2191,7 @@ function user_edit_user_advisees_form() {
 
   $faculty_cwid = $_REQUEST["faculty_cwid"];
   $user_id = db_get_user_id_from_cwid($faculty_cwid);
-  $de_catalog_year = @$_REQUEST["de_catalog_year"];
+  $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
 
 
   // Figure out what the page's sub-tabs should be, and set them.
@@ -2143,7 +2393,7 @@ function user_edit_user_form() {
   $faculty_cwid = strip_tags($_REQUEST["faculty_cwid"]);
   $user_id = db_get_user_id_from_cwid($faculty_cwid);
   $school_id = db_get_school_id_for_user_id($user_id);
-  $de_catalog_year = @strip_tags($_REQUEST["de_catalog_year"]);
+  $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
   $name = fp_get_faculty_name($faculty_cwid);
 
   fp_set_title(t("Edit Faculty/Staff User @name (@id)", array("@name" => $name, "@id" => $faculty_cwid)));
@@ -3021,7 +3271,7 @@ function user_list_filter_form() {
 
   $form['de_catalog_year'] = array(
     'type' => 'hidden',
-    'value' => @$_REQUEST['de_catalog_year'],
+    'value' => admin_get_de_catalog_year(FALSE),
   );
 
 

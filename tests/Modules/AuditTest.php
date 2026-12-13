@@ -10,11 +10,179 @@ class AuditTest extends FlightPathTestCase {
   const SCHOOL_ID = 987;
   const TEST_STUDENT_ID = 'TEST-AUDIT-918273';
 
+  const OTHER_STUDENT_ID = 'TEST-AUDIT-OTHER-564738';
+
   protected function tearDown(): void {
     variable_set("audit_approval_types~~school_" . self::SCHOOL_ID, "");
     variable_set("school_override__audit_approval_types~~school_" . self::SCHOOL_ID, "");
-    db_query('DELETE FROM audit_approvals WHERE student_id = ?', array(self::TEST_STUDENT_ID));
+    db_query('DELETE FROM audit_approvals WHERE student_id IN (?, ?)', array(self::TEST_STUDENT_ID, self::OTHER_STUDENT_ID));
+    db_query('DELETE FROM advising_comments WHERE student_id IN (?, ?)', array(self::TEST_STUDENT_ID, self::OTHER_STUDENT_ID));
+    unset($_SESSION['fp_form_errors']);
+    unset($GLOBALS['fp_set_title']);
     parent::tearDown();
+  }
+
+  /**
+   * Makes the current user a faculty member with the given permissions.
+   *
+   * @param array $permissions
+   *   Permission names, in addition to access_logged_in_content.
+   */
+  private function becomeFaculty(array $permissions): void {
+    global $user;
+    $user->id = 987656;
+    $user->cwid = 'TEST-AUDIT-FACULTY';
+    $user->is_student = FALSE;
+    $user->is_faculty = TRUE;
+    $user->permissions = array_merge(array('access_logged_in_content'), $permissions);
+  }
+
+  /**
+   * Returns an approval type which is defined for the test student's school.
+   *
+   * @return string
+   */
+  private function getDefinedApprovalType(): string {
+    $types = audit_get_approval_types(db_get_school_id_for_student_id(self::TEST_STUDENT_ID));
+    $this->assertNotEmpty($types);
+
+    return (string) array_key_first($types);
+  }
+
+  /**
+   * Counts the audit comments saved for a student.
+   *
+   * @param string $student_id
+   *
+   * @return int
+   */
+  private function countAuditComments(string $student_id): int {
+    return intval(db_result(db_query("SELECT COUNT(*) FROM advising_comments WHERE student_id = ? AND access_type = 'audit private'", array($student_id))));
+  }
+
+  /**
+   * The comment form carries the student and faculty ids as server-side
+   * "value" elements, so form_basic_validate() refuses a submission which
+   * changes either of them.
+   */
+  public function testCommentFormRefusesChangedStudentOrFacultyId(): void {
+    $form = audit_comment_form(self::TEST_STUDENT_ID, 'FAC-RENDERED');
+
+    $this->assertSame('value', $form['student_id']['type']);
+    $this->assertSame('value', $form['faculty_id']['type']);
+
+    // Unchanged values pass.
+    unset($_SESSION['fp_form_errors']);
+    form_basic_validate($form, array('values' => array('student_id' => self::TEST_STUDENT_ID, 'faculty_id' => 'FAC-RENDERED', 'comment' => 'x')));
+    $this->assertFalse(form_has_errors());
+
+    // A changed student id, or a changed faculty id, is refused.
+    form_basic_validate($form, array('values' => array('student_id' => self::OTHER_STUDENT_ID, 'faculty_id' => 'FAC-RENDERED', 'comment' => 'x')));
+    $this->assertTrue(form_has_errors());
+
+    unset($_SESSION['fp_form_errors']);
+    form_basic_validate($form, array('values' => array('student_id' => self::TEST_STUDENT_ID, 'faculty_id' => 'FAC-SOMEONE-ELSE', 'comment' => 'x')));
+    $this->assertTrue(form_has_errors());
+  }
+
+  /**
+   * The submit handler saves the comment under the ids the form was rendered
+   * with (never the submitted copies), and re-checks that the user may access
+   * that student's audit.
+   */
+  public function testCommentSubmitUsesRenderedIdsAndChecksAccess(): void {
+    $this->becomeFaculty(array('view_student_audits', 'view_any_advising_session'));
+
+    $form = audit_comment_form(self::TEST_STUDENT_ID, 'FAC-RENDERED');
+    $form_state = array('values' => array(
+      'student_id' => ' ' . self::OTHER_STUDENT_ID,
+      'faculty_id' => 'FAC-SOMEONE-ELSE',
+      'comment' => 'A PHPUnit audit comment',
+    ));
+
+    audit_comment_form_submit($form, $form_state);
+
+    $this->assertSame(1, $this->countAuditComments(self::TEST_STUDENT_ID));
+    $this->assertSame(0, $this->countAuditComments(self::OTHER_STUDENT_ID));
+    $this->assertSame('FAC-RENDERED', (string) db_result(db_query("SELECT faculty_id FROM advising_comments WHERE student_id = ?", array(self::TEST_STUDENT_ID))));
+
+    // Without access to the student's audit, nothing is saved.
+    $this->becomeFaculty(array('view_any_advising_session'));
+    $this->assertFalse(audit_comment_form_submit($form, $form_state));
+    $this->assertSame(1, $this->countAuditComments(self::TEST_STUDENT_ID));
+  }
+
+  /**
+   * The approval type and value are filled in by JavaScript, so the submit
+   * handler only accepts a defined type and one of the approval options.  This
+   * keeps arbitrary text (such as HTML) out of audit_approvals.
+   */
+  public function testApprovalSubmitAcceptsOnlyDefinedTypesAndOptions(): void {
+    $this->becomeFaculty(array('view_student_audits', 'view_any_advising_session', 'edit_audit_approvals'));
+    $type = $this->getDefinedApprovalType();
+
+    $submit = function ($approval_type, $approval_value) {
+      return audit_hidden_approval_form_submit(array(), array('values' => array(
+        'approval_student_id' => self::TEST_STUDENT_ID,
+        'approval_type' => $approval_type,
+        'approval_value' => $approval_value,
+        'approval_comment' => '',
+      )));
+    };
+
+    $this->assertFalse($submit($type, '<script>alert(1)</script>'));
+    $this->assertFalse($submit('<b>not_a_type</b>', 'complete'));
+    $this->assertFalse($submit($type, array('complete')));
+    $this->assertFalse(audit_get_approval_record(self::TEST_STUDENT_ID, $type));
+    $this->assertSame(0, $this->countAuditComments(self::TEST_STUDENT_ID));
+
+    // A defined type with a real option is saved, along with its automated comment.
+    $submit($type, 'complete');
+    $record = audit_get_approval_record(self::TEST_STUDENT_ID, $type);
+    $this->assertSame('complete', $record['approval_value']);
+    $this->assertSame('TEST-AUDIT-FACULTY', $record['faculty_id']);
+    $this->assertSame(1, $this->countAuditComments(self::TEST_STUDENT_ID));
+  }
+
+  /**
+   * The edit-approval popup takes the approval type and student from the URL,
+   * so its access callback checks the permission, access to that student's
+   * audit, and that the type is defined.
+   */
+  public function testEditApprovalPopupAccessChecksPermissionStudentAndType(): void {
+    $type = $this->getDefinedApprovalType();
+
+    $this->becomeFaculty(array('view_student_audits', 'view_any_advising_session'));
+    $this->assertFalse(audit_can_edit_approval($type, self::TEST_STUDENT_ID));
+
+    $this->becomeFaculty(array('edit_audit_approvals'));
+    $this->assertFalse(audit_can_edit_approval($type, self::TEST_STUDENT_ID));
+
+    $this->becomeFaculty(array('edit_audit_approvals', 'view_student_audits', 'view_any_advising_session'));
+    $this->assertTrue(audit_can_edit_approval($type, self::TEST_STUDENT_ID));
+    $this->assertFalse(audit_can_edit_approval('<img src=x>', self::TEST_STUDENT_ID));
+    $this->assertFalse(audit_can_edit_approval($type, ''));
+    $this->assertFalse(audit_can_edit_approval('', self::TEST_STUDENT_ID));
+  }
+
+  /**
+   * Values from the popup's URL are escaped in the title, the label and the
+   * onSubmit attribute (which render.inc writes inside single quotes).
+   */
+  public function testEditApprovalPopupEscapesUrlValues(): void {
+    $type = "x'\"><b>type";
+    $student = "<img src=x onerror=alert(1)>'";
+
+    $form = audit_popup_edit_approval_form($type, $student);
+
+    $onsubmit = $form['#attributes']['onSubmit'];
+    $this->assertStringNotContainsString("'", $onsubmit);
+    $this->assertStringNotContainsString('<', $onsubmit);
+    $this->assertStringNotContainsString('&', $onsubmit);
+    $this->assertStringStartsWith('return auditPopupEditApprovalFormSubmit("', $onsubmit);
+
+    $this->assertStringNotContainsString('<img', (string) $GLOBALS['fp_set_title']);
+    $this->assertStringNotContainsString('<b>type', $form['approval']['label']);
   }
 
   public function testApprovalTypesUseOverriddenSchoolValue(): void {
@@ -85,6 +253,8 @@ class AuditTest extends FlightPathTestCase {
     $this->assertSame(array('administer_audit'), $items['admin/config/audit-settings']['access_arguments']);
     $this->assertSame(array('audit_popup_edit_approval_form', 'normal', 2, 3), $items['audit/popup-edit-approval/%/%']['page_arguments']);
     $this->assertTrue($items['audit/popup-edit-approval/%/%']['page_settings']['page_is_popup']);
+    $this->assertSame('audit_can_edit_approval', $items['audit/popup-edit-approval/%/%']['access_callback']);
+    $this->assertSame(array(2, 3), $items['audit/popup-edit-approval/%/%']['access_arguments']);
     $this->assertArrayHasKey('view_student_audits', $permissions);
     $this->assertArrayHasKey('edit_audit_approvals', $permissions);
   }

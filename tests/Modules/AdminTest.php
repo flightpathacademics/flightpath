@@ -385,4 +385,35 @@ class AdminTest extends FlightPathTestCase {
       }
     }
   }
+
+  /**
+   * Ensures de_catalog_year from the request is always a whole number (FP-35), and the
+   * admin replacement patterns URL-encode the request values they put into links.
+   */
+  public function testDeCatalogYearIsAWholeNumberAndPatternsAreUrlEncoded(): void {
+    $_REQUEST['de_catalog_year'] = '2020"><script>alert(1)</script>';
+    $this->assertSame(2020, admin_get_de_catalog_year(FALSE));
+    $_REQUEST['de_catalog_year'] = '2021';
+    $this->assertSame(2021, admin_get_de_catalog_year(FALSE));
+    $_REQUEST['de_catalog_year'] = array('2021');
+    $this->assertSame('', admin_get_de_catalog_year(FALSE));
+    unset($_REQUEST['de_catalog_year']);
+    $this->assertSame('', admin_get_de_catalog_year(FALSE));
+
+    $_GET['sev_filter'] = "x' onmouseover='alert(1)";
+    $_GET['type_filter'] = 'a&b=c';
+    $_GET['page'] = '2"><b>';
+    $this->assertSame(
+      'a=x%27%20onmouseover%3D%27alert%281%29&b=a%26b%3Dc&p=2%22%3E%3Cb%3E',
+      admin_menu_handle_replacement_pattern('a=%SEV_FILTER%&b=%TYPE_FILTER%&p=%PAGE%')
+    );
+
+    $_GET['sev_filter'] = array('x');
+    $_GET['type_filter'] = array('x');
+    $_GET['page'] = array('x');
+    $this->assertSame('a=&b=&p=', admin_menu_handle_replacement_pattern('a=%SEV_FILTER%&b=%TYPE_FILTER%&p=%PAGE%'));
+
+    $_REQUEST['de_catalog_year'] = '2022<b>';
+    $this->assertSame('y=2022', admin_menu_handle_replacement_pattern('y=%DE_CATALOG_YEAR%'));
+  }
 }

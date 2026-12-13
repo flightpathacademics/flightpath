@@ -81,4 +81,42 @@ class BlankDegreesTest extends FlightPathTestCase {
     $this->assertSame('Access blank degrees', $permissions['access_blank_degrees']['title']);
     $this->assertSame('View URL options', $permissions['blank_degrees_view_url_options']['title']);
   }
+
+  /**
+   * Ensures blank_catalog_year from the request is only ever a whole number, "current"
+   * or "" (FP-35), and is URL-encoded by the replacement pattern.
+   */
+  public function testRequestCatalogYearIsAWholeNumberOrCurrent(): void {
+    $_REQUEST['blank_catalog_year'] = '2020"><script>alert(1)</script>';
+    $this->assertSame(2020, blank_degrees_get_request_catalog_year());
+    $_REQUEST['blank_catalog_year'] = ' Current ';
+    $this->assertSame('current', blank_degrees_get_request_catalog_year());
+    $_REQUEST['blank_catalog_year'] = array('2020');
+    $this->assertSame('', blank_degrees_get_request_catalog_year());
+    $_REQUEST['blank_catalog_year'] = '';
+    $this->assertSame('', blank_degrees_get_request_catalog_year());
+    unset($_REQUEST['blank_catalog_year']);
+    $this->assertSame('', blank_degrees_get_request_catalog_year());
+
+    $_REQUEST['blank_catalog_year'] = "2019' onclick='x";
+    $this->assertStringStartsWith('y=2019', blank_degrees_menu_handle_replacement_pattern('y=%BLANK_CATALOG_YEAR%'));
+    $this->assertStringNotContainsString("'", blank_degrees_menu_handle_replacement_pattern('y=%BLANK_CATALOG_YEAR%'));
+  }
+
+  /**
+   * The display page accepts "major_code_<code>" and the word "current" again (they were cast to
+   * integers), and escapes the major code in its "not found" message.
+   */
+  public function testDisplayAcceptsMajorCodeAndCurrentYearAndEscapesThem(): void {
+    $schoolVar = variable_get_for_school('current_catalog_year', 2006, 0);
+    $_REQUEST['blank_degree_id'] = 'major_code_NOPE<script>x</script>';
+    $_REQUEST['blank_catalog_year'] = 'current';
+    unset($_REQUEST['school_id']);
+
+    $out = blank_degrees_display_blank_degree();
+
+    $this->assertStringContainsString('NOPE&lt;script&gt;x&lt;/script&gt;', $out);
+    $this->assertStringNotContainsString('<script>', $out);
+    $this->assertStringContainsString('year: <em>' . intval($schoolVar) . '</em>', $out, 'The "current" catalog year is used.');
+  }
 }

@@ -1332,8 +1332,19 @@ class FlightPath extends stdClass
     $available_terms = variable_get_for_school("available_advising_term_ids", "0", $school_id);
     $bool_legacy_concentrations = (bool) variable_get("enable_legacy_concentrations", FALSE);
 
-    // Do we need to update the student's settings?
-    if (trim($_POST["advising_update_student_settings_flag"]) != "")
+    // If this user cannot advise, then just return right now, before anything is written.
+    // A user who may only make advising selections because of a module (see
+    // advise_user_can_make_advising_selections()) may save a draft, but never an active session,
+    // and may never change the student's degrees, tracks or settings.
+    $bool_can_advise = user_has_permission("can_advise_students");
+    if (!$bool_can_advise) {
+      if (!$bool_draft || !advise_user_can_make_advising_selections($student_id)) {
+        return;
+      }
+    }
+
+    // Do we need to update the student's settings?  (Only a user who can actually advise may.)
+    if ($bool_can_advise && trim((string) ($_POST["advising_update_student_settings_flag"] ?? "")) != "")
     {
       // We are to assume that the student's array_settings
       // have already been updated by this point, so we will
@@ -1348,8 +1359,8 @@ class FlightPath extends stdClass
     }
 
     //    die;
-    // We have changed tracks, so we are to edit the student degrees table.
-    if (isset($_POST["advising_update_student_degrees_flag"]) && $_POST["advising_update_student_degrees_flag"] == "true") {
+    // We have changed tracks, so we are to edit the student degrees table.  (Only a user who can actually advise may.)
+    if ($bool_can_advise && isset($_POST["advising_update_student_degrees_flag"]) && $_POST["advising_update_student_degrees_flag"] == "true") {
       // Begin by deleting all the "editable" rows for this student
       // in student_degrees.
       db_query("DELETE FROM student_degrees
@@ -1411,24 +1422,12 @@ class FlightPath extends stdClass
         watchdog("change_term", "$student_id," . $temp[1]);
       }
 
-      if ($temp[0] == "change_track"){
+      // Tracks are only changed for a user who can actually advise (see above).
+      if ($temp[0] == "change_track" && $bool_can_advise){
         watchdog("change_track", "$student_id," . $temp[1]);
       }
 
 
-    }
-
-
-
-
-    // If this user cannot advise, then just return right now.
-    // A user who may only make advising selections because of a module (see
-    // advise_user_can_make_advising_selections()) may save a draft, but never an active session.
-    $bool_can_advise = user_has_permission("can_advise_students");
-    if (!$bool_can_advise) {
-      if (!$bool_draft || !advise_user_can_make_advising_selections($student_id)) {
-        return;
-      }
     }
 
 
@@ -1654,8 +1653,9 @@ class FlightPath extends stdClass
     //             Substitutions...
     //
     //-------------------------------------------------------
-    // check permissions for substitutions before saving
-    if (isset($_POST["savesubstitution"]) && trim($_POST["savesubstitution"]) != "" && user_has_permission("can_substitute")) {
+    // From here down, the user must actually have the can_advise_students permission.
+    // Saving a substitution also needs can_substitute.
+    if ($bool_can_advise && isset($_POST["savesubstitution"]) && trim($_POST["savesubstitution"]) != "" && user_has_permission("can_substitute")) {
       $temp = explode("~",trim($_POST["savesubstitution"]));
       $course_id = $temp[0];  // required course
       $group_id = trim($temp[1]);
@@ -1725,15 +1725,16 @@ class FlightPath extends stdClass
     }
 
 
-    // From here down, the user must actually have the can_advise_students permission.
     if ($bool_can_advise && isset($_POST["removesubstitution"]) && trim($_POST["removesubstitution"]) != "")
     {
       $temp = explode("~",trim($_POST["removesubstitution"]));
       $sub_id = intval($temp[0]) * 1;
 
+      // The id comes from the POST, so only remove it if it belongs to this student.
       $result = $db->db_query("UPDATE student_substitutions
                   SET `delete_flag`='1'
-                  WHERE `id`= ?  ", array($sub_id));
+                  WHERE `id`= ?
+                  AND `student_id` = ? ", array($sub_id, $student_id));
 
       watchdog("remove_substitution", "$student_id,sub_id:$sub_id");
 
@@ -1774,9 +1775,11 @@ class FlightPath extends stdClass
       $unassign_id = intval($temp[0]) * 1;
 
 
+      // The id comes from the POST, so only restore it if it belongs to this student.
       $result = $db->db_query("UPDATE student_unassign_group
                   SET `delete_flag`='1'
-                  WHERE `id`=? ", array($unassign_id));
+                  WHERE `id`=?
+                  AND `student_id` = ? ", array($unassign_id, $student_id));
 
       watchdog("restore_unassign_group", "$student_id,unassign_id:$unassign_id");
 
@@ -1809,9 +1812,11 @@ class FlightPath extends stdClass
       $temp = explode("~",trim($_POST["restore_transfer_eqv"]));
       $unassign_id = intval($temp[0]) * 1;
 
+      // The id comes from the POST, so only restore it if it belongs to this student.
       $result = $db->db_query("UPDATE student_unassign_transfer_eqv
                   SET `delete_flag`='1'
-                  WHERE `id`=? ", array($unassign_id));
+                  WHERE `id`=?
+                  AND `student_id` = ? ", array($unassign_id, $student_id));
 
       watchdog("restore_unassign_transfer", "$student_id,unassign_id:$unassign_id");
 

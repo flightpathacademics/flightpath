@@ -6,6 +6,55 @@
 
 
 /**
+ * Returns the advising sessions which were just saved, as passed to the History tab in the URL.
+ *
+ * After an advising session is submitted, advise_init_screen() sends the user here with
+ * adv_id_array_json (term_id => advising_session_id).  It comes from the URL, so it is decoded as
+ * JSON (never unserialize()d), each id is cast to an integer, and only sessions which belong to
+ * the student being viewed are kept.
+ *
+ * @param string $student_id
+ *   The CWID of the student whose History tab is being displayed.
+ *
+ * @return array
+ *   term_id => advising_session_id, or an empty array.
+ */
+function advise_get_just_saved_session_ids($student_id) {
+  $rtn = array();
+
+  $json = $_REQUEST["adv_id_array_json"] ?? "";
+  if (!is_string($json) || $json === "" || strlen($json) > 5000) {
+    return $rtn;
+  }
+
+  $decoded = json_decode($json, TRUE);
+  if (!is_array($decoded)) {
+    return $rtn;
+  }
+
+  foreach ($decoded as $term_id => $aid) {
+    if (!is_scalar($aid)) {
+      continue;
+    }
+    $aid = intval($aid);
+    if ($aid <= 0) {
+      continue;
+    }
+
+    $owner = db_result(db_query("SELECT student_id FROM advising_sessions WHERE advising_session_id = ?", array($aid)));
+    if ((string) $owner === "" || (string) $owner !== (string) $student_id) {
+      continue;
+    }
+
+    $rtn[(string) $term_id] = $aid;
+  }
+
+  return $rtn;
+}
+
+
+
+/**
  * Displays the history tab on screen.
  */
 function advise_display_history() {
@@ -27,10 +76,10 @@ function advise_display_history() {
 
 
   // If coming here from a save, display info here.
-  if (@$_REQUEST["adv_id_array_serialized"] != "") {
+  $advising_session_id_array = advise_get_just_saved_session_ids($student_id);
+  if ($advising_session_id_array) {
     $acount = 0;
     $click_links = "";
-    $advising_session_id_array = unserialize($_REQUEST["adv_id_array_serialized"]);
 
     foreach($advising_session_id_array as $term_id=>$value) {
       $term_id = (string) $term_id;  // Make sure term_id is a standard string

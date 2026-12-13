@@ -33,6 +33,8 @@ class CalendarTest extends FlightPathTestCase {
     $c->field__event_duration_minutes = array('value' => $duration);
     $c->field__event_buffer_minutes = array('value' => $buffer);
     $c->field__prevent_less_than_hours = array('value' => $lead_hours);
+    $c->field__enabled = array('value' => 'enabled');
+    $c->delete_flag = 0;
     $GLOBALS['content_cache'][self::EVENT_CID] = $c;
   }
 
@@ -331,6 +333,235 @@ class CalendarTest extends FlightPathTestCase {
     $this->assertTrue(function_exists('calendar_display_link_video_account_page'));
   }
 
+  /**
+   * Booking routes need can_schedule_appointments_with_staff (FP-16).  Logged-out visitors are let
+   * through only so the pages can ask them to log in.
+   */
+  public function testBookingRoutesNeedPermissionAndLetLoggedOutVisitorsSeeLoginMessage(): void {
+    global $user;
+    $original_user = clone $user;
 
+    try {
+      $items = calendar_menu();
+      $this->assertSame('calendar_can_schedule_appointment', $items['schedule-appointment/%']['access_callback']);
+      $this->assertSame('calendar_can_schedule_appointment', $items['schedule-appointment/%/confirm']['access_callback']);
 
+      // Logged out: reaches the page, but may not book.
+      $this->setCurrentUser(0, '', FALSE, FALSE);
+      $user->permissions = array();
+      $this->assertTrue(calendar_can_schedule_appointment());
+      $this->assertFalse(calendar_user_may_schedule_appointment());
+
+      // Logged in without the permission: refused.
+      $this->setCurrentUser(661, '999999999', TRUE, FALSE);
+      $user->permissions = array('access_logged_in_content');
+      $this->assertFalse(calendar_can_schedule_appointment());
+      $this->assertFalse(calendar_user_may_schedule_appointment());
+
+      // Logged in with the permission.
+      $user->permissions = array('access_logged_in_content', 'can_schedule_appointments_with_staff');
+      $this->assertTrue(calendar_can_schedule_appointment());
+      $this->assertTrue(calendar_user_may_schedule_appointment());
+    }
+    finally {
+      $user = $original_user;
+    }
+  }
+
+  /**
+   * A logged-out visitor sees only a "please log in" message on both booking pages, and the confirm
+   * form's handlers refuse them.
+   */
+  public function testLoggedOutVisitorCannotBook(): void {
+    global $user;
+    $original_user = clone $user;
+    $saved_errors = $_SESSION['fp_form_errors'] ?? NULL;
+    $saved_messages = $_SESSION['fp_messages'] ?? NULL;
+
+    try {
+      $this->setCurrentUser(0, '', FALSE, FALSE);
+      $user->permissions = array();
+
+      // User 1 is a faculty member in the test database.
+      $page = calendar_display_schedule_appointment_page(1);
+      $this->assertStringContainsString('Please log in to schedule an appointment.', $page);
+      $this->assertStringContainsString('login', $page);
+
+      $form = calendar_schedule_appointment_confirm_form(1);
+      $this->assertSame(array('mark_login'), array_keys($form));
+      $this->assertStringContainsString('Please log in to schedule an appointment.', $form['mark_login']['value']);
+
+      $_SESSION['fp_form_errors'] = array();
+      $state = array('values' => array('cwid' => '999999999', 'name' => 'Someone', 'faculty_user_id' => 1));
+      calendar_schedule_appointment_confirm_form_validate(array(), $state);
+      $this->assertTrue(form_has_errors());
+
+      $before = intval(db_result(db_query("SELECT COUNT(*) FROM content WHERE type = 'appointment'")));
+      calendar_schedule_appointment_confirm_form_submit(array(), $state);
+      $this->assertSame($before, intval(db_result(db_query("SELECT COUNT(*) FROM content WHERE type = 'appointment'"))));
+    }
+    finally {
+      $user = $original_user;
+      if ($saved_errors === NULL) unset($_SESSION['fp_form_errors']); else $_SESSION['fp_form_errors'] = $saved_errors;
+      if ($saved_messages === NULL) unset($_SESSION['fp_messages']); else $_SESSION['fp_messages'] = $saved_messages;
+    }
+  }
+
+  /**
+   * For a logged-in student, the confirm form takes their name, CWID, email and phone from their
+   * account, as server-side "value" elements, never as fields the browser could change.
+   */
+  public function testConfirmFormUsesTheLoggedInUsersOwnDetails(): void {
+    global $user;
+    $original_user = clone $user;
+
+    try {
+      $this->setEventType('1', 30, 0, 0);
+      $GLOBALS['content_cache'][self::EVENT_CID]->title = 'Office visit';
+      $_REQUEST['event_type_cid'] = self::EVENT_CID;
+      $_REQUEST['date'] = '2030-01-15';
+      $_REQUEST['begin_hm'] = '10:00am';
+
+      $this->setCurrentUser(661, '999999999', TRUE, FALSE);
+      $user->f_name = 'Test';
+      $user->l_name = 'Student <b>';
+      $user->email = 'student@example.edu';
+      $user->attributes = array();
+      $user->permissions = array('access_logged_in_content', 'can_schedule_appointments_with_staff');
+
+      $info = calendar_get_scheduling_student_info();
+      $this->assertSame('999999999', $info['cwid']);
+      $this->assertSame('Test Student <b>', $info['name']);
+      $this->assertSame('student@example.edu', $info['email']);
+
+      $form = calendar_schedule_appointment_confirm_form(1);
+      foreach (array('name', 'cwid', 'email', 'phone') as $key) {
+        $this->assertSame('value', $form[$key]['type'], $key);
+        $this->assertSame($info[$key], $form[$key]['value'], $key);
+      }
+      $this->assertStringContainsString('999999999', $form['mark_student_info']['value']);
+      $this->assertStringContainsString('Student &lt;b&gt;', $form['mark_student_info']['value']);
+      $this->assertStringNotContainsString('Student <b>', $form['mark_student_info']['value']);
+      $this->assertArrayNotHasKey('mark_login', $form);
+    }
+    finally {
+      $user = $original_user;
+      unset($_REQUEST['event_type_cid'], $_REQUEST['date'], $_REQUEST['begin_hm']);
+    }
+  }
+
+  /**
+   * Booking only uses an event type which exists, is enabled, is not deleted, and belongs to the
+   * faculty member being booked.  Otherwise the confirm form, the schedule page and validation all
+   * refuse it, instead of building a broken form (with PHP warnings).
+   */
+  public function testBookingRefusesMissingOtherFacultysOrDisabledEventTypes(): void {
+    global $user;
+    $original_user = clone $user;
+    $saved_errors = $_SESSION['fp_form_errors'] ?? NULL;
+    $saved_messages = $_SESSION['fp_messages'] ?? NULL;
+
+    try {
+      $this->setEventType('1', 30, 0, 0);
+      $this->assertIsObject(calendar_load_event_type_for_faculty(self::EVENT_CID, '1'));
+      $this->assertFalse(calendar_load_event_type_for_faculty(0, '1'));
+      $this->assertFalse(calendar_load_event_type_for_faculty(self::EVENT_CID, '2'));
+      $this->assertFalse(calendar_load_event_type_for_faculty(self::EVENT_CID, ''));
+
+      $GLOBALS['content_cache'][self::EVENT_CID]->field__enabled = array('value' => 'disabled');
+      $this->assertFalse(calendar_load_event_type_for_faculty(self::EVENT_CID, '1'));
+
+      $this->setEventType('1', 30, 0, 0);
+      $GLOBALS['content_cache'][self::EVENT_CID]->delete_flag = 1;
+      $this->assertFalse(calendar_load_event_type_for_faculty(self::EVENT_CID, '1'));
+
+      $this->setEventType('1', 30, 0, 0);
+      $GLOBALS['content_cache'][self::EVENT_CID]->type = 'schedule_appointment';
+      $this->assertFalse(calendar_load_event_type_for_faculty(self::EVENT_CID, '1'));
+
+      // A logged-in student following a link with an event type which does not exist.
+      $this->setCurrentUser(661, '999999999', TRUE, FALSE);
+      $user->permissions = array('access_logged_in_content', 'can_schedule_appointments_with_staff');
+      $missing_cid = self::EVENT_CID + 7;
+      $_REQUEST['event_type_cid'] = $missing_cid;
+      $_REQUEST['date'] = '2030-01-15';
+      $_REQUEST['begin_hm'] = '10:00am';
+
+      $form = calendar_schedule_appointment_confirm_form(1);
+      $this->assertArrayHasKey('mark_invalid', $form);
+      $this->assertArrayNotHasKey('cwid', $form);
+      $this->assertArrayNotHasKey('submit_btn', $form);
+
+      foreach (array('2', '3') as $stage) {
+        $_REQUEST['stage'] = $stage;
+        $html = calendar_display_schedule_appointment_page(1);
+        $this->assertStringContainsString('no longer available', $html, "stage $stage");
+      }
+
+      $_SESSION['fp_form_errors'] = array();
+      $form_state = array('values' => array(
+        'faculty_user_id' => 1,
+        'event_type_cid' => $missing_cid,
+        'schedule_date' => '2030-01-15',
+        'schedule_begin_hm' => '10:00am',
+        'utc_schedule_time_ts' => strtotime('2030-01-15 16:00:00 UTC'),
+      ));
+      calendar_schedule_appointment_confirm_form_validate($form, $form_state);
+      $this->assertNotEmpty($_SESSION['fp_form_errors']);
+    }
+    finally {
+      $user = $original_user;
+      unset($_REQUEST['event_type_cid'], $_REQUEST['date'], $_REQUEST['begin_hm'], $_REQUEST['stage']);
+      $_SESSION['fp_form_errors'] = $saved_errors;
+      $_SESSION['fp_messages'] = $saved_messages;
+    }
+  }
+
+  /**
+   * The schema 1 update (and a fresh install) gives can_schedule_appointments_with_staff to
+   * "authenticated user", but only on sites where no role has it yet.
+   */
+  public function testScheduleUpdateGrantsPermissionOnlyWhenNoRoleHasIt(): void {
+    if (!function_exists('calendar_update')) {
+      require_once __DIR__ . '/../../modules/calendar/calendar.install';
+    }
+
+    $saved = array();
+    $res = db_query("SELECT rid FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
+    while ($cur = db_fetch_array($res)) {
+      $saved[] = intval($cur['rid']);
+    }
+
+    try {
+      db_query("DELETE FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
+      calendar_update(0, 1);
+      $rids = array();
+      $res = db_query("SELECT rid FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
+      while ($cur = db_fetch_array($res)) {
+        $rids[] = intval($cur['rid']);
+      }
+      $this->assertSame(array(2), $rids);
+
+      // A site which already gave it to some role is left alone.
+      db_query("DELETE FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
+      db_query("INSERT INTO role_permissions (rid, perm) VALUES (3, 'can_schedule_appointments_with_staff')");
+      $this->assertFalse(calendar_grant_schedule_permission_if_unassigned());
+      calendar_update(0, 1);
+      $this->assertSame(0, intval(db_result(db_query("SELECT COUNT(*) FROM role_permissions WHERE rid = 2 AND perm = 'can_schedule_appointments_with_staff'"))));
+
+      // A later update does nothing.
+      db_query("DELETE FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
+      calendar_update(1, 2);
+      $this->assertSame(0, intval(db_result(db_query("SELECT COUNT(*) FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'"))));
+
+      $info = file_get_contents(__DIR__ . '/../../modules/calendar/calendar.info');
+      $this->assertMatchesRegularExpression('/^schema\s*=\s*1\s*$/m', $info);
+    }
+    finally {
+      db_query("DELETE FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
+      foreach ($saved as $rid) {
+        db_query("INSERT INTO role_permissions (rid, perm) VALUES (?, 'can_schedule_appointments_with_staff')", array($rid));
+      }
+    }
+  }
 }

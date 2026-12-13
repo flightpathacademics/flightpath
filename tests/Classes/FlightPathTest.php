@@ -485,6 +485,274 @@ class FlightPathTest extends FlightPathTestCase
       if ($previousPostMd5Existed) $_SESSION['fp_previous_advising_post_md5'] = $previousPostMd5; else unset($_SESSION['fp_previous_advising_post_md5']);
     }
   }
+
+
+  /**
+   * Removing a substitution, or restoring a group or transfer-equivalency
+   * unassignment, takes the record's id from the POST.  Only a record which
+   * belongs to the student being advised may be changed: an advisor must not be
+   * able to delete another student's substitution by guessing its id.
+   */
+  public function testRemovalsByIdOnlyAffectTheAdvisedStudent()
+  {
+    $studentId = '999999999';
+    $otherStudentId = 'PHPUNIT-OTHER-STUDENT';
+    $marker = 'PHPUNIT-REMOVE-BY-ID';
+    $termOne = '991001';
+    $sessionIds = array();
+    $termsVariableExisted = variable_exists('available_advising_term_ids');
+    $originalTerms = variable_get('available_advising_term_ids', NULL);
+    $postWasArray = is_array($_POST);
+    $originalPost = $postWasArray ? $_POST : NULL;
+    $previousPostMd5Existed = array_key_exists('fp_previous_advising_post_md5', $_SESSION);
+    $previousPostMd5 = $_SESSION['fp_previous_advising_post_md5'] ?? NULL;
+
+    $tables = array('student_substitutions', 'student_unassign_group', 'student_unassign_transfer_eqv');
+    $deleteFlag = function ($table, $id) {
+      return intval(db_result(db_query("SELECT delete_flag FROM $table WHERE id = ?", array($id))));
+    };
+
+    try {
+      variable_set('available_advising_term_ids', $termOne);
+
+      // One row of each kind for another student, and one for the student being advised.
+      $ids = array();
+      foreach ($tables as $table) {
+        foreach (array('other' => $otherStudentId, 'own' => $studentId) as $whose => $sid) {
+          db_query("INSERT INTO $table (student_id, faculty_id, delete_flag) VALUES (?, ?, 0)", array($sid, $marker));
+          $ids[$table][$whose] = db_insert_id();
+        }
+      }
+
+      $fp = $this->buildAdvisingFlightPath();
+
+      // 1. Aimed at the other student's rows: nothing changes.
+      unset($_SESSION['fp_previous_advising_post_md5']);
+      $_POST = array(
+        'advising_update_student_settings_flag' => '',
+        'removesubstitution' => $ids['student_substitutions']['other'] . '~x',
+        'restore_unassign_group' => $ids['student_unassign_group']['other'] . '~x',
+        'restore_transfer_eqv' => $ids['student_unassign_transfer_eqv']['other'] . '~x',
+      );
+      $sessionIds = array_merge($sessionIds, array_values((array) $fp->save_advising_session_from_post($marker, TRUE)));
+
+      foreach ($tables as $table) {
+        $this->assertSame(0, $deleteFlag($table, $ids[$table]['other']), "$table: another student's row must not be changed.");
+      }
+
+      // 2. Aimed at the advised student's own rows: they are removed/restored as before.
+      $_POST = array(
+        'advising_update_student_settings_flag' => '',
+        'removesubstitution' => $ids['student_substitutions']['own'] . '~x',
+        'restore_unassign_group' => $ids['student_unassign_group']['own'] . '~x',
+        'restore_transfer_eqv' => $ids['student_unassign_transfer_eqv']['own'] . '~x',
+      );
+      $sessionIds = array_merge($sessionIds, array_values((array) $fp->save_advising_session_from_post($marker, TRUE)));
+
+      foreach ($tables as $table) {
+        $this->assertSame(1, $deleteFlag($table, $ids[$table]['own']), "$table: the advised student's row should be changed.");
+        $this->assertSame(0, $deleteFlag($table, $ids[$table]['other']), "$table: another student's row must not be changed.");
+      }
+    }
+    finally {
+      foreach ($tables as $table) {
+        db_query("DELETE FROM $table WHERE faculty_id = ?", array($marker));
+      }
+      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE faculty_id = ?', array($marker));
+      while ($cur = db_fetch_array($res)) {
+        db_query('DELETE FROM advised_courses WHERE advising_session_id = ?', array($cur['advising_session_id']));
+      }
+      db_query('DELETE FROM advising_sessions WHERE faculty_id = ?', array($marker));
+      if ($termsVariableExisted) variable_set('available_advising_term_ids', $originalTerms); else variable_delete('available_advising_term_ids');
+      if ($postWasArray) $_POST = $originalPost; else unset($_POST);
+      if ($previousPostMd5Existed) $_SESSION['fp_previous_advising_post_md5'] = $previousPostMd5; else unset($_SESSION['fp_previous_advising_post_md5']);
+    }
+  }
+
+
+  /**
+   * Changing a student's degrees/tracks (student_degrees) or their saved track
+   * settings (student_settings) needs the can_advise_students permission.  A
+   * student cannot do it, not even while saving a draft that a module (such as
+   * Student Planner) allows, and the "change_track" log entry is not written.
+   *
+   * (An advisor's degree change ends in fp_goto(), which exits, so that path
+   * cannot be run here.)
+   */
+  public function testOnlyAdvisorsMayChangeDegreesTracksOrSettings()
+  {
+    global $user;
+
+    $studentId = '999999999';
+    $termOne = '991001';
+    $originalUser = $user;
+    $termsVariableExisted = variable_exists('available_advising_term_ids');
+    $originalTerms = variable_get('available_advising_term_ids', NULL);
+    $postWasArray = is_array($_POST);
+    $originalPost = $postWasArray ? $_POST : NULL;
+    $previousPostMd5Existed = array_key_exists('fp_previous_advising_post_md5', $_SESSION);
+    $previousPostMd5 = $_SESSION['fp_previous_advising_post_md5'] ?? NULL;
+    $hookCacheExisted = array_key_exists('hook_cache', $GLOBALS);
+    $originalHookCache = $GLOBALS['hook_cache'] ?? NULL;
+    $originalModules = $GLOBALS['fp_system_settings']['modules'];
+
+    $readDegrees = function () use ($studentId) {
+      $rows = array();
+      $res = db_query('SELECT major_code, is_editable FROM student_degrees WHERE student_id = ? ORDER BY major_code, is_editable', array($studentId));
+      while ($cur = db_fetch_array($res)) {
+        $rows[] = $cur['major_code'] . '|' . $cur['is_editable'];
+      }
+      return $rows;
+    };
+    $readSettings = function () use ($studentId) {
+      return db_fetch_array(db_query('SELECT settings, posted FROM student_settings WHERE student_id = ?', array($studentId)));
+    };
+    $countTrackLogs = function () use ($studentId) {
+      return intval(db_result(db_query("SELECT COUNT(*) FROM watchdog WHERE type = 'change_track' AND message LIKE ?", array($studentId . ',PHPUNIT-TRACK%'))));
+    };
+
+    $originalDegrees = $readDegrees();
+    $originalSettings = $readSettings();
+    $originalEditable = array();
+    $res = db_query("SELECT major_code FROM student_degrees WHERE student_id = ? AND is_editable = '1'", array($studentId));
+    while ($cur = db_fetch_array($res)) {
+      $originalEditable[] = $cur['major_code'];
+    }
+
+    try {
+      variable_set('available_advising_term_ids', $termOne);
+      $fp = $this->buildAdvisingFlightPath();
+
+      // Become the student: no can_advise_students permission.
+      $user = new stdClass();
+      $user->id = 987655;
+      $user->cwid = $studentId;
+      $user->is_student = TRUE;
+      $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
+
+      $basePost = array(
+        'advising_update_student_settings_flag' => 'true',
+        'advising_update_student_degrees_flag' => 'true',
+        'advising_track_degree_ids' => '5450264',
+        'log_addition' => 'change_track~PHPUNIT-TRACK',
+        'advcr_264383_0_0_3_track1_' . $termOne . '_5450264' => 'true',
+      );
+
+      // 1. No module allows it: nothing at all is written.
+      unset($_SESSION['fp_previous_advising_post_md5']);
+      $_POST = $basePost + array('phpunit_gate' => 'one');
+      $this->assertNull($fp->save_advising_session_from_post(0, TRUE));
+      $this->assertSame($originalDegrees, $readDegrees());
+      $this->assertSame($originalSettings, $readSettings());
+      $this->assertSame(0, $countTrackLogs());
+
+      // 2. A module allows this student to make selections (as Student Planner does).  The draft is
+      //    saved, but the degrees, tracks and settings are not changed.
+      $GLOBALS['fp_system_settings']['modules']['phpunit_savegate'] = array('name' => 'phpunit_savegate', 'enabled' => '1');
+      unset($GLOBALS['hook_cache']);
+
+      $_POST = $basePost + array('phpunit_gate' => 'two');
+      $sessionIds = $fp->save_advising_session_from_post(0, TRUE);
+      $this->assertIsArray($sessionIds);
+      $this->assertSame($originalDegrees, $readDegrees());
+      $this->assertSame($originalSettings, $readSettings());
+      $this->assertSame(0, $countTrackLogs());
+    }
+    finally {
+      $user = $originalUser;
+
+      // Put back the student's degrees and settings, in case the test failed after changing them.
+      db_query("DELETE FROM student_degrees WHERE student_id = ? AND is_editable = '1'", array($studentId));
+      foreach ($originalEditable as $majorCode) {
+        db_query("INSERT INTO student_degrees (student_id, major_code, is_editable) VALUES (?, ?, '1')", array($studentId, $majorCode));
+      }
+      if ($originalSettings) {
+        db_query('REPLACE INTO student_settings (student_id, settings, posted) VALUES (?, ?, ?)', array($studentId, $originalSettings['settings'], $originalSettings['posted']));
+      }
+      else {
+        db_query('DELETE FROM student_settings WHERE student_id = ?', array($studentId));
+      }
+      db_query("DELETE FROM watchdog WHERE type = 'change_track' AND message LIKE ?", array($studentId . ',PHPUNIT-TRACK%'));
+      db_query("DELETE FROM watchdog WHERE type = 'update_student_settings' AND user_id = 987655");
+
+      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      while ($cur = db_fetch_array($res)) {
+        db_query('DELETE FROM advised_courses WHERE advising_session_id = ?', array($cur['advising_session_id']));
+      }
+      db_query('DELETE FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      $GLOBALS['fp_system_settings']['modules'] = $originalModules;
+      if ($hookCacheExisted) $GLOBALS['hook_cache'] = $originalHookCache; else unset($GLOBALS['hook_cache']);
+      if ($termsVariableExisted) variable_set('available_advising_term_ids', $originalTerms); else variable_delete('available_advising_term_ids');
+      if ($postWasArray) $_POST = $originalPost; else unset($_POST);
+      if ($previousPostMd5Existed) $_SESSION['fp_previous_advising_post_md5'] = $previousPostMd5; else unset($_SESSION['fp_previous_advising_post_md5']);
+    }
+  }
+
+
+  /**
+   * A user who may only make advising selections because a module allows it
+   * (not because they hold can_advise_students) must not be able to save a
+   * substitution, even if they also hold can_substitute.
+   */
+  public function testUserAllowedByModuleMayNotSaveSubstitution()
+  {
+    global $user;
+
+    $studentId = '999999999';
+    $termOne = '991001';
+    $originalUser = $user;
+    $termsVariableExisted = variable_exists('available_advising_term_ids');
+    $originalTerms = variable_get('available_advising_term_ids', NULL);
+    $postWasArray = is_array($_POST);
+    $originalPost = $postWasArray ? $_POST : NULL;
+    $previousPostMd5Existed = array_key_exists('fp_previous_advising_post_md5', $_SESSION);
+    $previousPostMd5 = $_SESSION['fp_previous_advising_post_md5'] ?? NULL;
+    $hookCacheExisted = array_key_exists('hook_cache', $GLOBALS);
+    $originalHookCache = $GLOBALS['hook_cache'] ?? NULL;
+    $originalModules = $GLOBALS['fp_system_settings']['modules'];
+
+    try {
+      variable_set('available_advising_term_ids', $termOne);
+      $fp = $this->buildAdvisingFlightPath();
+
+      // Become the student, with can_substitute but without can_advise_students.
+      $user = new stdClass();
+      $user->id = 987655;
+      $user->cwid = $studentId;
+      $user->is_student = TRUE;
+      $user->permissions = array('access_logged_in_content', 'view_own_advising_session', 'can_substitute');
+
+      // A module allows this student to make selections (see phpunit_savegate_advise_user_can_make_advising_selections()).
+      $GLOBALS['fp_system_settings']['modules']['phpunit_savegate'] = array('name' => 'phpunit_savegate', 'enabled' => '1');
+      unset($GLOBALS['hook_cache']);
+
+      unset($_SESSION['fp_previous_advising_post_md5']);
+      $_POST = array(
+        'advising_update_student_settings_flag' => '',
+        'savesubstitution' => '264383~0~5450264~0~509710~' . $termOne . '~0~3~false~phpunit',
+      );
+      $sessionIds = $fp->save_advising_session_from_post(0, TRUE);
+
+      // The draft itself is still allowed...
+      $this->assertIsArray($sessionIds);
+      // ...but the substitution was not saved.
+      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM student_substitutions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId)))));
+    }
+    finally {
+      $user = $originalUser;
+      db_query('DELETE FROM student_substitutions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      while ($cur = db_fetch_array($res)) {
+        db_query('DELETE FROM advised_courses WHERE advising_session_id = ?', array($cur['advising_session_id']));
+      }
+      db_query('DELETE FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      $GLOBALS['fp_system_settings']['modules'] = $originalModules;
+      if ($hookCacheExisted) $GLOBALS['hook_cache'] = $originalHookCache; else unset($GLOBALS['hook_cache']);
+      if ($termsVariableExisted) variable_set('available_advising_term_ids', $originalTerms); else variable_delete('available_advising_term_ids');
+      if ($postWasArray) $_POST = $originalPost; else unset($_POST);
+      if ($previousPostMd5Existed) $_SESSION['fp_previous_advising_post_md5'] = $previousPostMd5; else unset($_SESSION['fp_previous_advising_post_md5']);
+    }
+  }
 }
 
 

@@ -451,6 +451,20 @@ function student_files_handle_delete($student_id, $fid) {
 
 
 /**
+ * Implements hook_cron.
+ *
+ * Makes sure the student files folder has a protective .htaccess file (see
+ * system_protect_files_directory()), on sites created before it was written.
+ */
+function student_files_cron() {
+  $system_files_path = $GLOBALS["fp_system_settings"]["file_system_path"] ?? "";
+  $files_path = variable_get("student_files_path", "$system_files_path/custom/files/student_files");
+  system_protect_files_directory($files_path, TRUE);
+}
+
+
+
+/**
  * Handles the upload of a file which we assume is located at $_FILES["student_file_upload_file"], or the provided $file array.
  */
 function student_files_handle_upload($student_id, $bool_goto_history_when_done = TRUE, $file = array()) {
@@ -467,6 +481,8 @@ function student_files_handle_upload($student_id, $bool_goto_history_when_done =
   }
   
   $files_path = variable_get("student_files_path", "$system_files_path/custom/files/student_files");
+  // Student files are only downloaded through FlightPath, so the folder must not be served directly.
+  system_protect_files_directory($files_path, TRUE);
   $sub_dir_pattern = variable_get("student_files_sub_dir_pattern", "%year/%student_cwid");
   $filename_pattern = variable_get("student_files_filename_pattern", "%student_cwid.%random.%ext");
   $encryption = variable_get("student_files_encryption", "yes");

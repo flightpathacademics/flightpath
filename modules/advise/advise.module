@@ -1194,24 +1194,48 @@ function advise_user_can_view_advising_session_access_callback() {
 
   if (user_has_permission("view_own_advising_session") || user_has_permission("view_advisee_advising_session")) {
 
-    $advising_session_id = $_REQUEST["advising_session_id"];
-
-    // First, what was the student's CWID associated with that advising_session_id?
-    $res = db_query("SELECT student_id FROM advising_sessions
-                     WHERE advising_session_id = ? ", $advising_session_id);
-    $cur = db_fetch_array($res);
-
-    if (user_has_permission("view_own_advising_session") && $user->cwid == $cur["student_id"]) {
-      return TRUE;
+    // The summary page shows every session in a comma-separated list (see advise_popup_display_summary()),
+    // so every one of them must belong to the user, or to one of their advisees.  The ids are split
+    // the same way the page splits them, and looked up with the same query.
+    $advising_session_id = rtrim(trim((string) ($_REQUEST["advising_session_id"] ?? '')), ",");
+    if (strstr($advising_session_id, ",")) {
+      $session_ids = csv_to_array($advising_session_id);
+    }
+    else {
+      $session_ids = array($advising_session_id);
     }
 
-    if (user_has_permission("view_advisee_advising_session")) {
-      $faculty_advisees = advise_get_advisees();
-      if (in_array($cur["student_id"], $faculty_advisees)) {
-        return TRUE;
+    $faculty_advisees = NULL;
+    $bool_found = FALSE;
+    foreach ($session_ids as $sid) {
+      // What was the student's CWID associated with this advising session?
+      $res = db_query("SELECT student_id FROM advising_sessions
+                       WHERE advising_session_id = ? ", $sid);
+      $cur = db_fetch_array($res);
+      if (!$cur) {
+        // The page shows nothing for an id which does not exist.
+        continue;
       }
+      $bool_found = TRUE;
+
+      if (user_has_permission("view_own_advising_session") && (string) $user->cwid !== '' && $user->cwid == $cur["student_id"]) {
+        continue;
+      }
+
+      if (user_has_permission("view_advisee_advising_session")) {
+        if ($faculty_advisees === NULL) {
+          $faculty_advisees = advise_get_advisees();
+        }
+        if (in_array($cur["student_id"], $faculty_advisees)) {
+          continue;
+        }
+      }
+
+      // This session belongs to someone else.
+      return FALSE;
     }
 
+    return $bool_found;
   }
 
   return FALSE;
@@ -2373,6 +2397,17 @@ function advise_init_advising_variables($bool_ignore_what_if_variables = FALSE) 
     }
   }
 
+  // A student may never choose their own degrees or tracks, not even just for this session (What If, which
+  // uses its own what_if_* variables, is the only place to try others).  So for a student, ignore any
+  // requested or remembered major codes and tracks, and always use the degrees stored for them.
+  if (isset($user->is_student) && $user->is_student == TRUE) {
+    $vars["advising_major_code"] = implode(",", array_keys(fp_get_student_majors($csid, FALSE)));
+    $vars["advising_track_degree_ids"] = "";
+    $vars["advising_update_student_settings_flag"] = "";
+    $_REQUEST["advising_major_code"] = $vars["advising_major_code"];
+    $_REQUEST["advising_track_degree_ids"] = "";
+  }
+
 
 
 
@@ -2763,10 +2798,11 @@ function advise_init_screen() {
     $adv_id_array = $fp->save_advising_session_from_post(0,false);
 
     // Use an fp_goto command here to go to the History screen
-    // Serialize the adv_id_array so we can send it along in our fp_goto command...
-    $adv_id_serialized = serialize($adv_id_array);
+    // Send the adv_id_array (term_id => advising_session_id) along as JSON.  (Never serialize() it: the
+    // History tab reads it back from the URL, and unserialize() must never see request data.)
+    $adv_id_json = json_encode((array) $adv_id_array);
 
-    fp_goto("history", "adv_id_array_serialized=" . urlencode($adv_id_serialized));
+    fp_goto("history", "adv_id_array_json=" . urlencode($adv_id_json));
     return;
 
   }

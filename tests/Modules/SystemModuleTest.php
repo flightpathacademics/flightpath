@@ -225,6 +225,46 @@ class SystemModuleTest extends FlightPathTestCase {
   }
 
   /**
+   * The public-folder variant allows downloads, but still never runs scripts (FP-18).
+   */
+  public function testPublicFilesHtaccessAllowsDownloadsButNoScripts(): void {
+    $rules = system_get_private_htaccess(FALSE);
+
+    $this->assertStringContainsString('Require all granted', $rules);
+    $this->assertStringNotContainsString('Require all denied', $rules);
+    $this->assertStringNotContainsString('Deny from all', $rules);
+    $this->assertStringContainsString('SetHandler FlightPath_Security_Do_Not_Remove_See_SA_2006_006', $rules);
+    $this->assertStringContainsString('<IfModule mod_php.c>', $rules);
+    $this->assertStringContainsString('php_flag engine off', $rules);
+    $this->assertStringContainsString('<IfModule mod_php.c>', system_get_private_htaccess());
+  }
+
+  /**
+   * system_protect_files_directory() writes the .htaccess only into an existing directory which
+   * does not have one, so an administrator's own file is never replaced.
+   */
+  public function testProtectFilesDirectoryWritesOnlyAMissingHtaccess(): void {
+    $dir = sys_get_temp_dir() . '/fp_protect_' . substr(sha1(uniqid('', TRUE)), 0, 10);
+    mkdir($dir);
+
+    try {
+      $this->assertFalse(system_protect_files_directory($dir . '/missing'));
+      $this->assertFalse(file_exists($dir . '/missing'));
+
+      $this->assertTrue(system_protect_files_directory($dir . '/'));
+      $this->assertSame(system_get_private_htaccess(TRUE), file_get_contents($dir . '/.htaccess'));
+
+      file_put_contents($dir . '/.htaccess', "# the administrator's own rules\n");
+      $this->assertTrue(system_protect_files_directory($dir, FALSE));
+      $this->assertSame("# the administrator's own rules\n", file_get_contents($dir . '/.htaccess'));
+    }
+    finally {
+      @unlink($dir . '/.htaccess');
+      @rmdir($dir);
+    }
+  }
+
+  /**
    * Confirms role resolution includes an explicit role and the authenticated or
    * anonymous baseline role used by permission evaluation.
    */
@@ -659,6 +699,64 @@ class SystemModuleTest extends FlightPathTestCase {
   }
 
   /**
+   * Ensures the login form counts wrong passwords (FP-33): the seventh blocks the account,
+   * after which even the right password is refused until the block is lifted, and a
+   * successful login forgets earlier failures.
+   */
+  public function testLoginValidationBlocksAccountAfterTooManyFailures(): void {
+    if (!function_exists('user_flood_login_register_failure')) {
+      require_once __DIR__ . '/../../modules/user/user.module';
+    }
+    $userName = 'flood_login_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    db_query('INSERT INTO users (user_name, cwid, password, is_faculty) VALUES (?, ?, ?, 1)', array($userName, strtoupper($userName), user_hash_password('Right password 1!', 7)));
+    $userId = intval(db_insert_id());
+    $saved = $this->preserveSessionKeys(array('fp_form_errors', 'fp_messages'));
+
+    try {
+      for ($t = 1; $t < USER_FLOOD_LOGIN_MAX_FAILURES; $t++) {
+        $_SESSION['fp_form_errors'] = array();
+        $state = array('values' => array('user' => $userName, 'password' => 'wrong'));
+        system_login_form_validate(array(), $state);
+        $this->assertStringContainsString('could not', $_SESSION['fp_form_errors'][0]['msg']);
+      }
+
+      $_SESSION['fp_form_errors'] = array();
+      $state = array('values' => array('user' => $userName, 'password' => 'wrong'));
+      system_login_form_validate(array(), $state);
+      $this->assertStringContainsString('too many failed login attempts', $_SESSION['fp_form_errors'][0]['msg']);
+      $this->assertTrue(user_flood_login_is_blocked($userId));
+
+      // While blocked, even the right password is refused.
+      $_SESSION['fp_form_errors'] = array();
+      $state = array('values' => array('user' => $userName, 'password' => 'Right password 1!'));
+      system_login_form_validate(array(), $state);
+      $this->assertStringContainsString('too many failed login attempts', $_SESSION['fp_form_errors'][0]['msg']);
+      $this->assertArrayNotHasKey('passed_authentication', $state);
+
+      // Once the block is lifted (as a password reset does), the right password passes, and
+      // forgets the failures before it.
+      user_flood_clear($userId);
+      $_SESSION['fp_form_errors'] = array();
+      $state = array('values' => array('user' => $userName, 'password' => 'wrong'));
+      system_login_form_validate(array(), $state);
+      $this->assertSame(1, intval(db_result(db_query('SELECT COUNT(*) FROM variables WHERE name = ?', array(user_flood_failures_variable_name($userId))))));
+
+      $_SESSION['fp_form_errors'] = array();
+      $state = array('values' => array('user' => $userName, 'password' => 'Right password 1!'));
+      system_login_form_validate(array(), $state);
+      $this->assertFalse(form_has_errors());
+      $this->assertTrue($state['passed_authentication']);
+      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM variables WHERE name = ?', array(user_flood_failures_variable_name($userId))))));
+    }
+    finally {
+      $this->restoreSessionKeys($saved);
+      variable_delete(user_flood_block_variable_name($userId));
+      variable_delete(user_flood_failures_variable_name($userId));
+      db_query('DELETE FROM users WHERE user_id = ?', array($userId));
+    }
+  }
+
+  /**
    * Records which of the given session keys exist and their values.
    *
    * @param array $keys
@@ -980,6 +1078,52 @@ class SystemModuleTest extends FlightPathTestCase {
       if ($inventoryExisted) $GLOBALS['fp_course_inventory'] = $originalInventory; else unset($GLOBALS['fp_course_inventory']);
       if ($flagExisted) $GLOBALS['cache_course_inventory'] = $originalFlag; else unset($GLOBALS['cache_course_inventory']);
       if ($completeExisted) $GLOBALS['fp_course_inventory_is_complete'] = $originalComplete; else unset($GLOBALS['fp_course_inventory_is_complete']);
+    }
+  }
+
+  /**
+   * The cron PHP error report empties its log file only after the email was sent.  When the send
+   * fails (here, SMTP refuses the address) the errors stay in the file for the next cron run.
+   */
+  public function testPhpErrorLogIsKeptWhenTheEmailFails(): void {
+    if (!module_enabled('smtp')) {
+      $this->markTestSkipped('The smtp module is not enabled in the test database.');
+    }
+
+    $originalPath = $GLOBALS['fp_system_settings']['file_system_path'];
+    $hadAddress = array_key_exists('notify_php_error_email_address', $GLOBALS['fp_system_settings']);
+    $originalAddress = $GLOBALS['fp_system_settings']['notify_php_error_email_address'] ?? NULL;
+    // A temporary files folder, so the site's real error log is never touched.
+    $root = sys_get_temp_dir() . '/fp_error_log_' . substr(sha1(uniqid('', TRUE)), 0, 10);
+    mkdir($root . '/custom/files/private', 0777, TRUE);
+    $log = $root . '/custom/files/private/fp_php_errors_to_email_log.txt';
+    file_put_contents($log, "Warning: phpunit test error\n");
+
+    try {
+      $GLOBALS['fp_system_settings']['file_system_path'] = $root;
+      $GLOBALS['fp_system_settings']['notify_php_error_email_address'] = 'not-an-email-address';
+      unset($_SESSION['fp_mail_last_sent_md5']);
+
+      $this->assertFalse(system_email_php_error_log());
+      $this->assertSame("Warning: phpunit test error\n", file_get_contents($log));
+
+      // With no address set, nothing is sent and the file is left alone.
+      $GLOBALS['fp_system_settings']['notify_php_error_email_address'] = '';
+      $this->assertFalse(system_email_php_error_log());
+      $this->assertSame("Warning: phpunit test error\n", file_get_contents($log));
+    }
+    finally {
+      $GLOBALS['fp_system_settings']['file_system_path'] = $originalPath;
+      if ($hadAddress) {
+        $GLOBALS['fp_system_settings']['notify_php_error_email_address'] = $originalAddress;
+      }
+      else {
+        unset($GLOBALS['fp_system_settings']['notify_php_error_email_address']);
+      }
+      @unlink($log);
+      foreach (array('/custom/files/private', '/custom/files', '/custom', '') as $dir) {
+        @rmdir($root . $dir);
+      }
     }
   }
 }

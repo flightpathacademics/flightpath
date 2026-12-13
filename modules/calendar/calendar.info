@@ -1,3 +1,4 @@
 name = Calendar
 description = Appointment calendar system for FlightPath
 core = 7.x
+schema = 1

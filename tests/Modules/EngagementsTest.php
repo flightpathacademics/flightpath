@@ -341,4 +341,21 @@ class EngagementsTest extends FlightPathTestCase {
     $this->assertFalse(engagements_fetch_sms_media('file:///etc/passwd'));
     $this->assertFalse(engagements_fetch_sms_media('https://127.0.0.1/a.jpg'));
   }
+
+  /**
+   * Incoming attachments are never saved under an extension a web server might run, or a browser
+   * might open as a page, even when the sender chose it (FP-18).
+   */
+  public function testIncomingAttachmentExtensionsAreNeverScriptsOrPages(): void {
+    foreach (array('php', 'PHP', 'php7', 'phtml', 'phar', 'html', 'svg', 'js', 'x-php', 'sh', 'asp') as $ext) {
+      $this->assertSame('txt', engagements_get_safe_file_extension($ext), $ext);
+    }
+    foreach (array('pdf', 'jpg', 'png', 'docx', 'csv', 'xml', 'mp4') as $ext) {
+      $this->assertSame($ext, engagements_get_safe_file_extension($ext), $ext);
+    }
+    $this->assertSame('bin', engagements_get_safe_file_extension(''));
+    $this->assertSame('bin', engagements_get_safe_file_extension('../'));
+    $this->assertSame('txt', engagements_get_safe_file_extension('p.h.p'));
+    $this->assertLessThanOrEqual(10, strlen(engagements_get_safe_file_extension(str_repeat('a', 50))));
+  }
 }

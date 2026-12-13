@@ -1,6 +1,12 @@
 FlightPath 7.x Changelog
 ========================
 
+2026-12-13
+  Various new tests added, and various security hardening throughout.  Mostly
+  these have to do with closing possible holes and printable HTML when not explicitly
+  allowed.
+  
+
 2026-12-10
   Added advise_user_can_make_advising_selections() and a new hook,
   hook_advise_user_can_make_advising_selections, which lets a module allow

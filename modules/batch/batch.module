@@ -71,7 +71,7 @@ function batch_ajax_callback($batch_id) {
 
 
   $batch = batch_get($batch_id);
-  if (!$batch || $batch["token"] != batch_get_token()) {
+  if (!batch_token_is_valid($batch)) {
     //  Not allowed!  Bad token.
     header('Content-Type: application/json');
     print json_encode(array("error" => t("An error has occured. You are not allowed to run this batch, or the batch does not exist.")));
@@ -177,7 +177,7 @@ function batch_append_to_batch_file($batch, $content, $filetype = 'csv') {
 function batch_finished_page($batch_id) {
 
   $batch = batch_get($batch_id);
-  if ($batch["token"] != batch_get_token()) {
+  if (!batch_token_is_valid($batch)) {
 
     return "<p>" . t("Sorry, there is a token mismatch or this batch no longer exists.") . "</p>";
   }
@@ -235,7 +235,7 @@ function batch_processing_page($batch_id) {
   $rtn = "";
 
   $batch = batch_get($batch_id);
-  if ($batch["token"] != batch_get_token()) {
+  if (!batch_token_is_valid($batch)) {
     return "<p>" . t("Sorry, there is a token mismatch or this batch no longer exists.") . "</p>";
   }
 
@@ -417,20 +417,41 @@ function batch_get($batch_id) {
 
 
 /**
- * Return a token for this user.
+ * Return a token for this user: it ties a batch to the user and the session which started it.
  *
+ * (User objects keep the user id in ->id.  This used to read ->user_id, which is never set, so
+ * every token was made with 0 and depended on the session alone.)
+ *
+ * @return string
  */
 function batch_get_token() {
   global $user;
 
   $uid = 0;
-  if (isset($user->user_id)) {
-    $uid = $user->user_id;
+  if (is_object($user) && isset($user->id)) {
+    $uid = intval($user->id);
   }
 
   // Return back md5 of user_id + session_id.
   return md5($uid . session_id());
 
+}
+
+
+/**
+ * Returns TRUE if the batch exists and was started in this user's session (its token matches batch_get_token()).
+ *
+ * @param array|bool $batch
+ *   The batch, as returned by batch_get().
+ *
+ * @return bool
+ */
+function batch_token_is_valid($batch) {
+  if (!is_array($batch) || !isset($batch["token"]) || !is_string($batch["token"]) || $batch["token"] === "") {
+    return FALSE;
+  }
+
+  return hash_equals($batch["token"], batch_get_token());
 }
 
 
