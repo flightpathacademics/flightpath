@@ -6,6 +6,8 @@ FlightPath 7.x Changelog
   these have to do with closing possible holes and printable HTML when not explicitly
   allowed.
   
+  Added other tests.
+  
 
 2026-12-10
   Added advise_user_can_make_advising_selections() and a new hook,
