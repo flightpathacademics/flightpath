@@ -813,7 +813,7 @@ function user_edit_attribute_form($user_id = 0, $attribute_name = "") {
   $user_id = intval($user_id);
   if ($user_id === 0) {
     fp_add_message(t("Could not find user."), 'error');
-    return;
+    return $form;
   }
 
   $account = fp_load_user($user_id);
