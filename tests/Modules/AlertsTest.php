@@ -88,4 +88,103 @@ class AlertsTest extends FlightPathTestCase {
     $this->assertArrayHasKey('can_edit_alerts', $permissions);
     $this->assertSame('Administer Alerts Settings', $permissions['administer_alerts']['title']);
   }
+
+  /**
+   * Confirms advisors who opted in to advisee alert emails are emailed only when a new
+   * alert is saved, not when other new content (such as an activity record) is saved for
+   * one of their advisees, and not when an existing alert is saved again.
+   *
+   * The advisor's account is disabled, so fp_mail() logs the attempt to watchdog and then
+   * declines to deliver it, letting the test count emails without sending any.
+   */
+  public function testNewAlertEmailIsSentOnlyForNewAlerts(): void {
+    if (!function_exists('user_set_setting')) {
+      require_once __DIR__ . '/../../modules/user/user.module';
+    }
+    if (!function_exists('advise_get_advisors_for_student')) {
+      require_once __DIR__ . '/../../modules/advise/advise.module';
+    }
+
+    $suffix = substr(sha1(uniqid('', TRUE)), 0, 10);
+    $studentId = 'ALERTSTU' . $suffix;
+    $facultyId = 'ALERTFAC' . $suffix;
+    $email = 'alerts_' . $suffix . '@example.test';
+
+    $emailsSettingExisted = variable_exists('alerts_global_emails_enabled');
+    $originalEmailsSetting = variable_get('alerts_global_emails_enabled', '');
+    variable_set('alerts_global_emails_enabled', 'yes');
+
+    db_query('INSERT INTO users (user_name, cwid, email, is_faculty, is_disabled) VALUES (?, ?, ?, 1, 1)', array('alerts_' . $suffix, $facultyId, $email));
+    $userId = intval(db_insert_id());
+    db_query('INSERT INTO advisor_student (faculty_id, student_id) VALUES (?, ?)', array($facultyId, $studentId));
+    $startWid = intval(db_result(db_query('SELECT MAX(wid) FROM watchdog')));
+
+    try {
+      user_set_setting($userId, 'advisee_alert_send_email', 'yes');
+      unset($GLOBALS['fp_load_user'][$userId]);
+
+      $countEmails = function () use ($startWid, $email) {
+        return intval(db_result(db_query(
+          "SELECT COUNT(*) FROM watchdog WHERE wid > ? AND type = 'fp_mail' AND message LIKE ?",
+          array($startWid, '%' . $email . '%')
+        )));
+      };
+
+      // A new activity record for the advisee: no alert email.
+      alerts_content_save($this->buildContent('activity_record', 'new', 'Activity ' . $suffix, $studentId));
+      $this->assertSame(0, $countEmails());
+
+      // An existing alert saved again: no alert email.
+      alerts_content_save($this->buildContent('alert', 12345, 'Existing alert ' . $suffix, $studentId));
+      $this->assertSame(0, $countEmails());
+
+      // A new alert, before content_save() assigns its cid: one email.
+      alerts_content_save($this->buildContent('alert', 'new', 'New alert ' . $suffix, $studentId));
+      $this->assertSame(1, $countEmails());
+
+      // A new alert flagged with is_new: a second email.
+      $content = $this->buildContent('alert', 12346, 'Flagged alert ' . $suffix, $studentId);
+      $content->is_new = TRUE;
+      alerts_content_save($content);
+      $this->assertSame(2, $countEmails());
+    }
+    finally {
+      db_query("DELETE FROM watchdog WHERE wid > ? AND type IN ('fp_mail', 'fp_mail_not_send') AND (message LIKE ? OR variables LIKE ?)", array($startWid, '%' . $email . '%', '%' . $email . '%'));
+      db_query('DELETE FROM advisor_student WHERE faculty_id = ? AND student_id = ?', array($facultyId, $studentId));
+      db_query('DELETE FROM user_settings WHERE user_id = ?', array($userId));
+      db_query('DELETE FROM users WHERE user_id = ?', array($userId));
+      unset($GLOBALS['fp_load_user'][$userId]);
+
+      if ($emailsSettingExisted) {
+        variable_set('alerts_global_emails_enabled', $originalEmailsSetting);
+      }
+      else {
+        variable_delete('alerts_global_emails_enabled');
+      }
+    }
+  }
+
+  /**
+   * Builds a minimal content object, as content_save() passes it to hook_content_save.
+   *
+   * @param string $type
+   *   The content type.
+   * @param string|int $cid
+   *   The content id, or 'new' for content not yet saved.
+   * @param string $title
+   *   The content title.
+   * @param string $studentId
+   *   The student the content belongs to.
+   *
+   * @return stdClass
+   *   The content object.
+   */
+  private function buildContent(string $type, $cid, string $title, string $studentId): stdClass {
+    $content = new stdClass();
+    $content->type = $type;
+    $content->cid = $cid;
+    $content->title = $title;
+    $content->field__student_id = array('value' => $studentId);
+    return $content;
+  }
 }

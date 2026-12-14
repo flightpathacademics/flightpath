@@ -601,8 +601,11 @@ function alerts_advisees_alerts_form_submit($form, $form_state) {
  */
 function alerts_content_save(&$content) {
 
-  // Is content type alert, and is this a new creation?
-  if ($content->type == 'alert' && (isset($content->is_new) && $content->is_new == TRUE) || $content->cid === 'new') {
+  // Is content type alert, and is this a new creation?  This hook runs before content_save()
+  // assigns the new cid, so a new item still has cid 'new' here.  The type check must apply to
+  // both tests, or every new content item with a student (activity records, engagements, etc.)
+  // would email advisors about a "new alert".
+  if ($content->type == 'alert' && ((isset($content->is_new) && $content->is_new == TRUE) || $content->cid === 'new')) {
 
     $student_id = trim($content->field__student_id['value'] ?? '');
     if ($student_id == '') {
