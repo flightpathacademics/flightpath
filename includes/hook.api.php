@@ -568,37 +568,6 @@ function hook_update($old_schema, $new_schema) {
 
 
 
-
-/**
- * Handle needed database updates when user updates a module.
- *
- * Modules can specify which schema their tables are using in their .info file.
- * if the module, in a later version, changes the table it writes to, it should increment
- * the schema number, whic causes the user to be notified (on the modules page) that they need
- * to run the DB updates.
- *
- * When the DB updates are run, every module implementing this function will be called
- * (it is expected to be in a .install file, instead of the .module file, though both get
- * included by the system first).
- *
- * In this function, the developer can see what schema they are coming FROM, and make table
- * or other alterations based on that information.
- *
- * @param $old_schema
- *    This will be the schema value we are upgrading FROM. Ex: 0, 1, 17, etc.
- * @param $new_schema
- *    This is the new schema value in the module's .info file, that
- *    we are upgrading to.  Ex: 2, 18, etc.
- *
- */
-function hook_update($old_schema, $new_schema) {
-  if ($new_schema < 4) {
-    db_query("ALTER TABLE my_example_table ...... ");
-  }
-}
-
-
-
 /**
  * Allows each module to perform actions when the cache is cleared.
  *
