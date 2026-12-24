@@ -411,33 +411,15 @@ function draw_menu_items($menu_array) {
     }
 
 
-    // Javascript settings...  (I know this would be better as a recursive function.  For now,
-    // you can have up to 3 layers deep.  Sorry for it looking so ugly.
+    // Javascript settings...
     $page_extra_js_settings .= "var FlightPath = new Object();   \n";
     $page_extra_js_settings .= " FlightPath.settings = new Object();   \n";
-    foreach ($GLOBALS["fp_extra_js_settings"] as $key => $val) {
-      if (is_array($val)) {
-        $page_extra_js_settings .= "FlightPath.settings.$key = new Array();  \n";
-        foreach ($val as $k => $v) {
-          if (is_array($v)) {
-            $page_extra_js_settings .= "FlightPath.settings.$key" . "['" . "$k'] = new Array();  \n";
-            foreach ($v as $kk => $vv) {
-              $page_extra_js_settings .= "FlightPath.settings.$key" . "['" . "$k']['$kk'] = '$vv';  \n";
-            }
-          }
-          else {
-            $page_extra_js_settings .= "FlightPath.settings.$key" . "['" . "$k'] = '$v';  \n";
-          }
-        }
-      }
-      else {
-        $page_extra_js_settings .= "FlightPath.settings.$key = '$val';  \n";
-      }
-    }
+    $page_extra_js_settings .= $this->get_js_settings_code($GLOBALS["fp_extra_js_settings"] ?? array());
 
     // Scrolling somewhere?  Add it to the page_on_load...
     if (trim($page_scroll_top != "")) {
-      $page_on_load .= " scrollTo(0, $page_scroll_top);";
+      // This may come from the URL, so make sure it is only ever a number.
+      $page_on_load .= " scrollTo(0, " . intval($page_scroll_top) . ");";
     }
 
 
@@ -554,6 +536,37 @@ function draw_menu_items($menu_array) {
 
   } // output_to_browser
 
+
+  /**
+   * Returns the Javascript code which assigns our settings (see fp_add_js()) to the FlightPath.settings object.
+   *
+   * Settings can contain values from the URL, and this code is printed inside of a <script> tag.  So, every name and
+   * value is encoded, to make sure it cannot end its string or the <script> tag.
+   *
+   * @param array $settings
+   *   Values may be other arrays.  Anything else will be a string in Javascript.
+   * @param string $js_name
+   *   The Javascript object or array we are adding the settings to.
+   *
+   * @return string
+   */
+  function get_js_settings_code($settings, $js_name = "FlightPath.settings") {
+    $rtn = "";
+    $flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
+
+    foreach ($settings as $key => $val) {
+      $item = $js_name . "[" . json_encode((string) $key, $flags) . "]";
+      if (is_array($val)) {
+        $rtn .= "$item = new Array();  \n";
+        $rtn .= $this->get_js_settings_code($val, $item);
+      }
+      else {
+        $rtn .= "$item = " . json_encode((string) $val, $flags) . ";  \n";
+      }
+    }
+
+    return $rtn;
+  }
 
 
   /**

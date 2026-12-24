@@ -404,6 +404,43 @@ $system_settings["cron_security_token"] = "%CRON_SECURITY_TOKEN%";
 $GLOBALS["encryption_key_string"] = "%ENCRYPTION_KEY_STRING%";
 
 
+////////////////////////////////////
+// *** Allow FlightPath in an iframe? (optional) ***
+////////////////////////////////////
+// An iframe is a way for one web page to display another web page inside of it.  By default, other websites are NOT
+// allowed to display FlightPath in an iframe.  This protects your users, since a malicious website could use an iframe to
+// trick them into clicking on something in FlightPath without realizing it.
+//
+// If you would like a website you trust (for example, your school portal) to display FlightPath in an iframe, remove
+// the two slashes from the beginning of the 3 lines of code below, and enter the address of that website.
+//
+// How to enter addresses:
+//   - Put each address on its own line, inside of quotes, with a comma after it.
+//   - Enter the address of the OTHER website, not the address of FlightPath.
+//   - Begin with https:// (or http:// if the website does not support https), followed by the domain name.
+//   - Do not enter anything after the domain name, except for a port number if the address has one.
+//   - To allow every subdomain, begin the domain name with an asterisk and a period.  This does not include the
+//     domain by itself, which would need its own line.
+//
+// Examples:
+//   "https://portal.example.edu",
+//   "https://portal.example.edu:8443",   (with a port number)
+//   "https://*.example.edu",             (all subdomains of example.edu)
+// Not valid (these will be ignored):
+//   "portal.example.edu",                (missing https://)
+//   "https://portal.example.edu/home",   (has a page after the domain name)
+//
+// Note: If the other website does not share the same main domain as FlightPath (ex: example.edu), the web browser may
+// not let users log in to FlightPath from within the iframe.
+//
+// The popup dialogs within FlightPath always work, and do not need to be entered here.
+// If you are unsure what to do, leave this section alone.
+
+// $system_settings["iframe_allowed_sites"] = array(
+//   "https://portal.example.edu",
+// );
+
+
 ////////////////////////////////////////////
 /// *** Custom Settings? ***             ///
 ////////////////////////////////////////////

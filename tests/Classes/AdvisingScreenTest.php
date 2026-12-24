@@ -402,6 +402,95 @@ class AdvisingScreenTest extends FlightPathTestCase
   }
 
 
+  /**
+   * Verify that Javascript settings cannot end their string or the script tag
+   * they are printed in, and that Javascript still receives the same values.
+   */
+  public function testJsSettingsCodeEncodesNamesAndValues()
+  {
+    $screen = new AdvisingScreen("", null, "not_advising");
+    $attack = "x'\"\\;</script><script>alert(1)</script><!-- &\n";
+
+    $code = $screen->get_js_settings_code([
+      "currentStudentId" => $attack,
+      $attack => "name",
+      "nested" => ["a" => $attack, "deeper" => [$attack, ["b" => $attack]]],
+      "bad_utf8" => "a\xFFb",
+      "number" => 2,
+      "yes" => TRUE,
+      "no" => FALSE,
+      "empty" => NULL,
+    ]);
+
+    foreach (["<", ">", "&", "'", "alert(1)\n"] as $unsafe) {
+      $this->assertStringNotContainsString($unsafe, $code);
+    }
+
+    // Read the assignments back, the way a browser would.
+    $values = [];
+    foreach (explode("\n", trim($code)) as $line) {
+      $found = preg_match('/^FlightPath\.settings((?:\["(?:[^"\\\\]|\\\\.)*"\])+) = (new Array\(\)|"(?:[^"\\\\]|\\\\.)*");\s*$/', $line, $matches);
+      $this->assertSame(1, $found, "Not a simple assignment: $line");
+      $name = join("|", json_decode(str_replace("][", ",", $matches[1])));
+      $values[$name] = ($matches[2] === "new Array()") ? [] : json_decode($matches[2]);
+    }
+
+    $this->assertSame($attack, $values["currentStudentId"]);
+    $this->assertSame("name", $values[$attack]);
+    $this->assertSame([], $values["nested"]);
+    $this->assertSame($attack, $values["nested|a"]);
+    $this->assertSame($attack, $values["nested|deeper|0"]);
+    $this->assertSame($attack, $values["nested|deeper|1|b"]);
+    $this->assertSame("a\u{FFFD}b", $values["bad_utf8"]);
+
+    // Page scripts compare these as strings, so they must stay strings.
+    $this->assertSame("2", $values["number"]);
+    $this->assertSame("1", $values["yes"]);
+    $this->assertSame("", $values["no"]);
+    $this->assertSame("", $values["empty"]);
+  }
+
+
+  /**
+   * Verify that values from the URL cannot add Javascript to a page.
+   */
+  public function testOutputToBrowserEncodesRequestValuesInScript()
+  {
+    $attack = "x</script><script>alert(1)</script>";
+    $hadSettings = array_key_exists("fp_extra_js_settings", $GLOBALS);
+    $originalSettings = $GLOBALS["fp_extra_js_settings"] ?? NULL;
+
+    try {
+      $_REQUEST = ["q" => "login"];
+      fp_add_js(["currentStudentId" => $attack], "setting");
+
+      $screen = new AdvisingScreen("", null, "not_advising");
+      $screen->page_scroll_top = "0);alert(2);(0";
+
+      ob_start();
+      try {
+        $screen->output_to_browser();
+      }
+      finally {
+        $output = ob_get_clean();
+      }
+
+      $this->assertStringContainsString('FlightPath.settings["currentStudentId"] = "x\u003C', $output);
+      $this->assertStringNotContainsString("<script>alert(1)", $output);
+      $this->assertStringContainsString("scrollTo(0, 0);", $output);
+      $this->assertStringNotContainsString("alert(2)", $output);
+    }
+    finally {
+      if ($hadSettings) {
+        $GLOBALS["fp_extra_js_settings"] = $originalSettings;
+      }
+      else {
+        unset($GLOBALS["fp_extra_js_settings"]);
+      }
+    }
+  }
+
+
 }
 
 

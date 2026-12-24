@@ -1176,6 +1176,78 @@ function fp_no_html_xss($string) {
 }
 
 
+/**
+ * Checks the address of a website which may display FlightPath in an iframe, and returns it in the format
+ * needed by fp_get_frame_ancestors_header().
+ *
+ * An address is http:// or https://, a domain name, and optionally a port number.  The domain may begin with "*."
+ * to mean all of its subdomains.  Ex:  https://portal.example.edu, https://portal.example.edu:8443, https://*.example.edu
+ *
+ * @param string $address
+ *
+ * @return string|bool
+ *   The address, in lowercase and without a trailing slash.  Returns FALSE if it is not valid.
+ */
+function fp_get_iframe_site_address($address) {
+  if (!is_string($address)) {
+    return FALSE;
+  }
+
+  $address = strtolower(trim($address));
+
+  // Only letters, numbers, dashes, and periods are allowed in the domain.  This goes into an HTTP header, where characters
+  // like spaces, semicolons, and line breaks have special meaning.
+  $label = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?';
+  if (!preg_match("~^(https?://)(\\*\\.)?($label(?:\\.$label)*)(?::([0-9]{1,5}))?/?$~D", $address, $matches)) {
+    return FALSE;
+  }
+
+  $protocol = $matches[1];
+  $wildcard = $matches[2];
+  $domain = $matches[3];
+  $port = $matches[4] ?? '';
+
+  // Do not allow a wildcard for an entire top-level domain.  Ex: https://*.edu
+  if ($wildcard != '' && strpos($domain, '.') === FALSE) {
+    return FALSE;
+  }
+
+  if ($port != '') {
+    if (intval($port) < 1 || intval($port) > 65535) {
+      return FALSE;
+    }
+    $port = ':' . intval($port);
+  }
+
+  return $protocol . $wildcard . $domain . $port;
+}
+
+
+/**
+ * Returns the HTTP header which tells the browser which websites may display FlightPath in an iframe.
+ *
+ * FlightPath itself is always allowed, since our popup dialogs are iframes.
+ *
+ * @param array $allowed_sites
+ *   Addresses of other websites to allow.  Any which are not valid are skipped.  This normally comes from
+ *   $system_settings["iframe_allowed_sites"], in settings.php.
+ *
+ * @return string
+ */
+function fp_get_frame_ancestors_header($allowed_sites = array()) {
+  $sources = array("'self'");
+
+  foreach ((array) $allowed_sites as $site) {
+    $address = fp_get_iframe_site_address($site);
+    if ($address && !in_array($address, $sources)) {
+      $sources[] = $address;
+    }
+  }
+
+  return "Content-Security-Policy: frame-ancestors " . join(" ", $sources);
+}
+
+
 
 
 // From: https://gist.github.com/hubgit/1322324

@@ -63,7 +63,7 @@ header("Cache-control: no-cache, no-store, must-revalidate");  // HTTP 1.1
 header("Pragma: no-cache");  // HTTP 1.0
 header("X-XSS-Protection: 1");
 header("Expires: Sat, 26 Jul 1997 05:00:00 GMT");  // Date in the past, to ensure it expires when we close the browser.
-header('X-Frame-Options: SAMEORIGIN');  // No iframes except from the same website origins.
+header("Content-Security-Policy: frame-ancestors 'self'");  // No iframes except from the same website origin.  See below, after bootstrap.inc.
 
 
 // If the user is requesting a "clean URLs" check, display a simple success message.
@@ -82,6 +82,12 @@ if (!file_exists("custom/settings.php")) {
 
 
 require_once("bootstrap.inc");
+
+// Now that settings.php is loaded, allow any other websites it says may display FlightPath in an iframe.
+// This replaces the frame-ancestors header sent above.
+if (!empty($GLOBALS["fp_system_settings"]["iframe_allowed_sites"])) {
+  header(fp_get_frame_ancestors_header($GLOBALS["fp_system_settings"]["iframe_allowed_sites"]));
+}
 
 
 // For development reasons only:

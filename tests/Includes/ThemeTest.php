@@ -475,6 +475,43 @@ class ThemeTest extends FlightPathTestCase
     $this->assertStringNotContainsString('token=', $html);
   }
 
+  /**
+   * Verifies that request values in the sort links cannot break out of the href attribute.
+   */
+  public function testThemeTableHeaderSortableEscapesRequestValues()
+  {
+    $headers = [['label' => 'Name', 'field' => 'name']];
+    $attack = 'A"><script>x</script>';
+
+    foreach (['', 'name'] as $fsort) {
+      $_GET = ['q' => 'test/' . $attack, 'filter' => $attack, 'fsort' => $fsort];
+      $_REQUEST = $_GET + ['current_student_id' => $attack];
+
+      $result = theme_table_header_sortable($headers, 'test');
+
+      $this->assertStringNotContainsString('<script', $result);
+      $this->assertStringNotContainsString('A">', $result);
+      $this->assertSame(1, substr_count($result, '<a '));
+      $this->assertStringContainsString('&filter=' . rawurlencode($attack), $result);
+      $this->assertStringContainsString('&current_student_id=' . rawurlencode($attack), $result);
+    }
+  }
+
+  /**
+   * Verifies that ordinary values are still kept in the sort links.
+   */
+  public function testThemeTableHeaderSortableKeepsOrdinaryRequestValues()
+  {
+    $_GET = ['q' => 'admin-tools/content', 'filter' => 'page_type'];
+    $_REQUEST = $_GET + ['current_student_id' => '10035744'];
+
+    $result = theme_table_header_sortable([['label' => 'Name', 'field' => 'name']], 'test');
+
+    $this->assertStringContainsString('admin-tools/content', $result);
+    $this->assertStringContainsString('fsort=name&fsortdir=ASC&filter=page_type&current_student_id=10035744"', $result);
+  }
+
+
 
 
 

@@ -2086,6 +2086,54 @@ class MiscTest extends FlightPathTestCase
     }
   }
 
+  /**
+   * Verifies which website addresses may be used in the frame-ancestors header.
+   */
+  public function testFpGetIframeSiteAddress()
+  {
+    $valid = [
+      'https://portal.example.edu' => 'https://portal.example.edu',
+      "  HTTPS://Portal.Example.edu/ \r" => 'https://portal.example.edu',
+      'http://localhost' => 'http://localhost',
+      'https://portal.example.edu:8443' => 'https://portal.example.edu:8443',
+      'https://*.example.edu' => 'https://*.example.edu',
+    ];
+    foreach ($valid as $address => $expected) {
+      $this->assertSame($expected, fp_get_iframe_site_address($address));
+    }
+
+    $invalid = [
+      '', '*', 'https://', 'https://*', 'https://*.edu', 'https:', 'portal.example.edu', "'self'",
+      'https://portal.example.edu/home', 'https://portal.example.edu?a=b', 'https://portal.example.edu:0',
+      'https://portal.example.edu:70000', 'https://user@example.edu', 'https://a.example.edu https://b.example.edu',
+      'https://a.example.edu,https://b.example.edu', 'https://example.edu; script-src *', "https://example.edu\nX-Test: 1",
+      'https://-example.edu', 'https://example..edu', 'javascript:alert(1)',
+    ];
+    foreach ($invalid as $address) {
+      $this->assertFalse(fp_get_iframe_site_address($address), "Should not be valid: $address");
+    }
+  }
+
+  /**
+   * Verifies that the frame-ancestors header always allows FlightPath, and skips anything not valid.
+   */
+  public function testFpGetFrameAncestorsHeader()
+  {
+    $default = "Content-Security-Policy: frame-ancestors 'self'";
+
+    $this->assertSame($default, fp_get_frame_ancestors_header());
+    $this->assertSame($default, fp_get_frame_ancestors_header(NULL));
+    $this->assertSame($default, fp_get_frame_ancestors_header(['*', 'example.edu; script-src *', NULL, ['https://a.example.edu']]));
+    $this->assertSame(
+      $default . ' https://portal.example.edu https://*.example.org',
+      fp_get_frame_ancestors_header(['https://portal.example.edu', '', 'bad address', 'https://portal.example.edu/', 'https://*.example.org'])
+    );
+
+    // A single address, not in an array, also works.
+    $this->assertSame($default . ' https://portal.example.edu', fp_get_frame_ancestors_header('https://portal.example.edu'));
+  }
+
+
 
 
 

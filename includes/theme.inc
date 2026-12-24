@@ -27,8 +27,12 @@ function theme_table_header_sortable($headers = array(), $element_id = "default"
   // Is there a "current student id" being specified in the URL? If so, let's keep it in our links.
   $csid = fp_trim(@$_REQUEST['current_student_id']);
   if ($csid) {
-    $csid = "&current_student_id=$csid";
+    // Encoded, because l() does not escape the query string.
+    $csid = "&current_student_id=" . rawurlencode($csid);
   }
+
+  // l() does not escape the path, either.
+  $path = fp_no_html_xss((string) ($_GET['q'] ?? ''));
 
   $rtn = "";
   $link = '';
@@ -37,7 +41,7 @@ function theme_table_header_sortable($headers = array(), $element_id = "default"
   $filter = trim((string) @$_GET['filter']); // if there is an existing filter we need to preserve.
   $filter_line = "";
   if ($filter) {
-    $filter_line = "&filter=" . $filter;
+    $filter_line = "&filter=" . rawurlencode($filter);
   }
 
   foreach ($headers as $header) {
@@ -82,13 +86,13 @@ function theme_table_header_sortable($headers = array(), $element_id = "default"
       // Scenario #1:
       // We have never clicked this item before.  The link should be for THIS field, and for its "new_fsortdir"
       if ($current_fsort != $field) {
-        $link = l($label, $_GET['q'], "fsort=$field&fsortdir=$new_fsortdir" . $filter_line . $csid);
+        $link = l($label, $path, "fsort=$field&fsortdir=$new_fsortdir" . $filter_line . $csid);
       }
 
       // Scenario #2:
       // We have just recently clcked this item.  We want to REVERSE the sort direction
       if ($current_fsort == $field) {
-        $link = l($label, $_GET['q'], "fsort=$field&fsortdir=$opposite_fsortdir" . $filter_line . $csid);
+        $link = l($label, $path, "fsort=$field&fsortdir=$opposite_fsortdir" . $filter_line . $csid);
       }
 
 

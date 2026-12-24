@@ -1,6 +1,10 @@
 FlightPath 7.x Changelog
 ========================
 
+2026-12-24
+  Added ability to set which sites are allowed to show FlightPath within an iframe.
+  
+
 2026-12-13
   Various new tests added, and various security hardening throughout.  Mostly
   these have to do with closing possible holes and printable HTML when not explicitly
