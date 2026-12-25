@@ -1125,8 +1125,9 @@ function fp_get_public_ip_address_for_host($host, $allowed_hosts = array()) {
  * @param int $port
  * @param bool $bool_https
  * @param float $timeout
- * @param int $errno
- * @param string $errstr
+ * @param int|null $errno
+ *   This and $errstr are set to what went wrong, if we could not connect.
+ * @param string|null $errstr
  *
  * @return resource|false
  */
