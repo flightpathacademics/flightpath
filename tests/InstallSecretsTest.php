@@ -111,4 +111,14 @@ class InstallSecretsTest extends FlightPathTestCase {
     $this->assertStringNotContainsString('$token != ', $source);
   }
 
+  /**
+   * New settings files explain how to allow calendar feeds from the school's own network, but do not allow any.
+   */
+  public function testSettingsTemplateDescribesPrivateCalendarServers(): void {
+    $source = $this->getRootFileSource('install.php');
+
+    $this->assertStringContainsString('// $system_settings["calendar_private_feed_hosts"] = array(', $source);
+    $this->assertDoesNotMatchRegularExpression('/^\s*\$system_settings\["calendar_private_feed_hosts"\]/m', $source);
+  }
+
 }

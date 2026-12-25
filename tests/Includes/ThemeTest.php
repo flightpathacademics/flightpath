@@ -557,4 +557,28 @@ class ThemeTest extends FlightPathTestCase
     }
   }
 
+  /**
+   * Tab links are built from the address of the page, so its parts must not be able to add anything to the page.
+   */
+  public function testTabLinksEncodeValuesFromTheAddress()
+  {
+    $attack = "5'\"><script>x</script>";
+    $_GET = ['q' => 'content/' . $attack . '/edit'];
+    $_REQUEST = $_GET;
+    $GLOBALS['current_student_id'] = $attack;
+
+    $page = [
+      'path' => 'content/' . $attack . '/edit',
+      'router_item' => ['path' => 'content/%/edit', 'tab_family' => 'content', 'tab_parent' => '', 'page_settings' => []],
+    ];
+    $tabs = fp_build_tab_array($page);
+    unset($GLOBALS['current_student_id']);
+
+    // The active tab does not have a link, but the others do.
+    $links = implode(' ', array_column($tabs, 'href'));
+    $this->assertStringContainsString(rawurlencode($attack), $links);
+    $this->assertStringNotContainsString('<script', $links);
+    $this->assertStringNotContainsString("5'", $links);
+  }
+
 }

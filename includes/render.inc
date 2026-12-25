@@ -945,7 +945,7 @@ function fp_render_element($name, $element, $use_session_submission_values_for_c
 
       if (is_array($val)) {
         // We need to establish an optgroup and then descend one level.
-        $rtn .= "<optgroup label='" . htmlentities($key) . "'>";
+        $rtn .= "<optgroup label='" . htmlentities($key, ENT_QUOTES) . "'>";
         foreach ($val as $k => $v) {
           $selected = "";
           if ($value == $k) {

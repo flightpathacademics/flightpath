@@ -6,6 +6,14 @@
  * is primarily for managing what those pages are.
  */
 
+// The folder (within this module) which has the TinyMCE library.  The version is part of the name, so that browsers do not
+// mix files they saved from an older version with the new ones.
+define('TINYMCE_LIBRARY_FOLDER', 'lib/tinymce-8.12.0');
+
+
+/**
+ * Implementation of hook_init
+ */
 function tinymce_init() {
   global $user;
   
@@ -45,11 +53,9 @@ function tinymce_init() {
   if ($bool_activate) {
     fp_add_js(array("tinymceModulePath" => fp_get_module_path("tinymce")), "setting");  
     
-    $toolbar = variable_get("tinymce_toolbar", "bold italic underline | cut copy paste | undo redo | alignleft aligncenter | bullist numlist outdent indent | link unlink | removeformat");
+    fp_add_js(array("tinymceToolbar" => tinymce_get_toolbar()), "setting");
     
-    fp_add_js(array("tinymceToolbar" => $toolbar), "setting");
-    
-    fp_add_js(fp_get_module_path("tinymce") . "/lib/tinymce/js/tinymce/tinymce.min.js");
+    fp_add_js(fp_get_module_path("tinymce") . "/" . TINYMCE_LIBRARY_FOLDER . "/tinymce.min.js");
         
     fp_add_js(fp_get_module_path("tinymce") . "/js/tinymce_module.js");
     
@@ -57,6 +63,30 @@ function tinymce_init() {
     $GLOBALS["tinymce_active"] = TRUE;
   }
    
+}
+
+
+/**
+ * Returns the toolbar buttons to display, from our settings.
+ *
+ * Some buttons were renamed after TinyMCE 5, so if the setting has any of the old names, they are replaced.
+ *
+ * @return string
+ */
+function tinymce_get_toolbar() {
+  $toolbar = (string) variable_get("tinymce_toolbar", "bold italic underline | cut copy paste | undo redo | alignleft aligncenter | bullist numlist outdent indent | link unlink | removeformat");
+
+  $new_names = array(
+    "formatselect" => "blocks",
+    "fontselect" => "fontfamily",
+    "fontsizeselect" => "fontsize",
+    "styleselect" => "styles",
+  );
+  foreach ($new_names as $old => $new) {
+    $toolbar = preg_replace('/\b' . $old . '\b/', $new, $toolbar);
+  }
+
+  return $toolbar;
 }
 
 

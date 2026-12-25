@@ -304,6 +304,14 @@ function content_public_files_form() {
   // Did we receive a request to delete a file?
   if (isset($_GET['del']) && is_numeric($_GET['del'])) {
     $del_fid = intval($_GET['del']);
+
+    // Deleting by GET link, so there must be a token in the URL.
+    if (!fp_token_is_valid($_GET['token'] ?? '', "admin-tools/content/files/delete/$del_fid")) {
+      fp_add_expired_token_message();
+      fp_goto("admin-tools/content/files");
+      return $form;
+    }
+
     $del_file = content_get_uploaded_file($del_fid);
 
     // Make sure the file is a "public" file.
@@ -408,7 +416,7 @@ function content_public_files_form() {
     $rel = base_path() . "/custom/files/content_uploads/public_uploads/$url_filename";
     $absolute_link = "<a href='$abs' title='Link to file' class='abs-link' target='_blank'><i class='fa fa-link'></i></a>";
 
-    $del_link = fp_get_js_confirm_link("Are you sure you want to delete this file?\\n\\nThis action cannot be undone.", "window.location=\"" . fp_url("admin-tools/content/files", "del=$cur->fid") . "\";", "<i class='fa fa-remove' title='" . t("Delete?") . "'></i>", "delete-link");
+    $del_link = fp_get_js_confirm_link("Are you sure you want to delete this file?\\n\\nThis action cannot be undone.", "window.location=\"" . fp_url("admin-tools/content/files", "del=$cur->fid&token=" . fp_get_token("admin-tools/content/files/delete/$cur->fid")) . "\";", "<i class='fa fa-remove' title='" . t("Delete?") . "'></i>", "delete-link");
 
     $html .= "<tr class='row-$pol'>
                 <td valign='top'>$del_link</td>

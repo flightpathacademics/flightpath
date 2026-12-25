@@ -62,7 +62,7 @@ class SystemModuleTest extends FlightPathTestCase {
   public function testMenuRequiresTokensForStateChangingAdminLinks(): void {
     $items = system_menu();
 
-    foreach (array('admin-tools/clear-cache', 'admin/config/run-cron', 'admin/config/clear-menu-cache') as $path) {
+    foreach (array('admin-tools/clear-cache', 'admin/config/run-cron', 'admin/config/clear-menu-cache', 'system/uninstall-module') as $path) {
       $this->assertTrue(!empty($items[$path]['page_settings']['token_required']), "$path should require a token.");
     }
 
@@ -544,6 +544,7 @@ class SystemModuleTest extends FlightPathTestCase {
       $this->assertTrue(form_has_errors());
     }
     finally {
+      variable_delete('user_flood_event_mfa_code_' . $userId);
       $this->restoreSessionKeys($saved);
     }
   }
@@ -620,6 +621,7 @@ class SystemModuleTest extends FlightPathTestCase {
       $this->assertTrue(form_has_errors());
     }
     finally {
+      variable_delete('user_flood_event_mfa_code_' . $userId);
       $this->restoreSessionKeys($saved);
     }
   }
@@ -724,7 +726,7 @@ class SystemModuleTest extends FlightPathTestCase {
       $state = array('values' => array('user' => $userName, 'password' => 'wrong'));
       system_login_form_validate(array(), $state);
       $this->assertStringContainsString('too many failed login attempts', $_SESSION['fp_form_errors'][0]['msg']);
-      $this->assertTrue(user_flood_login_is_blocked($userId));
+      $this->assertFalse(user_flood_login_begin($userId));
 
       // While blocked, even the right password is refused.
       $_SESSION['fp_form_errors'] = array();
@@ -1124,6 +1126,83 @@ class SystemModuleTest extends FlightPathTestCase {
       foreach (array('/custom/files/private', '/custom/files', '/custom', '') as $dir) {
         @rmdir($root . $dir);
       }
+    }
+  }
+
+  /**
+   * With a login whitelist, an account without an email address is not let in just because the address is blank.
+   */
+  public function testLoginWhitelistRefusesAccountsWithoutAnEmail(): void {
+    if (!function_exists('user_flood_login_register_failure')) {
+      require_once __DIR__ . '/../../modules/user/user.module';
+    }
+    $userName = 'whitelist_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    db_query('INSERT INTO users (user_name, cwid, email, password, is_faculty) VALUES (?, ?, ?, ?, 1)', array($userName, strtoupper($userName), '', user_hash_password('Right password 1!', 7)));
+    $userId = intval(db_insert_id());
+    $saved = $this->preserveSessionKeys(array('fp_form_errors', 'fp_messages'));
+    $savedList = $GLOBALS['fp_system_settings']['user_whitelist'] ?? NULL;
+
+    try {
+      foreach (array('someone_else' => FALSE, "someone_else\n" . $userName => TRUE) as $list => $allowed) {
+        $GLOBALS['fp_system_settings']['user_whitelist'] = $list;
+        $_SESSION['fp_form_errors'] = array();
+        $state = array('values' => array('user' => $userName, 'password' => 'Right password 1!'));
+        system_login_form_validate(array(), $state);
+        $this->assertSame($allowed, !empty($state['passed_authentication']), $list);
+      }
+    }
+    finally {
+      $this->restoreSessionKeys($saved);
+      $GLOBALS['fp_system_settings']['user_whitelist'] = $savedList;
+      db_query('DELETE FROM users WHERE user_id = ?', array($userId));
+    }
+  }
+
+  /**
+   * Logging in again gives the user a new MFA code, but not an endless number of tries:
+   * the account's codes are counted across logins, until the right one is entered.
+   */
+  public function testMfaCodesAreLimitedAcrossLogins(): void {
+    $userId = random_int(800000000, 899999999);
+    $saved = $this->preserveSessionKeys(array('mfa__form_state_db_row', 'mfa__code', 'fp_form_errors', 'fp_messages'));
+    $enterCode = function ($right) use ($userId) {
+      // Each try is a new login, so the count kept in the session starts over.
+      $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
+      $_SESSION['fp_form_errors'] = array();
+      $code = system_mfa_create_code();
+      if (!$right) {
+        $code = ($code === '123456') ? '654321' : '123456';
+      }
+      system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => $code)));
+      return !form_has_errors();
+    };
+
+    try {
+      $this->assertSame(10, USER_FLOOD_MFA_MAX_CODES);
+
+      // The right code forgets the wrong ones before it.
+      for ($t = 0; $t < USER_FLOOD_MFA_MAX_CODES - 1; $t++) {
+        $this->assertFalse($enterCode(FALSE));
+      }
+      $this->assertTrue($enterCode(TRUE));
+      $this->assertTrue(user_flood_allow_event($userId, 'mfa_code', 1, USER_FLOOD_MFA_WINDOW, FALSE));
+
+      // After too many wrong codes, even the right one is refused, and the login ends.
+      for ($t = 0; $t < USER_FLOOD_MFA_MAX_CODES; $t++) {
+        $this->assertFalse($enterCode(FALSE));
+      }
+      $this->assertFalse($enterCode(TRUE));
+      $this->assertStringContainsString('Too many validation codes', $_SESSION['fp_form_errors'][0]['msg']);
+      $this->assertStringContainsString('60 minutes', $_SESSION['fp_form_errors'][0]['msg']);
+      $this->assertArrayNotHasKey('mfa__code', $_SESSION);
+      $this->assertArrayNotHasKey('mfa__form_state_db_row', $_SESSION);
+
+      variable_delete('user_flood_event_mfa_code_' . $userId);
+      $this->assertTrue($enterCode(TRUE));
+    }
+    finally {
+      variable_delete('user_flood_event_mfa_code_' . $userId);
+      $this->restoreSessionKeys($saved);
     }
   }
 }

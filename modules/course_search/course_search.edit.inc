@@ -17,9 +17,10 @@ function course_search_edit_course_details_form() {
 
   fp_add_css(fp_get_module_path("course_search") . "/css/course_search_style.css");
   $weight = 0;
-  $course_id = $_REQUEST["course_id"];
-  $subject_id = $_REQUEST["subject_id"];
-  $course_num = $_REQUEST["course_num"];
+  $course_id = fp_clean_id($_REQUEST["course_id"] ?? "");
+  $subject_id = fp_trim($_REQUEST["subject_id"] ?? "");
+  $course_num = fp_trim($_REQUEST["course_num"] ?? "");
+  $disp_course = fp_no_html_xss("$subject_id $course_num");
 
   $db = get_global_database_handler();
   $school_id = $db->get_school_id_for_course_id($course_id);
@@ -34,10 +35,10 @@ function course_search_edit_course_details_form() {
   $school_code = "School #" . $school_id;
   if (module_enabled("schools")) {
     $school_code = schools_get_school_code_for_id($school_id);
-    fp_set_title(t("Edit Course Info for @course - School @school", array("@course" => "$subject_id $course_num", "@school" => $school_code)));
+    fp_set_title(t("Edit Course Info for @course - School @school", array("@course" => $disp_course, "@school" => $school_code)));
   }
   else {
-    fp_set_title(t("Edit Course Info for @course", array("@course" => "$subject_id $course_num")));
+    fp_set_title(t("Edit Course Info for @course", array("@course" => $disp_course)));
   }
 
 

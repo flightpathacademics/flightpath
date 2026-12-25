@@ -480,4 +480,54 @@ class CommentsTest extends FlightPathTestCase {
       array(self::COMMENT_ID_START, self::COMMENT_ID_END, self::TEST_STUDENT_ID)
     );
   }
+
+  /**
+   * Only basic formatting is kept in a comment, and the comment's type is escaped.
+   */
+  public function testRenderCommentRemovesScripts(): void {
+    global $user;
+    $user->id = 2;
+    $user->is_student = FALSE;
+    $user->permissions = array('view_comments');
+    $comment = $this->getRenderableComment();
+    $comment['comment'] = '<strong>Plan</strong> <script>x</script><img src=x onerror=x>updated';
+    $comment['access_type'] = "public'><script>y</script>";
+
+    $html = comments_render_comment($comment);
+
+    $this->assertStringContainsString('<strong>Plan</strong>', $html);
+    $this->assertStringContainsString('updated', $html);
+    $this->assertStringNotContainsString('<script', $html);
+    $this->assertStringNotContainsString('<img', $html);
+  }
+
+  /**
+   * The comment pop-up takes any comment ID from the address, so it does not show comments which were
+   * deleted, or which are for a student the user cannot see.
+   */
+  public function testCommentPopupChecksTheComment(): void {
+    global $user;
+    $this->insertStandardCommentRecords();
+
+    $_REQUEST = array('id' => '991001');
+    $this->assertStringContainsString('Older public comment', comments_popup_display_comment());
+
+    foreach (array('991004', '991099', '', array('991001')) as $id) {
+      $_REQUEST = array('id' => $id);
+      $html = comments_popup_display_comment();
+      $this->assertStringContainsString('no longer available', $html);
+      $this->assertStringNotContainsString('Deleted public comment', $html);
+    }
+
+    // May view comments, but not this student.
+    $user->id = 990077;
+    $user->cwid = 'PHPUNIT_NOBODY';
+    $user->is_student = FALSE;
+    $user->is_faculty = TRUE;
+    $user->permissions = array('view_comments');
+    $_REQUEST = array('id' => '991001');
+    $html = comments_popup_display_comment();
+    $this->assertStringContainsString('do not have permission', $html);
+    $this->assertStringNotContainsString('Older public comment', $html);
+  }
 }

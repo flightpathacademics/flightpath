@@ -239,17 +239,13 @@ function stats_report_major_students_progress_perform_batch_operation(&$batch, $
     $l_name = $cur["l_name"];
     $f_name = $cur["f_name"];
 
-    // Remove possible trouble characters from names.
-    $l_name = str_replace(",", "", $l_name);
-    $f_name = str_replace(",", "", $f_name);
-
     $cwid = $cur["cwid"];
     $major_code = $cur["major_code"];
     $catalog_year = $cur["catalog_year"];
     $rank = $cur["rank_code"];
 
 
-    $batch["csv"] .= "$cwid, $l_name, $f_name, $catalog_year, $major_code, $rank, ";
+    $row = array($cwid, $l_name, $f_name, $catalog_year, $major_code, $rank);
 
 
     // Load them up fully and calculate their percentages
@@ -308,7 +304,7 @@ function stats_report_major_students_progress_perform_batch_operation(&$batch, $
   		  }
 
 
-        $batch["csv"] .= "$fulfilled_hours, $total_hours, $percent, $gpa, ";
+        array_push($row, $fulfilled_hours, $total_hours, $percent, $gpa);
 
   		}
 
@@ -318,7 +314,7 @@ function stats_report_major_students_progress_perform_batch_operation(&$batch, $
 
 
 
-    $batch["csv"] .= "\n";
+    $batch["csv"] .= fp_array_to_csv_row($row);
 
 
     $c++;

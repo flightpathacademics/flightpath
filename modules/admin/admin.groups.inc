@@ -581,7 +581,7 @@ function admin_edit_group_form() {
   $form = array();
   $m = 0;
 
-  $group_id = $_REQUEST["group_id"];
+  $group_id = fp_clean_id($_REQUEST["group_id"] ?? "");
   $db = get_global_database_handler();
   $school_id = 0;
   if ($group_id != "new") {
@@ -717,8 +717,8 @@ function admin_edit_group_form() {
   );
   $form['icon_filename_markup'] = array(
     "label" => t("Icon:"),
-    "value" => "<img src='" . fp_theme_location() . "/images/icons/$group->icon_filename' width='19'>
-                  $group->icon_filename
+    "value" => "<img src='" . fp_theme_location() . "/images/icons/" . fp_no_html_xss($group->icon_filename) . "' width='19'>
+                  " . fp_no_html_xss($group->icon_filename) . "
                   &nbsp; &nbsp;
                   <a href='javascript: adminPopupWindow(\"" . fp_url("admin/groups/popup-select-icon", "group_id=$group_id") . "\");'>[select another]</a>
                 ",
@@ -729,7 +729,7 @@ function admin_edit_group_form() {
   $form["definition"] = array(
     "type" => "markup",
     "label" => t("Definition:"),
-    "value" => "<i>" . nl2br($definition) . "</i>",
+    "value" => "<i>" . nl2br(fp_no_html_xss($definition)) . "</i>",
     "prefix" => "<div style='overflow: auto; max-height: 150px;' class='admin-groups-show-definition'>",
     "suffix" => "</div><a href='javascript: adminPopupWindow(\"" . fp_url("admin/groups/popup-edit-definition", "de_catalog_year=$de_catalog_year&group_id=$group_id") . "\");'
                             >[" . t("edit definition") . "]</a>",
@@ -869,7 +869,7 @@ function admin_display_groups_popup_edit_definition() {
   fp_add_css(fp_get_module_path("admin") . "/css/admin.css");
   fp_add_js(fp_get_module_path("admin") . "/js/admin.js");
 
-  $group_id = trim($_REQUEST["group_id"]);
+  $group_id = fp_clean_id($_REQUEST["group_id"] ?? "");
 
   $group = new Group($group_id, null, -1, false, true);
   $group->load_descriptive_data();
@@ -913,7 +913,7 @@ function admin_display_groups_popup_edit_definition() {
           <td valign='top' align='right' width='45%'>
             <div class='tenpt' align='left'>" . t("Working Definition:") . "
              " . fp_get_js_alert_link($tdef, "<span class='pop-q-mark'><i class='fa fa-question-circle'></i></span>") . "</div>
-            <textarea name='definition' id='definition' rows='10' style='min-width:100%; resize: none;' >$definition</textarea>
+            <textarea name='definition' id='definition' rows='10' style='min-width:100%; resize: none;' >" . fp_no_html_xss($definition) . "</textarea>
             <br>
             <input type='button' value='" . t("Generate ->") . "'
               onClick='showUpdate(); document.getElementById(\"mainform\").submit();'>
@@ -921,7 +921,7 @@ function admin_display_groups_popup_edit_definition() {
         </td>
         <td valign='top' align='right' class='tenpt' width='55%'>
           <div class='tenpt' align='left'>Results:" . " (" . $results["count"] . ")</div>
-            <textarea rows='10' style='min-width:100%; resize: none;' readonly=readonly class='readonly'>{$results["text"]}</textarea>
+            <textarea rows='10' style='min-width:100%; resize: none;' readonly=readonly class='readonly'>" . fp_no_html_xss($results["text"]) . "</textarea>
               <br>";
   if ($school_name) {
     $rtn .= "<div>" . t("loads courses from all cat years in school %schoolname", array("%schoolname" => $school_name)) . "</div>";

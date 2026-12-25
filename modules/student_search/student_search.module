@@ -470,7 +470,9 @@ function student_search_perm() {
   return array(
     "administer_student_search" => array(
       "title" => t("Administer Student Search"),
-      "description" => t("Configure settings for the student search module."),
+      "description" => t("Configure settings for the student search module.  This includes conditions which are added to database queries,
+                        so only give to trusted users."),
+      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
     ),
     "display_search_subtab" => array(
       "title" => t("Display Search subtab"),
@@ -970,7 +972,8 @@ function student_search_search_form() {
 
     if ($selected_school_id !== -1) {
       // Meaning, a specific school was selected.  So, we only want to return results of students from THAT school.
-      $school_id_list = intval($selected_school_id);
+      // It came from the browser, so make sure it is one this user may search.  (No student has a school_id of -1.)
+      $school_id_list = in_array(intval($selected_school_id), $school_ids, TRUE) ? intval($selected_school_id) : -1;
     }
 
 

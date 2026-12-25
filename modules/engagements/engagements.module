@@ -199,8 +199,8 @@ function engagements_handle_incoming_aws_email() {
 
 
 
-  watchdog('debug_aws', "Type: $event_type<br>to_email $to_email<br>srcarn: $source_arn<br>
-                          <pre>" . print_r($sns, TRUE) . '</pre>', array(), WATCHDOG_DEBUG);
+  watchdog('debug_aws', "Type: " . fp_no_html_xss($event_type) . "<br>to_email " . fp_no_html_xss($to_email) . "<br>srcarn: " . fp_no_html_xss($source_arn) . "<br>
+                          <pre>" . fp_no_html_xss(print_r($sns, TRUE)) . '</pre>', array(), WATCHDOG_DEBUG);
 
 
 
@@ -256,10 +256,19 @@ function engagements_handle_incoming_mailgun_email() {
   }
 
 
+  // The signature does not cover the message itself, so each one may only be used once, and only while it is recent.
+  if (!engagements_mailgun_request_is_fresh($timestamp, $token)) {
+    watchdog('engagements_mailgun', "Refused an incoming Mailgun webhook request, because it is too old or was already received.", array(), WATCHDOG_ERROR);
+    http_response_code(200);
+    exit;
+  }
+
+
   // If we are here, it means this email is valid and we can continue.
 
-  // The email comes from whoever sent it, so escape it for the log viewer.
-  watchdog('debug', 'From Post: <pre>' . fp_no_html_xss(print_r($_POST, TRUE)) . '</pre>', array(), WATCHDOG_DEBUG);
+  // The email comes from whoever sent it, so escape it for the log viewer.  Do not log the signature or what it was made from.
+  $log_post = array_diff_key($_POST, array_flip(array('timestamp', 'token', 'signature')));
+  watchdog('debug', 'From Post: <pre>' . fp_no_html_xss(print_r($log_post, TRUE)) . '</pre>', array(), WATCHDOG_DEBUG);
   watchdog('debug', 'From Files: <pre>' . fp_no_html_xss(print_r($_FILES, TRUE)) . '</pre>', array(), WATCHDOG_DEBUG);
 
 
@@ -409,7 +418,7 @@ function engagements_handle_incoming_mailgun_email() {
       $attachments = array();
       if ($content_id_map) {
         $map = json_decode($content_id_map, TRUE);
-        watchdog('debug', 'map is: <pre>' . print_r($map, TRUE) . "</pre>", array(), WATCHDOG_DEBUG);
+        watchdog('debug', 'map is: <pre>' . fp_no_html_xss(print_r($map, TRUE)) . "</pre>", array(), WATCHDOG_DEBUG);
 
         $sender_machine_readable = fp_get_machine_readable($sender);
 
@@ -522,10 +531,69 @@ function engagements_handle_incoming_mailgun_email() {
 
 
 
+  // We are finished with this message, so remember its token.  That way, we will not accept it a second time.
+  variable_set(engagements_mailgun_get_token_variable_name($token), intval($timestamp));
+
   // To tell MailGun not to retry this message, we need to deliver a 200 response.  Otherwise they will keep trying for 3 days.
   http_response_code(200); exit;
 
 } // engagements_handle_incoming_mailgun_email
+
+
+/**
+ * Returns the name of the variable which says that a Mailgun token was already used.
+ *
+ * @param string $token
+ *
+ * @return string
+ */
+function engagements_mailgun_get_token_variable_name($token) {
+  return 'engagements_mailgun_used_token__' . hash('sha256', $token);
+}
+
+
+/**
+ * Returns TRUE if a signed Mailgun request is recent, and we have not already received it.
+ *
+ * Mailgun keeps trying to deliver a message for 3 days, so we accept requests which are up to 4 days old.
+ *
+ * @param string $timestamp
+ *   When Mailgun signed the request.
+ * @param string $token
+ *   The request's own random value.
+ *
+ * @return bool
+ */
+function engagements_mailgun_request_is_fresh($timestamp, $token) {
+  if ($token === '' || !ctype_digit((string) $timestamp)) return FALSE;
+
+  $age = time() - intval($timestamp);
+  // Allow for a small difference between Mailgun's clock and ours.
+  if ($age > (4 * 24 * 60 * 60) || $age < -(60 * 60)) return FALSE;
+
+  return !variable_exists(engagements_mailgun_get_token_variable_name($token));
+}
+
+
+/**
+ * Forgets the Mailgun tokens which are too old to be accepted anyway.
+ *
+ * @see engagements_mailgun_request_is_fresh()
+ */
+function engagements_mailgun_delete_old_tokens() {
+  $names = array();
+  $res = db_query("SELECT name, value FROM variables WHERE name LIKE ?", array(db_like('engagements_mailgun_used_token__') . '%'));
+  while ($cur = db_fetch_array($res)) {
+    $timestamp = intval(@unserialize($cur['value'], array('allowed_classes' => FALSE)));
+    if ($timestamp < time() - (5 * 24 * 60 * 60)) {
+      $names[] = $cur['name'];
+    }
+  }
+
+  foreach ($names as $name) {
+    variable_delete($name);
+  }
+}
 
 
 
@@ -854,10 +922,10 @@ function engagements_display_advisee_engagements_page() {
     }
 
 
-    $disp_type = $content->field__engagement_type['display_value'];
+    $disp_type = filter_markup($content->field__engagement_type['display_value'], 'basic');
 
 
-    $status_value = (string) @$content->field__alert_status['value'];
+    $status_value = fp_no_html_xss(@$content->field__alert_status['value']);
 
     $rtn .= "
       <tr class='$status_value $extra_class'>
@@ -1075,12 +1143,11 @@ function engagements_mass_sms_perform_batch_operation(&$batch, $recipients, $mes
     $batch['date_sent'] = format_date(convert_time(time()));
     $batch['csv'] = "";
     $batch['message'] = $message;
-    $safe_message = str_replace('"', "'", $message);
     $num_segments = ceil(strlen($message) / 160);
     // Create headers for the csv
     $batch['csv'] .= "From Number,To Entered Value,Recipient Mobile Number,Recipient Cwid,Recipient User Type,SMS Status,Message,Num Segments,MessageSid,Date Sent\n";
     // Second row states the message, so we don't have to repeat it each row.
-    $batch['csv'] .= "000,Sending msg:,0,0,0,0,\"$safe_message\",$num_segments,0,0\n";
+    $batch['csv'] .= fp_array_to_csv_row(array("000", "Sending msg:", 0, 0, 0, 0, $message, $num_segments, 0, 0));
     $batch['csv'] .= "--,--,--,--,--,--,--,--,--,--\n";
 
     $lines = explode("\n", $recipients);
@@ -1153,7 +1220,7 @@ function engagements_mass_sms_perform_batch_operation(&$batch, $recipients, $mes
         // to search for.
         $batch['not_found'][] = $line;
         // add to csv
-        $batch['csv'] .= "\"$from_number\",\"$line\",\"\",\"\",\"\",\"user/number not found\",\"\",\"\",\"\",\"\"\n";
+        $batch['csv'] .= fp_array_to_csv_row(array($from_number, $line, "", "", "", "user/number not found", "", "", "", ""));
         $c++;
         continue;
       } else {
@@ -1181,7 +1248,7 @@ function engagements_mass_sms_perform_batch_operation(&$batch, $recipients, $mes
     if (!$num || $num == "") {
       // Okay, we are going to have to give up-- this was not a valid number
       $batch['not_found'][] = $line;
-      $batch['csv'] .= "\"$from_number\",\"$line\",\"$cwid\",\"$user_type\",\"\",\"user has no valid mobile number\",\"\",\"\",\"\",\"\"\n";
+      $batch['csv'] .= fp_array_to_csv_row(array($from_number, $line, $cwid, $user_type, "", "user has no valid mobile number", "", "", "", ""));
       $c++;
       continue;
     }
@@ -1199,7 +1266,7 @@ function engagements_mass_sms_perform_batch_operation(&$batch, $recipients, $mes
     // Has the user opted-out of receiving our txt messages?
     if (!engagements_can_send_sms_to_number($num)) {
       $batch['opt_out'][] = $line;
-      $batch['csv'] .= "\"$from_number\",\"$line\",\"$cwid\",\"$user_type\",\"\",\"user opted-out of receiving text\",\"\",\"\",\"\",\"\"\n";
+      $batch['csv'] .= fp_array_to_csv_row(array($from_number, $line, $cwid, $user_type, "", "user opted-out of receiving text", "", "", "", ""));
       $c++;
       continue;
     }
@@ -1230,7 +1297,7 @@ function engagements_mass_sms_perform_batch_operation(&$batch, $recipients, $mes
 
     $safe_message_sid = (string) $external_msg_id;
 
-    $batch['csv'] .= "\"$from_number\",\"{$details['line']}\",\"$num\",\"{$details['cwid']}\",\"{$details['user_type']}\",\"$status\",\"\",\"$num_segments\",\"$safe_message_sid\",\"{$batch['date_sent']}\"\n";
+    $batch['csv'] .= fp_array_to_csv_row(array($from_number, $details['line'], $num, $details['cwid'], $details['user_type'], $status, "", $num_segments, $safe_message_sid, $batch['date_sent']));
 
 
     $c++;
@@ -1684,6 +1751,8 @@ function engagements_cron()
     engagements_imap_get_all_received_messages();
   }
 
+  engagements_mailgun_delete_old_tokens();
+
 } // hook_cron
 
 
@@ -1942,14 +2011,14 @@ function engagements_handle_incoming_sms($vars = array())
 
   // Figure out what user this came from/to!
   $from_cwid = $from_user_id = $to_user_id = "";
-  $user_id = db_result(db_query("SELECT user_id FROM user_attributes WHERE `name` = 'mobile_phone' AND `value` = ?", array($from_mobile)));
+  $user_id = engagements_get_user_id_for_mobile_phone($from_mobile);
   if ($user_id) {
     $from_cwid = db_get_cwid_from_user_id($user_id);
     $from_user_id = $user_id;
   }
 
   $to_cwid = "";
-  $user_id = db_result(db_query("SELECT user_id FROM user_attributes WHERE `name` = 'mobile_phone' AND `value` = ?", array($to_mobile)));
+  $user_id = engagements_get_user_id_for_mobile_phone($to_mobile);
   if ($user_id) {
     $to_cwid = db_get_cwid_from_user_id($user_id);
     $to_user_id = $user_id;
@@ -2048,7 +2117,7 @@ function engagements_handle_incoming_sms($vars = array())
   ///////////////////////////////////
 
   if ($dir == 'received') {
-    watchdog('engagements_sms', "SMS message received from $from_mobile to $to_mobile. Possible student cwid: ($stu_cwid). Msg: $body");
+    watchdog('engagements_sms', "SMS message received from $from_mobile to $to_mobile. Possible student cwid: ($stu_cwid). Msg: " . fp_no_html_xss($body));
   }
 
 
@@ -2295,8 +2364,7 @@ function engagements_handle_sms_stop($user_id = 0, $cwid = '', $phone_number = '
 
   if ($user_id === 0) {
     // Try to figure out what the user_id is based on the phone number.
-    $test = db_result(db_query("SELECT user_id FROM user_attributes WHERE name = 'mobile_phone' AND value = ?", array($from_fp_phone_number)));
-    $test = intval($test);
+    $test = engagements_get_user_id_for_mobile_phone($from_fp_phone_number);
     if ($test > 0) $user_id = $test;
   }
 
@@ -2340,8 +2408,7 @@ function engagements_handle_sms_unstop($user_id = 0, $cwid = '', $phone_number =
 
   if ($user_id === 0) {
     // Try to figure out what the user_id is based on the phone number.
-    $test = db_result(db_query("SELECT user_id FROM user_attributes WHERE name = 'mobile_phone' AND value = ?", array($from_fp_phone_number)));
-    $test = intval($test);
+    $test = engagements_get_user_id_for_mobile_phone($from_fp_phone_number);
     if ($test > 0) $user_id = $test;
   }
 
@@ -2576,7 +2643,7 @@ function engagements_sms_get_all_messages()
       } // there was media!
 
 
-      watchdog('engagements_debug', "In engagements_sms_get_all_messages().  Sending to engagements_handle_incoming_sms: <pre>" . print_r($vars, TRUE) . "</pre>", array(), WATCHDOG_DEBUG);
+      watchdog('engagements_debug', "In engagements_sms_get_all_messages().  Sending to engagements_handle_incoming_sms: <pre>" . fp_no_html_xss(print_r($vars, TRUE)) . "</pre>", array(), WATCHDOG_DEBUG);
 
       // Save this message using our "handle_incoming_sms" function.
       engagements_handle_incoming_sms($vars);
@@ -2614,13 +2681,13 @@ function engagements_sms_get_all_messages()
 
       // Figure out what user this came from/to!
       $from_cwid = "";
-      $user_id = db_result(db_query("SELECT user_id FROM user_attributes WHERE `name` = 'mobile_phone' AND `value` = ?", array($from_mobile)));
+      $user_id = engagements_get_user_id_for_mobile_phone($from_mobile);
       if ($user_id) {
         $from_cwid = db_get_cwid_from_user_id($user_id);
       }
 
       $to_cwid = "";
-      $user_id = db_result(db_query("SELECT user_id FROM user_attributes WHERE `name` = 'mobile_phone' AND `value` = ?", array($to_mobile)));
+      $user_id = engagements_get_user_id_for_mobile_phone($to_mobile);
       if ($user_id) {
         $to_cwid = db_get_cwid_from_user_id($user_id);
       }
@@ -2639,7 +2706,7 @@ function engagements_sms_get_all_messages()
         array($sid, 'call', $body, $from_mobile, $to_mobile, $price, $fp_price, $to_cwid, $from_cwid, time(), $direction, '', $date_sent_ts, 1, $duration)
       );
 
-      watchdog("engagements_sms", "Documented call to $to_mobile. From record: <pre>" . print_r($record, TRUE) . "</pre>" , array(), WATCHDOG_DEBUG);
+      watchdog("engagements_sms", "Documented call to $to_mobile. From record: <pre>" . fp_no_html_xss(print_r($record, TRUE)) . "</pre>" , array(), WATCHDOG_DEBUG);
 
     }  //foreach calls as record
   } // if calls
@@ -2973,7 +3040,7 @@ function engagements_imap_get_all_received_messages()
     $subject = $overview->subject;
     $udate = $overview->udate;    // udate is apparently already in UTC, which is what we want.
 
-    watchdog('imap', "Gettign message $msgno. Subject: $subject. Udate: $udate.", array(), WATCHDOG_DEBUG);
+    watchdog('imap', "Getting message $msgno. Subject: " . fp_no_html_xss($subject) . ". Udate: $udate.", array(), WATCHDOG_DEBUG);
 
     // We need to get our ONLY the email address from the From field, which
     // might look like:  Richard Peacock <richard.peacock@school.domain.co.com>
@@ -2985,7 +3052,7 @@ function engagements_imap_get_all_received_messages()
 
     $body = _engagements_imap_get_body($mbox, $msgno);
 
-    watchdog('imap', "Found Body: $body", array(), WATCHDOG_DEBUG);
+    watchdog('imap', "Found Body: " . fp_no_html_xss($body), array(), WATCHDOG_DEBUG);
 
     // match the from email to a student
     $student_user_id = db_get_user_id_from_email($from_email, 'student');
@@ -3587,6 +3654,26 @@ function engagements_convert_to_valid_phone_number($num)
 
   // Bad number, return false.
   return FALSE;
+}
+
+
+/**
+ * Returns the user_id of whoever has this mobile phone number.
+ *
+ * @param string|false $phone_number
+ *   From engagements_convert_to_valid_phone_number().  It might be FALSE, since texts can also come from
+ *   senders which are not ordinary phone numbers.  Those must not match users who have a blank phone number.
+ *
+ * @return int
+ *   0 if there is no such user.
+ */
+function engagements_get_user_id_for_mobile_phone($phone_number) {
+  $phone_number = trim((string) $phone_number);
+  if ($phone_number === "") {
+    return 0;
+  }
+
+  return intval(db_result(db_query("SELECT user_id FROM user_attributes WHERE `name` = 'mobile_phone' AND `value` = ?", array($phone_number))));
 }
 
 
@@ -4605,7 +4692,7 @@ function engagements_display_main()
                   <span class='header-icon'><i class='fa $icon'></i></span>
                   <span class='header-description'>
                       <span class='pre-description'>$pre_description</span>
-                      {$content->field__engagement_type['display_value']}
+                      " . filter_markup($content->field__engagement_type['display_value'], 'basic') . "
                   </span>$sms_extra_details
                   <span class='header-phone-outcome'>: {$content->field__direction['display_value']} $header_desc_extra</span>
                   $sms_delivery_details

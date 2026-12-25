@@ -111,15 +111,28 @@ function comments_cron() {
 
 
 
+/**
+ * Displays one comment, in a popup.
+ *
+ * @return string
+ */
 function comments_popup_display_comment() {
   $rtn = "";
 
   fp_add_css(fp_get_module_path("comments") . "/css/comments.css");
 
-  $id = $_REQUEST["id"];
+  $id = $_REQUEST["id"] ?? 0;
+  $id = is_scalar($id) ? intval($id) : 0;
 
-  // Try to render this comment id.
+  // Try to render this comment id.  It came from the URL, so it might be a comment which was deleted, or is for
+  // a student this user cannot see.
   $comment = comments_get_comment($id);
+  if (!$comment || intval($comment["delete_flag"]) === 1) {
+    return "<p>" . t("Sorry, but the requested comment is no longer available.") . "</p>";
+  }
+  if (!system_can_access_student($comment["student_id"])) {
+    return "<p>" . t("Sorry, but you do not have permission to view the requested comment.") . "</p>";
+  }
   $rtn .= comments_render_comment($comment);
 
   watchdog("comments", "popup_display_comment id:$id", array(), WATCHDOG_DEBUG);
@@ -169,13 +182,7 @@ function comments_perform_delete_comment() {
 
 
   // Only follow an internal destination, never an outside URL.
-  $destination = $_GET["destination"] ?? "";
-  if (is_string($destination) && $destination != "" && strpos($destination, "://") === FALSE && substr($destination, 0, 2) != "//") {
-    fp_goto($destination);
-  }
-  else {
-    fp_goto("comments");
-  }
+  fp_goto(fp_get_internal_path($_GET["destination"] ?? "", "comments"));
 
 
 }
@@ -544,10 +551,10 @@ function comments_render_comment($comment, $delete_link = "") {
     $access_type = "<i class='fa fa-lock' title='Visibile to Faculty/Staff only'></i> &nbsp; " . t("Faculty/Staff");
   }
 
-  $rtn .= "<div class='comment-comment comment-comment-" . $comment["access_type"] . "'>
+  $rtn .= "<div class='comment-comment comment-comment-" . fp_no_html_xss($comment["access_type"]) . "'>
               <div class='comment-by-line'>" .$access_type . " " . t("comment by") . " " . fp_get_faculty_name($comment["faculty_id"]) . "</div>
               <div class='comment-datetime'>" . format_date(convert_time($comment["posted"]), "pretty") . "</div>
-              <div class='comment-text'>" . filter_markup($comment["comment"], "full") . "</div>
+              <div class='comment-text'>" . filter_markup($comment["comment"], "basic") . "</div>
               ";
   if ($delete_link) {
     $rtn .= "<div class='comment-delete'>$delete_link</div>";

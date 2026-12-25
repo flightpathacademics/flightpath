@@ -12,6 +12,11 @@ Header always unset X-Frame-Options
     Require all denied
 </FilesMatch>
 
+# Do not serve our changelogs (including the ones in module folders), since they say which security fixes a site has.
+<FilesMatch "(?i)^CHANGELOG(\..*)?$">
+    Require all denied
+</FilesMatch>
+
 # Prevent access to common sensitive dotfiles.
 <FilesMatch "^\.">
   Require all denied

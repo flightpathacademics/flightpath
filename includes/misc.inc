@@ -533,6 +533,9 @@ function _fp_error_handler($error_level, $message, $filename, $line, $context = 
 
   $arr = debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT, 10);  // limit of 10 levels deep so as not to eat up all the memory.
 
+  // Before we display or log this backtrace, make sure no passwords are in plain text.
+  $arr = _fp_hide_passwords_in_backtrace($arr);
+
   // fpm() only displays for privileged users
 
   // We don't want to bother repeating the same message more than once for errors.  The following code
@@ -555,22 +558,6 @@ function _fp_error_handler($error_level, $message, $filename, $line, $context = 
     return;  // we've already displayed this error message; we can harmlessly return.
   }
 
-
-
-  // Before we watchdog or mail this backtrace, make sure no field called "password" is in plain text.
-  foreach ($arr as $c => $trace) {
-    if (is_array($trace) && isset($trace['args'])) {
-      foreach ($trace['args'] as $k => $details) {
-        if (is_array($details)) {
-          foreach ($details as $j => $val) {
-            if (stristr($j, 'password')) {
-              $arr[$c]['args'][$k][$j] = "--PASSWORD HIDDEN IN LOG--";
-            }
-          }
-        }
-      }
-    }
-  }
 
 
   $hostname = php_uname('n') . ' - ' . $GLOBALS['fp_system_settings']['base_url'];
@@ -606,6 +593,9 @@ function _fp_error_handler($error_level, $message, $filename, $line, $context = 
     $msg = substr($msg, 0, 10000) . "\n\n\n... truncated to 10,000 characters to save space.  Full length was: " . strlen($msg);
   }
 
+  // _fp_hide_passwords_in_backtrace() does not look inside of objects, so check what they printed, too.
+  $msg = _fp_hide_passwords_in_text($msg);
+
   watchdog($watchdog_type, $msg, array(), $watchdog_severity);
 
   if (@intval($user_id) !== 1) {
@@ -631,6 +621,191 @@ function _fp_error_handler($error_level, $message, $filename, $line, $context = 
   }
 
 } // _fp_error_handler
+
+
+/**
+ * Returns TRUE if a field, setting or property with this name probably holds a password or another secret.
+ *
+ * @param mixed $name
+ *
+ * @return bool
+ */
+function _fp_is_secret_name($name) {
+  return (is_string($name) && preg_match(_fp_get_secret_name_pattern(), $name) === 1);
+}
+
+
+/**
+ * Returns the regular expression for _fp_is_secret_name().
+ *
+ * @return string
+ */
+function _fp_get_secret_name_pattern() {
+  return '/passw|passphrase|pwd|secret|private_?key|api_?key|signing_?key|auth_?token|mfa_code/i';
+}
+
+
+/**
+ * Returns a copy of a backtrace (from debug_backtrace()) in which passwords have been replaced.
+ *
+ * @param array $backtrace
+ *
+ * @return array
+ */
+function _fp_hide_passwords_in_backtrace($backtrace) {
+  foreach ($backtrace as $c => $trace) {
+    if (!is_array($trace) || !isset($trace['args']) || !is_array($trace['args'])) {
+      continue;
+    }
+
+    // For functions such as user_check_password() or ldap_bind(), the password is simply one of the arguments.
+    $bool_password_function = (preg_match('/passw|crypt|ldap_auth|ldap_bind/i', (string) ($trace['function'] ?? '')) === 1);
+
+    $args = array();
+    foreach ($trace['args'] as $k => $arg) {
+      if ($bool_password_function && is_string($arg)) {
+        $args[$k] = "--PASSWORD HIDDEN IN LOG--";
+      }
+      else {
+        $args[$k] = _fp_hide_passwords_in_array($arg);
+      }
+    }
+    $backtrace[$c]['args'] = $args;
+  }
+
+  return $backtrace;
+}
+
+
+/**
+ * Returns a copy of an array in which passwords have been replaced, no matter how many arrays deep they are.
+ *
+ * The original is never changed, even if parts of it are references (such as a $form_state which is still in use).
+ *
+ * @param mixed $value
+ *   Anything which is not an array is returned as it is.
+ * @param int $depth
+ *   Only used when this function calls itself.
+ *
+ * @return mixed
+ */
+function _fp_hide_passwords_in_array($value, $depth = 0) {
+  if (!is_array($value)) {
+    return $value;
+  }
+
+  // This could be an array which contains itself.
+  if ($depth > 15) {
+    return "--NOT SHOWN--";
+  }
+
+  $rtn = array();
+  $bool_changed = FALSE;
+  foreach ($value as $k => $v) {
+    if (_fp_is_secret_name($k)) {
+      $rtn[$k] = "--PASSWORD HIDDEN IN LOG--";
+    }
+    else {
+      $rtn[$k] = _fp_hide_passwords_in_array($v, $depth + 1);
+    }
+
+    if ($rtn[$k] !== $v) {
+      $bool_changed = TRUE;
+    }
+  }
+
+  // Some arrays are very large, so do not keep a copy unless we need it.
+  if (!$bool_changed) {
+    return $value;
+  }
+
+  return $rtn;
+}
+
+
+/**
+ * Replaces passwords in text which came from print_r().
+ *
+ * @param string $text
+ *
+ * @return string
+ */
+function _fp_hide_passwords_in_text($text) {
+  $rtn = preg_replace_callback('/^(\s*\[([^\]\r\n]*)\] => )(?!Array\r?$)(.+)$/m', function ($matches) {
+    if (_fp_is_secret_name($matches[2])) {
+      return $matches[1] . "--PASSWORD HIDDEN IN LOG--";
+    }
+    return $matches[0];
+  }, $text);
+
+  // If this could not be checked, do not take the chance.
+  return is_string($rtn) ? $rtn : "--NOT SHOWN--";
+}
+
+
+/**
+ * Handles exceptions and PHP errors which nothing else caught.
+ *
+ * The details go to the logs.  Visitors only see a general message, unless they may see fpm() messages.
+ *
+ * See https://www.php.net/manual/en/function.set-exception-handler.php
+ *
+ * @param Throwable $e
+ */
+function _fp_exception_handler($e) {
+  $details = get_class($e) . ": " . $e->getMessage() . "\n... (" . $e->getLine() . ") " . $e->getFile();
+
+  // List where we were, but leave out the arguments, since they might contain passwords.
+  foreach ($e->getTrace() as $c => $trace) {
+    $details .= "\n#$c " . ($trace['file'] ?? '[internal]') . " (" . ($trace['line'] ?? '') . "): " . ($trace['class'] ?? '') . ($trace['type'] ?? '') . $trace['function'] . "()";
+  }
+
+  // PHP would have written this to the web server's error log, so keep doing that.
+  error_log("FlightPath uncaught " . $details);
+
+  if (PHP_SAPI === 'cli') {
+    fwrite(STDERR, "Uncaught " . $details . "\n");
+  }
+
+  $bool_show_details = FALSE;
+  try {
+    watchdog('php_error', "Uncaught <pre>" . fp_no_html_xss($details) . "</pre>", array(), WATCHDOG_ERROR);
+    $bool_show_details = user_has_permission('view_fpm_debug');
+  }
+  catch (Throwable $e2) {
+    // The database might be what failed.  It is in the server's error log, so there is nothing else to do.
+  }
+
+  if (PHP_SAPI === 'cli') {
+    // Otherwise the exit code might be 0, and scripts which run on a schedule would look like they had worked.
+    exit(255);
+  }
+
+  _fp_display_exception_page($details, $bool_show_details);
+}
+
+
+/**
+ * Displays the page for _fp_exception_handler().
+ *
+ * This does not use the theme or the database, since they might be what failed.
+ *
+ * @param string $details
+ * @param bool $bool_show_details
+ */
+function _fp_display_exception_page($details, $bool_show_details) {
+  if (!headers_sent()) {
+    http_response_code(500);
+    header("Content-Type: text/html; charset=utf-8");
+  }
+
+  print "<div class='fp-uncaught-exception'><h2>Sorry, something went wrong.</h2>
+          <p>FlightPath could not finish this request.  Please go back and try again.  If this keeps happening, contact your FlightPath administrator.</p>";
+  if ($bool_show_details) {
+    print "<pre>" . fp_no_html_xss($details) . "</pre>";
+  }
+  print "</div>";
+}
 
 
 
@@ -777,9 +952,15 @@ function arg($index) {
 
 
 /**
- * This function uses CURL to get the simple contents of a URL, whether http or https.
+ * This function gets the simple contents of a URL, whether http or https.
+ *
+ * @param string $url
+ * @param array $options
+ *   See fp_http_request().  If the URL was entered by a user, use "public_only".
+ *
+ * @return string|false
  */
-function fp_url_get_contents($url) {
+function fp_url_get_contents($url, $options = array()) {
 
   /*
   $ch = curl_init();
@@ -798,7 +979,7 @@ function fp_url_get_contents($url) {
 
   // Make use of the superior fp_http_request instead.
 
-  $res = fp_http_request($url);
+  $res = fp_http_request($url, array(), 'GET', NULL, 3, 30.0, $options);
   if (is_object($res) && isset($res->data)) {
     return $res->data;
   }
@@ -848,12 +1029,144 @@ function fp_http_build_query(array $data, $parent = '') {
 
 
 /**
+ * Returns TRUE if this is the IP address of something on the public internet.
+ *
+ * Returns FALSE for this server itself, private networks, and addresses with a special purpose.
+ *
+ * @param string $ip
+ *   IPv4 or IPv6.
+ *
+ * @return bool
+ */
+function fp_is_public_ip_address($ip) {
+  if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+    return FALSE;
+  }
+
+  if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+    // PHP does not consider these to be private or reserved: networks within internet providers and cloud
+    // hosts, protocol assignments, network testing, and multicast.
+    foreach (array('100.64.0.0' => 10, '192.0.0.0' => 24, '198.18.0.0' => 15, '224.0.0.0' => 4) as $network => $bits) {
+      if ((ip2long($ip) >> (32 - $bits)) === (ip2long($network) >> (32 - $bits))) {
+        return FALSE;
+      }
+    }
+    return TRUE;
+  }
+
+  // For IPv6, only addresses which begin with 2000 to 3fff are used on the internet.  Of those, the ones which
+  // begin with 2002: or 2001:0: can have any IPv4 address within them.
+  $parts = array_values(unpack('n8', inet_pton($ip)));
+  if ($parts[0] < 0x2000 || $parts[0] > 0x3fff || $parts[0] === 0x2002) {
+    return FALSE;
+  }
+
+  return !($parts[0] === 0x2001 && $parts[1] === 0);
+}
+
+
+/**
+ * Looks up the IP address of a host, but only returns it if it is on the public internet.
+ *
+ * To be sure, connect to the address this returns.  If the host were looked up a second time, the answer
+ * might be different.
+ *
+ * @param string $host
+ *   Ex: "calendar.example.com".  An IP address is fine, too.
+ * @param array $allowed_hosts
+ *   Hosts which are trusted, even if they are on a private network.
+ *
+ * @return string|false
+ *   FALSE if the host was not found, or is not on the public internet.
+ */
+function fp_get_public_ip_address_for_host($host, $allowed_hosts = array()) {
+  $host = strtolower(trim((string) $host, " []."));
+  if ($host === "") {
+    return FALSE;
+  }
+
+  $addresses = array();
+  if (filter_var($host, FILTER_VALIDATE_IP)) {
+    $addresses[] = $host;
+  }
+  else {
+    $found = @gethostbynamel($host);
+    if (is_array($found)) {
+      $addresses = $found;
+    }
+    else if (function_exists('dns_get_record')) {
+      // Perhaps it only has an IPv6 address.
+      $records = @dns_get_record($host, DNS_AAAA);
+      if (is_array($records)) {
+        foreach ($records as $record) {
+          $addresses[] = $record['ipv6'] ?? "";
+        }
+      }
+    }
+  }
+
+  $bool_trusted = in_array($host, $allowed_hosts, TRUE);
+  foreach ($addresses as $ip) {
+    if (fp_is_public_ip_address($ip) || ($bool_trusted && filter_var($ip, FILTER_VALIDATE_IP))) {
+      return $ip;
+    }
+  }
+
+  return FALSE;
+}
+
+
+/**
+ * Opens a connection to an IP address we already looked up.  Used by fp_http_request().
+ *
+ * @param string $ip
+ * @param string $host
+ *   The name of the host, which its https certificate must be for.
+ * @param int $port
+ * @param bool $bool_https
+ * @param float $timeout
+ * @param int $errno
+ * @param string $errstr
+ *
+ * @return resource|false
+ */
+function _fp_http_connect_to_ip_address($ip, $host, $port, $bool_https, $timeout, &$errno, &$errstr) {
+  if (strpos($ip, ":") !== FALSE) {
+    $ip = "[$ip]";  // IPv6
+  }
+
+  $protocol = "tcp";
+  if ($bool_https) {
+    $protocol = "ssl";
+  }
+
+  $context = stream_context_create(array('ssl' => array('peer_name' => $host)));
+
+  return @stream_socket_client("$protocol://$ip:$port", $errno, $errstr, $timeout, STREAM_CLIENT_CONNECT, $context);
+}
+
+
+/**
  * Send a request through the Internet and return the result as an object.
  *
  * This is a modified copy of the Drupal 6 function drupal_http_request(),
  * taken from here: http://api.drupal.org/api/drupal/includes!common.inc/function/drupal_http_request/6
+ *
+ * @param string $url
+ * @param array $headers
+ * @param string $method
+ * @param mixed $data
+ * @param int $retry
+ *   How many redirects to follow.
+ * @param float $timeout
+ * @param array $options
+ *   - "public_only": Set to TRUE if a user entered the URL.  Then we only connect to addresses on the public
+ *     internet (this includes redirects), so the user cannot reach this server or others on its network.
+ *   - "allowed_hosts": With "public_only", an array of hosts to allow even if they are on a private network.
+ *
+ * @return object
  */
-function fp_http_request($url, $headers = array(), $method = 'GET', $data = NULL, $retry = 3, $timeout = 30.0) {
+function fp_http_request($url, $headers = array(), $method = 'GET', $data = NULL, $retry = 3, $timeout = 30.0, $options = array()) {
   global $db_prefix;
 
   $result = new stdClass();
@@ -880,6 +1193,19 @@ function fp_http_request($url, $headers = array(), $method = 'GET', $data = NULL
     return $result;
   }
 
+  // Are we only allowed to connect to the public internet?
+  $public_ip = "";
+  if (!empty($options['public_only'])) {
+    $public_ip = fp_get_public_ip_address_for_host($uri['host'] ?? "", $options['allowed_hosts'] ?? array());
+    if ($public_ip === FALSE) {
+      $result->error = 'address not found, or not on the public internet';
+      $result->code = -1004;
+      watchdog("http_request", "fp_http_request refused.  The address was not found, or is not on the public internet.  Host: @host",
+                array('@host' => fp_no_html_xss($uri['host'] ?? "")), WATCHDOG_ERROR);
+      return $result;
+    }
+  }
+
   timer_start(__FUNCTION__);
 
   switch ($uri['scheme']) {
@@ -887,13 +1213,23 @@ function fp_http_request($url, $headers = array(), $method = 'GET', $data = NULL
     case 'feed':
       $port = isset($uri['port']) ? $uri['port'] : 80;
       $host = $uri['host'] . ($port != 80 ? ':' . $port : '');
-      $fp = @fsockopen($uri['host'], $port, $errno, $errstr, $timeout);
+      if ($public_ip) {
+        $fp = _fp_http_connect_to_ip_address($public_ip, $uri['host'], $port, FALSE, $timeout, $errno, $errstr);
+      }
+      else {
+        $fp = @fsockopen($uri['host'], $port, $errno, $errstr, $timeout);
+      }
       break;
     case 'https':
       // Note: Only works for PHP 4.3 compiled with OpenSSL.
       $port = isset($uri['port']) ? $uri['port'] : 443;
       $host = $uri['host'] . ($port != 443 ? ':' . $port : '');
-      $fp = @fsockopen('ssl://' . $uri['host'], $port, $errno, $errstr, $timeout);
+      if ($public_ip) {
+        $fp = _fp_http_connect_to_ip_address($public_ip, $uri['host'], $port, TRUE, $timeout, $errno, $errstr);
+      }
+      else {
+        $fp = @fsockopen('ssl://' . $uri['host'], $port, $errno, $errstr, $timeout);
+      }
       break;
     default:
       $result->error = 'invalid schema ' . $uri['scheme'];
@@ -908,9 +1244,9 @@ function fp_http_request($url, $headers = array(), $method = 'GET', $data = NULL
     $result->code = -$errno;
     $result->error = trim($errstr);
 
-    // Log that this failed.
+    // Log that this failed.  A user may have entered the URL, so escape it for the log viewer.
     watchdog("http_request", "fp_http_request failed!  Request URL: @url, Method: @method,
-                              Error code: @ec, Error msg: @em", array('@ec' => $errno, '@em' => $errstr, '@url' => $url, '@method' => $method), WATCHDOG_ERROR);
+                              Error code: @ec, Error msg: @em", array('@ec' => $errno, '@em' => $errstr, '@url' => fp_no_html_xss($url), '@method' => $method), WATCHDOG_ERROR);
 
     return $result;
   }
@@ -963,7 +1299,8 @@ function fp_http_request($url, $headers = array(), $method = 'GET', $data = NULL
   $request .= "\r\n\r\n";
   $request .= $data;
 
-  $result->request = $request;
+  // Leave out the headers and the body, since they can contain passwords or tokens, and results are often logged.
+  $result->request = $method . ' ' . strtok($path, '?');
 
   // Calculate how much time is left of the original timeout value.
   $time_left = $timeout - timer_read(__FUNCTION__) / 1000;
@@ -1079,7 +1416,7 @@ function fp_http_request($url, $headers = array(), $method = 'GET', $data = NULL
         $result->error = 'request timed out';
       }
       elseif ($retry) {
-        $result = fp_http_request($location, $headers, $method, $data, --$retry, $timeout);
+        $result = fp_http_request($location, $headers, $method, $data, --$retry, $timeout, $options);
         $result->redirect_code = $result->code;
       }
       $result->redirect_url = $location;
@@ -1215,6 +1552,35 @@ function fp_is_https_url($url) {
   if (!preg_match('@^https://[^\s<>"\'\\\\`]+$@iD', $url)) return FALSE;
 
   return ((string) parse_url($url, PHP_URL_HOST) !== '');
+}
+
+
+/**
+ * Returns the path only if it is a page within FlightPath, otherwise the default path.
+ *
+ * Use this for a path which may have come from the browser, before sending the user to it (or linking to it).
+ * It only accepts simple paths, like "stats/reports/some-report".  A query, if there is one, must be kept
+ * separately.
+ *
+ * @param string $path
+ * @param string $default_path
+ *   What to return if $path is not a page within FlightPath.
+ *
+ * @return string
+ *
+ * @see fp_goto()
+ */
+function fp_get_internal_path($path, $default_path = "<front>") {
+  $path = is_string($path) ? trim($path) : '';
+
+  if ($path == "<front>") return $path;
+
+  // This leaves out other websites (http://, or //), as well as anything which could break out of a link.
+  if (!preg_match('@^[a-zA-Z0-9_\-]+(/[a-zA-Z0-9_\-]+)*$@D', $path)) {
+    return $default_path;
+  }
+
+  return $path;
 }
 
 
@@ -3761,10 +4127,35 @@ function get_modules_menus() {
 
 
 /**
+ * Returns a value which a spreadsheet program will show as text, instead of running it as a formula.
+ *
+ * Values which begin like a formula get a ' in front of them.  Numbers (including negative numbers, and phone numbers
+ * which begin with +) are not changed.
+ *
+ * @param mixed $value
+ *
+ * @return mixed
+ */
+function fp_csv_safe_value($value) {
+  if (!is_string($value) || is_numeric($value)) return $value;
+
+  // Spreadsheets might ignore spaces at the beginning.
+  $test = ltrim($value, " ");
+  if ($test === "" || strpos("=+-@\t\r\n", $test[0]) === FALSE) return $value;
+
+  // A placeholder which is only dashes cannot be a formula.
+  if (trim($test, "- ") === "") return $value;
+
+  return "'" . $value;
+}
+
+
+/**
  * Converts an array of fields into one CSV-formatted row.
  *
  * PHP's fputcsv() automatically encloses and escapes values containing
- * delimiters, enclosure quotes, or line breaks.
+ * delimiters, enclosure quotes, or line breaks.  Values which a spreadsheet would
+ * run as a formula are changed by fp_csv_safe_value().
  *
  * @param array $fields
  *   Field values for the row.
@@ -3774,7 +4165,7 @@ function get_modules_menus() {
  */
 function fp_array_to_csv_row($fields) {
   $handle = fopen('php://temp', 'r+');
-  fputcsv($handle, $fields, ',', '"', '');
+  fputcsv($handle, array_map('fp_csv_safe_value', $fields), ',', '"', '');
   rewind($handle);
   $row = stream_get_contents($handle);
   fclose($handle);

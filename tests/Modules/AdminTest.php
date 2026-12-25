@@ -416,4 +416,112 @@ class AdminTest extends FlightPathTestCase {
     $_REQUEST['de_catalog_year'] = '2022<b>';
     $this->assertSame('y=2022', admin_menu_handle_replacement_pattern('y=%DE_CATALOG_YEAR%'));
   }
+
+  /**
+   * The browser cannot choose a different degree than the one in the address of the page.
+   */
+  public function testEditDegreeFormKeepsTheDegreeOnTheServer(): void {
+    if (!function_exists('admin_edit_degree_form')) {
+      require_once __DIR__ . '/../../modules/admin/admin.degrees.inc';
+    }
+    $form = admin_edit_degree_form('5450264', '2006');
+
+    foreach (array('degree_id', 'major_code', 'de_catalog_year') as $name) {
+      $this->assertSame('value', $form[$name]['type'], $name);
+    }
+    $this->assertSame('5450264', (string) $form['degree_id']['value']);
+  }
+
+
+  /**
+   * What is logged often comes from the browser, so a log entry's details are made safe to display.  The
+   * simple formatting of our own messages is kept.
+   */
+  public function testWatchdogEntryIsSafeToDisplay(): void {
+    $saved = array('HTTP_REFERER' => $_SERVER['HTTP_REFERER'] ?? NULL, 'REQUEST_URI' => $_SERVER['REQUEST_URI'] ?? NULL);
+    $_SERVER['HTTP_REFERER'] = "https://example.com/'><script>1</script>";
+    $_SERVER['REQUEST_URI'] = '/login?a=1&current_student_id=2&b=<img src=x onerror=2>';
+
+    try {
+      $message = "@user has <b>not</b> logged in.<br><pre>line 1\n  line 2</pre><em style='color:red' onclick='6'>note</em>";
+      $variables = array('@user' => '<script>3</script><img src=x onerror=4><a href="https://example.com">link</a>');
+      watchdog('phpunit_log', $message, $variables, WATCHDOG_ALERT, '<svg onload=5>extra <b>data</b>');
+      $wid = db_result(db_query("SELECT MAX(wid) FROM watchdog WHERE type = 'phpunit_log'"));
+      $html = admin_display_watchdog_entry($wid);
+
+      foreach (array('<script', '<img', '<svg', '<a ', 'style=', 'onclick=') as $unsafe) {
+        $this->assertStringNotContainsString($unsafe, $html);
+      }
+      $this->assertStringContainsString("has <b>not</b> logged in.<br><pre>line 1\n  line 2</pre><em>note</em>", $html);
+      $this->assertStringContainsString('extra <b>data</b>', $html);
+      $this->assertStringContainsString('/login?a=1&amp;current_student_id=2&amp;b=&lt;img', $html);
+      $this->assertStringContainsString('https://example.com/&#039;&gt;&lt;script&gt;', $html);
+
+      // A message without placeholders works too.
+      watchdog('phpunit_log', 'Plain <i>message</i>, where 1 < 2');
+      $wid = db_result(db_query("SELECT MAX(wid) FROM watchdog WHERE type = 'phpunit_log'"));
+      $this->assertStringContainsString('Plain <i>message</i>, where 1 &lt; 2', admin_display_watchdog_entry($wid));
+    }
+    finally {
+      db_query("DELETE FROM watchdog WHERE type = 'phpunit_log'");
+      foreach ($saved as $key => $value) {
+        if ($value === NULL) {
+          unset($_SERVER[$key]);
+        }
+        else {
+          $_SERVER[$key] = $value;
+        }
+      }
+    }
+
+    // A badly encoded character does not make the text disappear.
+    $html = admin_get_safe_watchdog_html("caf\xE9 <script>");
+    $this->assertStringContainsString('caf', $html);
+    $this->assertStringNotContainsString('<script', $html);
+  }
+
+
+
+  /**
+   * The wfpm module's click-to-open output only needs div and span tags, with these attributes.
+   */
+  public function testWatchdogEntryKeepsClickToOpenMarkup(): void {
+    $html = "<div class='wfpm-html-print-r-selector' data-openup='abc123'><span class='wfpm-html-print-r-var-name'>name</span></div>"
+            . "<div class='wfpm-html-print-r-var-value' id='wfpm-html-print-r-var-value-abc123'>1 &lt; 2 &amp; 3</div>";
+
+    $this->assertSame($html, admin_get_safe_watchdog_html($html));
+  }
+
+
+
+  /**
+   * The list of log entries shows the message, type, and user name as plain text.
+   */
+  public function testWatchdogListIsSafeToDisplay(): void {
+    global $user;
+    $saved_user = $user;
+    $saved_get = $_GET;
+    $type = 'phpunit<b>log';
+
+    try {
+      $user = clone $saved_user;
+      $user->name = 'phpunit<img src=x onerror=1>';
+      watchdog($type, 'Message <script>2</script>from @name', array('@name' => '<svg onload=3>phpunit'));
+      $_GET = array('q' => 'admin/config/watchdog', 'type_filter' => $type);
+      $html = admin_display_watchdog();
+
+      foreach (array('<script>2', '<img src=x', '<svg', "<td valign='top'>phpunit<b>") as $unsafe) {
+        $this->assertStringNotContainsString($unsafe, $html);
+      }
+      $this->assertStringContainsString('from phpunit', $html);
+      $this->assertStringContainsString("<td valign='top'>phpunit&lt;b&gt;log</td>", $html);
+      $this->assertStringContainsString("<td valign='top'>phpunit&lt;img src=x onerror=1&gt;</td>", $html);
+    }
+    finally {
+      $user = $saved_user;
+      $_GET = $saved_get;
+      db_query("DELETE FROM watchdog WHERE type = ?", array($type));
+    }
+  }
+
 }

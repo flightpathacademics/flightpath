@@ -2223,6 +2223,280 @@ class MiscTest extends FlightPathTestCase
     }
   }
 
+  /**
+   * Verifies that only pages within FlightPath are accepted, and that anything else becomes the default path.
+   */
+  public function testGetInternalPath()
+  {
+    $this->assertSame('stats/reports/some-report', fp_get_internal_path('stats/reports/some-report'));
+    $this->assertSame('stats', fp_get_internal_path(' stats '));
+    $this->assertSame('audit', fp_get_internal_path('audit', 'comments'));
+    $this->assertSame('<front>', fp_get_internal_path('<front>', 'comments'));
+
+    $bad = array(
+      '',
+      NULL,
+      array('stats'),
+      'https://example.com',
+      '//example.com',
+      '/example.com',
+      '/\\example.com',
+      '\\\\example.com',
+      'javascript:x',
+      'stats/../admin',
+      "stats'><b>",
+      "stats\nx",
+      'stats?x=1',
+    );
+    foreach ($bad as $path) {
+      $this->assertSame('<front>', fp_get_internal_path($path), var_export($path, TRUE));
+      $this->assertSame('comments', fp_get_internal_path($path, 'comments'), var_export($path, TRUE));
+    }
+  }
+
+  /**
+   * Values which a spreadsheet would run as a formula are turned into text.
+   */
+  public function testCsvSafeValue()
+  {
+    foreach (['=1+1', '+A1', '-A1+2', '@SUM(A1)', "\t=1", "\r=1", '  =1+1', '=HYPERLINK("https://example.com")'] as $value) {
+      $this->assertSame("'" . $value, fp_csv_safe_value($value));
+    }
+
+    foreach (['', '-', '--', 'ACCT 101', 'a=b', '-5', '-5.25', '+15551234567', "O'Brien", '0012345', -5, 0, 2.5, NULL, FALSE] as $value) {
+      $this->assertSame($value, fp_csv_safe_value($value));
+    }
+  }
+
+  /**
+   * CSV rows use the safe values, and keep quotes and commas within one field.
+   */
+  public function testArrayToCsvRowUsesSafeValues()
+  {
+    $row = fp_array_to_csv_row(['1234', '=1+1', 'He said "hi", twice', NULL, '-3']);
+
+    $this->assertSame(['1234', "'=1+1", 'He said "hi", twice', '', '-3'], str_getcsv(rtrim($row, "\n"), ',', '"', ''));
+    $this->assertStringEndsWith("\n", $row);
+  }
+
+  /**
+   * Visitors do not see the details of an error, but someone who may see fpm() messages does.
+   */
+  public function testExceptionPageOnlyShowsDetailsWhenAllowed()
+  {
+    ob_start();
+    _fp_display_exception_page('Secret <b>details</b> in /some/file.php', FALSE);
+    $html = ob_get_clean();
+    $this->assertStringContainsString('something went wrong', $html);
+    $this->assertStringNotContainsString('Secret', $html);
+
+    ob_start();
+    _fp_display_exception_page('Secret <b>details</b> in /some/file.php', TRUE);
+    $html = ob_get_clean();
+    $this->assertStringContainsString('Secret &lt;b&gt;details&lt;/b&gt;', $html);
+  }
+
+  /**
+   * An exception which nothing catches is logged with where it happened, but without the function arguments.
+   */
+  public function testUncaughtExceptionIsLoggedWithoutArguments()
+  {
+    $marker = 'phpunit_uncaught_' . bin2hex(random_bytes(6));
+    $script = tempnam(sys_get_temp_dir(), 'fpt');
+    file_put_contents($script, '<?php
+      session_start();
+      ini_set("error_log", $argv[1] . ".log");
+      $override_settings_filepath = "tests/test-settings.php";
+      require_once "bootstrap.inc";
+      function phpunit_thrower($password) { throw new Exception($GLOBALS["argv"][2]); }
+      phpunit_thrower("hunter2");
+    ');
+
+    $pipes = [];
+    $root = str_replace('\\', '/', dirname(__DIR__, 2));
+    $process = proc_open([PHP_BINARY, $script, $script, $marker], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $root);
+    $stdout = stream_get_contents($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    $exit_code = proc_close($process);
+
+    $file_log = (string) @file_get_contents($script . '.log');
+    $db_log = (string) db_result(db_query("SELECT message FROM watchdog WHERE type = 'php_error' AND message LIKE ? ORDER BY wid DESC LIMIT 1", ['%' . db_like($marker) . '%']));
+    db_query("DELETE FROM watchdog WHERE type = 'php_error' AND message LIKE ?", ['%' . db_like($marker) . '%']);
+    @unlink($script);
+    @unlink($script . '.log');
+
+    // Scripts which run on a schedule rely on the exit code.
+    $this->assertSame(255, $exit_code, $stdout . $stderr);
+    foreach ([$stderr, $file_log, $db_log] as $text) {
+      $this->assertStringContainsString($marker, $text);
+      $this->assertStringContainsString('phpunit_thrower()', $text);
+      $this->assertStringNotContainsString('hunter2', $text);
+    }
+  }
+
+  /**
+   * Passwords are hidden in a backtrace no matter how deep they are, or if they are simply an
+   * argument of a password function.  Whatever the backtrace refers to is not changed.
+   */
+  public function testPasswordsAreHiddenInBacktraces(): void {
+    $form_state = [
+      'values' => ['user' => 'jsmith', 'password' => 'hunter2', 'new_password1' => 'hunter2'],
+      'more' => ['settings' => ['smtp_pwd' => 'hunter2', 'mfa_code' => 'hunter2', 'client_secret' => ['hunter2'], 'keep' => 'visible']],
+    ];
+    $account = new stdClass();
+    $account->name = 'jsmith';
+    $account->password = 'hunter2';
+
+    $backtrace = [
+      ['function' => 'system_login_form_validate', 'args' => [[], &$form_state]],
+      ['function' => 'user_check_password', 'args' => ['hunter2', 'hunter2-hash']],
+      ['function' => 'some_function', 'args' => ['ordinary text', 5, $account]],
+      ['function' => 'no_arguments'],
+    ];
+
+    $safe = _fp_hide_passwords_in_backtrace($backtrace);
+    $this->assertSame('--PASSWORD HIDDEN IN LOG--', $safe[0]['args'][1]['values']['password']);
+    $this->assertSame(['no_arguments', 'ordinary text', 5], [$safe[3]['function'], $safe[2]['args'][0], $safe[2]['args'][1]]);
+
+    $text = _fp_hide_passwords_in_text(print_r($safe, TRUE));
+    $this->assertStringNotContainsString('hunter2', $text);
+    $this->assertStringContainsString('jsmith', $text);
+    $this->assertStringContainsString('visible', $text);
+    $this->assertStringContainsString('ordinary text', $text);
+
+    // The form still has what the user typed.
+    $this->assertSame('hunter2', $form_state['values']['password']);
+    $this->assertSame('hunter2', $form_state['more']['settings']['smtp_pwd']);
+    $this->assertSame('hunter2', $account->password);
+
+    // An array which contains itself does not go on forever.
+    $loop = ['password' => 'hunter2'];
+    $loop['self'] = &$loop;
+    $this->assertStringNotContainsString('hunter2', print_r(_fp_hide_passwords_in_array($loop), TRUE));
+  }
+
+  /**
+   * The log entry for a PHP warning does not have the passwords the code was working with.
+   */
+  public function testErrorHandlerLogsNoPasswords(): void {
+    $marker = 'phpunit_warning_' . bin2hex(random_bytes(6));
+    $check = function ($form_state) use ($marker) {
+      _fp_error_handler(E_USER_WARNING, $marker, __FILE__, __LINE__);
+    };
+    $check(['values' => ['user' => 'jsmith', 'nested' => ['password' => 'hunter2']]]);
+
+    $log = (string) db_result(db_query("SELECT message FROM watchdog WHERE message LIKE ? ORDER BY wid DESC LIMIT 1", ['%' . db_like($marker) . '%']));
+    db_query("DELETE FROM watchdog WHERE message LIKE ?", ['%' . db_like($marker) . '%']);
+    $messages = print_r($_SESSION['fp_messages'] ?? [], TRUE);
+    unset($_SESSION['fp_messages']);
+
+    $this->assertStringContainsString($marker, $log);
+    $this->assertStringContainsString('jsmith', $log);
+    $this->assertStringContainsString('PASSWORD HIDDEN', $log);
+    $this->assertStringNotContainsString('hunter2', $log);
+    $this->assertStringNotContainsString('hunter2', $messages);
+  }
+
+  /**
+   * Only addresses on the public internet count as public.
+   */
+  public function testPublicIpAddresses(): void {
+    foreach (['8.8.8.8', '93.184.215.14', '100.63.255.255', '100.128.0.1', '172.32.0.1', '2606:2800:21f:cb07:6820:80da:af6b:8b2c'] as $ip) {
+      $this->assertTrue(fp_is_public_ip_address($ip), $ip);
+    }
+
+    $private = [
+      '127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '0.0.0.0', '100.64.0.1', '192.0.0.8', '198.19.0.1', '224.0.0.1', '255.255.255.255',
+      '::1', '::', 'fe80::1', 'fd00::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:10.0.0.1', '64:ff9b::7f00:1', '2002:7f00:1::', '2001:0:7f00:1::',
+      '', 'localhost', '127.1', '2130706433', 'example.com',
+    ];
+    foreach ($private as $ip) {
+      $this->assertFalse(fp_is_public_ip_address($ip), $ip);
+    }
+  }
+
+  /**
+   * A host is only allowed if it is on the public internet, or was trusted by name.
+   */
+  public function testHostsMustBePublicUnlessTrusted(): void {
+    $this->assertSame('8.8.8.8', fp_get_public_ip_address_for_host('8.8.8.8'));
+    $this->assertSame('2606:2800:21f:cb07:6820:80da:af6b:8b2c', fp_get_public_ip_address_for_host('[2606:2800:21f:cb07:6820:80da:af6b:8b2c]'));
+
+    // The last three are other ways to write 127.0.0.1.
+    foreach (['', 'localhost', 'LOCALHOST.', '127.0.0.1', '[::1]', '169.254.169.254', '127.1', '2130706433', '0x7f000001'] as $host) {
+      $this->assertFalse(fp_get_public_ip_address_for_host($host), $host);
+    }
+
+    $this->assertSame('192.168.1.5', fp_get_public_ip_address_for_host('192.168.1.5', ['192.168.1.5']));
+    $this->assertFalse(fp_get_public_ip_address_for_host('192.168.1.6', ['192.168.1.5']));
+    $this->assertNotFalse(fp_get_public_ip_address_for_host('localhost', ['localhost']));
+  }
+
+  /**
+   * With "public_only", fp_http_request() never connects to a private address, even if the
+   * website it was sent to redirects there.
+   */
+  public function testPublicOnlyRequestsStayOffThePrivateNetwork(): void {
+    // A small web server.  /redirect sends us to the same server, by its IP address.
+    $folder = sys_get_temp_dir() . '/fp_http_' . bin2hex(random_bytes(6));
+    mkdir($folder);
+    $socket = stream_socket_server('tcp://127.0.0.1:0');
+    $port = intval(substr(strrchr(stream_socket_get_name($socket, FALSE), ':'), 1));
+    fclose($socket);
+    file_put_contents($folder . '/index.php', '<?php
+      if ($_SERVER["REQUEST_URI"] === "/redirect") {
+        header("Location: http://127.0.0.1:' . $port . '/private");
+      }
+      else {
+        file_put_contents(__DIR__ . "/requests.txt", $_SERVER["REQUEST_URI"] . "\n", FILE_APPEND);
+        print "Hello from " . $_SERVER["REQUEST_URI"];
+      }');
+    $process = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", $folder . '/index.php'], [1 => ['file', $folder . '/out.txt', 'w'], 2 => ['file', $folder . '/err.txt', 'w']], $pipes);
+
+    try {
+      $url = "http://localhost:$port";
+      $trusted = ['public_only' => TRUE, 'allowed_hosts' => ['localhost']];
+
+      // Wait for the server to start.
+      $body = FALSE;
+      for ($t = 0; $t < 50 && !$body; $t++) {
+        usleep(100000);
+        $body = fp_url_get_contents("$url/start", $trusted);
+      }
+      if (!$body) {
+        $this->markTestSkipped('The test web server did not start.');
+      }
+      $this->assertSame('Hello from /start', $body);
+      $this->assertSame('Hello from /private', fp_url_get_contents("$url/redirect"));
+      file_put_contents($folder . '/requests.txt', '');
+
+      $this->assertEmpty(fp_url_get_contents("$url/refused", ['public_only' => TRUE]));
+      $this->assertEmpty(fp_url_get_contents("http://127.0.0.1:$port/refused", ['public_only' => TRUE]));
+      $this->assertEmpty(fp_url_get_contents("$url/redirect", $trusted));
+      $this->assertSame('', file_get_contents($folder . '/requests.txt'));
+
+      $result = fp_http_request("$url/refused", [], 'GET', NULL, 3, 5.0, ['public_only' => TRUE]);
+      $this->assertStringContainsString('not on the public internet', $result->error);
+
+      // A failed request is logged, but a user may have entered the address.
+      $marker = 'phpunit_' . bin2hex(random_bytes(6));
+      fp_http_request("http://127.0.0.1:1/<b>$marker</b>", [], 'GET', NULL, 0, 2.0);
+      $log = db_fetch_array(db_query("SELECT * FROM watchdog WHERE type = 'http_request' ORDER BY wid DESC LIMIT 1"));
+      db_query("DELETE FROM watchdog WHERE type = 'http_request'");
+      $this->assertStringContainsString($marker, join(' ', $log));
+      $this->assertStringNotContainsString("<b>$marker", join(' ', $log));
+    }
+    finally {
+      proc_terminate($process);
+      proc_close($process);
+      foreach (['index.php', 'requests.txt', 'out.txt', 'err.txt'] as $file) {
+        @unlink("$folder/$file");
+      }
+      @rmdir($folder);
+    }
+  }
 } // class
 
 

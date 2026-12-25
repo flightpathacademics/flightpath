@@ -207,9 +207,6 @@ function stats_report_activity_audit_perform_batch_operation(&$batch, $start, $e
     if (strlen($message) > 200) {
      $message = trim(substr($message, 0, 200)) . "...";
     }
-    // Escape any quotes for CSV
-    $message = str_replace('"', '""', $message);
-
 
     if ($user_id === 0 && $type == 'content') {
       // This is likely a text message coming in, or an anonymous user simply viewing content. We can skip it.
@@ -235,7 +232,7 @@ function stats_report_activity_audit_perform_batch_operation(&$batch, $start, $e
 
     // Add to our CSV variable
     //$csv .= '"WID","User","CWID","User Type","Action","Msg/Details","Timestamp"' . "\n";
-    $csv .= "\"$cur->wid\",\"$user_name\",\"$cwid\",\"$user_type\",\"$type\",\"$message\",\"$timestamp\"" . "\n";
+    $csv .= fp_array_to_csv_row(array($cur->wid, $user_name, $cwid, $user_type, $type, $message, $timestamp));
 
     $c++;
 

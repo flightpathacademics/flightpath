@@ -1912,6 +1912,33 @@ class AdviseTest extends FlightPathTestCase {
     $this->assertStringNotContainsString('QNQ<b>', $html);
     $this->assertStringNotContainsString($bad, $html . $get_tabs());
   }
+
+  /**
+   * The link which deletes your own advising session has a token, which only works for that session.
+   */
+  public function testHistoryDeleteLinkHasAToken(): void {
+    global $current_student_id, $user;
+    if (!function_exists('comments_get_comments')) {
+      require_once __DIR__ . '/../../modules/comments/comments.module';
+    }
+    if (!function_exists('advise_display_history')) {
+      require_once __DIR__ . '/../../modules/advise/advise.history.inc';
+    }
+    $current_student_id = 'HISTORY_DELETE_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    $sessionId = $this->insertAdvisingSession(array(
+      'student_id' => $current_student_id,
+      'faculty_id' => $user->cwid,
+      'term_id' => '990101',
+      'posted' => time(),
+      'advising_session_token' => 'history-delete-' . uniqid(),
+    ));
+
+    // The confirmation link has what to do next as its last value, in base64.
+    $this->assertSame(1, preg_match('/"base64","([^"]+)"/', advise_display_history(), $link));
+    $this->assertSame(1, preg_match('/deladv=' . $sessionId . '&token=([^"&]+)/', base64_decode($link[1]), $matches));
+    $this->assertTrue(fp_token_is_valid(urldecode($matches[1]), "history/delete-advising-session/$sessionId"));
+    $this->assertFalse(fp_token_is_valid(urldecode($matches[1]), 'history/delete-advising-session/' . ($sessionId + 1)));
+  }
 }
 
 

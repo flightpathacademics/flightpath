@@ -423,9 +423,25 @@ class DatabaseHandlerTest extends FlightPathTestCase
     db_query("DELETE FROM watchdog WHERE type = 'database'");
   }
 
+    /**
+     * A substitution is only returned for the student it belongs to, when a student is given.
+     */
+    public function testGetSubstitutionDetailsChecksTheStudent()
+    {
+        $db = new DatabaseHandler();
+        db_query("INSERT INTO student_substitutions (student_id, faculty_id, sub_remarks, posted) VALUES ('PHPUNIT_SUB_A', '1', 'Private remark', 1)");
+        $sub_id = intval(db_insert_id());
 
-
-
+        try {
+            $this->assertSame('Private remark', $db->get_substitution_details($sub_id)['remarks']);
+            $this->assertSame('Private remark', $db->get_substitution_details($sub_id, 'PHPUNIT_SUB_A')['remarks']);
+            $this->assertSame([], $db->get_substitution_details($sub_id, 'PHPUNIT_SUB_B'));
+            $this->assertSame([], $db->get_substitution_details($sub_id, ''));
+        }
+        finally {
+            db_query("DELETE FROM student_substitutions WHERE id = ?", [$sub_id]);
+        }
+    }
 
 } // class
 

@@ -21,6 +21,9 @@ require_once("$levels_deep" . "includes/menu.inc");
 require_once("$levels_deep" . "includes/db.inc");
 require_once("$levels_deep" . "includes/password.inc");
 
+// If nothing else catches an exception, log it, and show the visitor a message without any details.
+set_exception_handler('_fp_exception_handler');  // located in includes/misc.inc
+
 // Should we load the settings file?  This variable should be
 // set prior to including this bootstrap file.
 // We can also see if we are meant to override the standard location of our settings.php file

@@ -14,7 +14,7 @@ function student_priority_menu() {
   $items["student-profile/priority-calculations"] = array(
     "title" => "Priority Calculations",
     "page_callback" => "student_priority_display_priority_calculations_page",
-    "access_callback" => "system_can_access_student",  // make sure we are allowed to access the student specified by current_student_id.
+    "access_callback" => "student_priority_can_access_calculations",
     "type" => MENU_TYPE_TAB,
     "tab_family" => "priority-calculations",
     "page_settings" => array(
@@ -30,6 +30,29 @@ function student_priority_menu() {
 
 
 
+
+
+/**
+ * Used by the menu to determine if the user can see how a student's academic priority was calculated.
+ *
+ * This is only for faculty/staff, the same as the academic priority on the student's Profile tab.
+ *
+ * @param string $student_id
+ *   If blank, the current student is used.
+ *
+ * @return bool
+ */
+function student_priority_can_access_calculations($student_id = "") {
+  global $user;
+
+  // User 1 is always allowed.
+  if (intval($user->id) !== 1 && empty($user->is_faculty)) {
+    return FALSE;
+  }
+
+  // Make sure we are allowed to access this student.
+  return system_can_access_student($student_id);
+}
 
 
 /**

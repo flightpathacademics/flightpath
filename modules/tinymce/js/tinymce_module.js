@@ -33,21 +33,34 @@ $(document).ready(function() {
   
     var toolbar = FlightPath.settings.tinymceToolbar;
   
-    tinymce.init({
-      selector: '.html-editor',
-      resize: true,
-      elementpath: false,
-      menubar: false,
-      skin: 'oxide',
-      statusbar: true,
-      toolbar_mode: 'wrap',
-      browser_spellcheck: true,
-      plugins: 'lists link',
-      toolbar: toolbar,
+    $('.html-editor').each(function() {
+      tinymce.init({
+        target: this,
+        license_key: 'gpl',  // We use TinyMCE under the terms of the GPL.  Without this, the editor is disabled.
+        height: Math.max(this.offsetHeight, 250),  // The same as the textarea.  Otherwise, it is always at least 400.
+        resize: true,
+        elementpath: false,
+        menubar: false,
+        skin: 'oxide',
+        statusbar: true,
+        toolbar_mode: 'wrap',
+        browser_spellcheck: true,
+        plugins: 'lists link',
+        toolbar: toolbar,
 
-      branding: false   
-      
-    });  
+        // Underline with a <u> tag, since filter_markup() removes styles.  The second one is for text which was underlined
+        // before this was added.
+        formats: {
+          underline: [
+            { inline: 'u' },
+            { inline: 'span', styles: { textDecoration: 'underline' }, exact: true }
+          ]
+        },
+
+        branding: false
+
+      });
+    });
   
   
 });

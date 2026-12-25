@@ -543,9 +543,9 @@ function alerts_advisees_alerts_form($only_student_id = "", $limit = 25) {
 
 
     $html .= "
-      <tr class='{$content->field__alert_status['value']} $extra_class'>
+      <tr class='" . fp_no_html_xss($content->field__alert_status['value']) . " $extra_class'>
         <td class='actions'>$view_link $edit_link $remove_link $student_profile_link</td>
-        <td class='status'>{$content->field__alert_status['display_value']}</td>
+        <td class='status'>" . filter_markup($content->field__alert_status['display_value'], 'basic') . "</td>
         ";
     if ($only_student_id == "") {
       $html .= "<td class='student'>$student_name</td>";

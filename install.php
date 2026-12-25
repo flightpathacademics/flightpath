@@ -442,6 +442,22 @@ $GLOBALS["encryption_key_string"] = "%ENCRYPTION_KEY_STRING%";
 
 
 ////////////////////////////////////////////
+/// *** Calendar Servers On Your Network ///
+////////////////////////////////////////////
+// Users who accept appointments may enter the URL to an external calendar feed (ex: Google Calendar, Outlook).  For
+// security, FlightPath only downloads feeds from the public internet.
+//
+// If your calendar server is on the same private network as FlightPath, and its feeds do not work, enter its name here
+// (without https://), then remove the slashes from the beginning of the lines.
+//
+// If you are unsure what to do, leave this section alone.
+
+// $system_settings["calendar_private_feed_hosts"] = array(
+//   "mail.example.edu",
+// );
+
+
+////////////////////////////////////////////
 /// *** Custom Settings? ***             ///
 ////////////////////////////////////////////
 // If you have any custom settings you wish to add to this file, do so here.

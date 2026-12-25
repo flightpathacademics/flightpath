@@ -4,12 +4,20 @@ FlightPath 7.x Changelog
 2026-12-24
   Various security hardening, and tests for it.  Clear all caches after upgrading.
 
-  New functions: db_like(), fp_clean_id(), fp_is_https_url(),
-  content_get_safe_filename(), content_get_safe_file_extension(),
-  calendar_get_video_meeting_html().
-
   Added ability to set which sites are allowed to show FlightPath within an iframe.
-  
+
+  More security hardening, and tests for it.
+
+  Updated the bundled Guzzle libraries (used by SignalWire): guzzle 7.19.1,
+  promises 2.6.2, and psr7 2.13.8.  Removed the FPDI library, which was no longer used.
+
+  Updated the TinyMCE editor from 5.10.9 to 8.12.0.
+
+  Recent log entries: only simple formatting is now displayed in a log entry.
+  Images, links, and inline styles are removed.
+
+  Added various new convenience functions.
+
 
 2026-12-13
   Various new tests added, and various security hardening throughout.  Mostly

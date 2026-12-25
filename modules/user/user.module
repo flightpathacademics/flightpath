@@ -7,6 +7,11 @@ define("USER_FLOOD_LOGIN_MAX_FAILURES", 7);
 define("USER_FLOOD_LOGIN_BLOCK_SECONDS", 300);
 define("USER_FLOOD_LOGIN_FAILURE_WINDOW", 3600);
 
+// The most multi-factor codes which may be entered for one account, over this many seconds, until a
+// correct one is entered.  This is in addition to the limit for each login.
+define("USER_FLOOD_MFA_MAX_CODES", 10);
+define("USER_FLOOD_MFA_WINDOW", 3600);
+
 
 /**
  * Implementation of hook_menu
@@ -336,35 +341,40 @@ function user_edit_user_attributes_form() {
   if ($student_cwid != '') {
     $tab_array[0]["title"] = t("Edit Student");
     $tab_array[0]["active"] = FALSE;
-    $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user", "student_cwid=$student_cwid&de_catalog_year=$de_catalog_year") . "\"";
+    $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user", "student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
 
     $tab_array[1]["title"] = t("Edit Student Courses");
     $tab_array[1]["active"] = FALSE;
-    $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/courses", "student_cwid=$student_cwid&de_catalog_year=$de_catalog_year") . "\"";
+    $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/courses", "student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
 
     $tab_array[2]["title"] = t("Edit User Attributes");
     $tab_array[2]["active"] = TRUE;
-    $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=$user_type&student_cwid=$student_cwid&de_catalog_year=$de_catalog_year") . "\"";
+    $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=" . urlencode($user_type) . "&student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
   }
   else if ($faculty_cwid != '') {
 
     $tab_array = array();
     $tab_array[0]["title"] = t("Edit Faculty/Staff User");
     $tab_array[0]["active"] = TRUE;
-    $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user", "faculty_cwid=$faculty_cwid&de_catalog_year=$de_catalog_year") . "\"";
+    $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user", "faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
 
     $tab_array[1]["title"] = t("Edit Faculty Advisees");
     $tab_array[1]["active"] = FALSE;
-    $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/advisees", "faculty_cwid=$faculty_cwid&de_catalog_year=$de_catalog_year") . "\"";
+    $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/advisees", "faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
 
     $tab_array[2]["title"] = t("Edit User Attributes");
     $tab_array[2]["active"] = TRUE;
-    $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=$user_type&faculty_cwid=$faculty_cwid&de_catalog_year=$de_catalog_year") . "\"";
+    $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=" . urlencode($user_type) . "&faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
 
   }
   fp_set_page_sub_tabs($tab_array);
 
-
+  if (!user_may_edit_user_in_school($user_id)) {
+    $form["mark_no_access"] = array(
+      "value" => "<p>" . t("You may not edit this account.  It belongs to a school you do not manage users for.") . "</p>",
+    );
+    return $form;
+  }
 
 
   $form['mark_top'] = array(
@@ -534,6 +544,12 @@ function user_edit_user_attributes_form_submit($form, $form_state) {
 
   $values = $form_state['values'];
   $user_id = intval($values['user_id']);
+
+  // The user_id is a hidden field, so check it again.
+  if (!user_may_edit_user_in_school($user_id)) {
+    fp_add_message(t("You may not edit this account.  It belongs to a school you do not manage users for."), "error");
+    return;
+  }
 
   $attributes = user_get_registered_attributes();
   foreach ($attributes as $name => $definition) {
@@ -1573,21 +1589,91 @@ function user_flood_failures_variable_name($user_id) {
 
 
 /**
- * Returns TRUE if a user may not log in right now because of too many failed logins.
+ * Makes login attempts for the same account take turns.
+ *
+ * Otherwise, many guesses sent at the same moment could all be checked before any of them is counted.
+ * The lock lasts until user_flood_unlock(), or until the page request ends.
+ *
+ * @param int $user_id
+ *
+ * @return bool
+ *   FALSE if we waited, but never got our turn.
+ */
+function user_flood_lock($user_id) {
+  $user_id = intval($user_id);
+  if ($user_id <= 0) {
+    return TRUE;
+  }
+
+  $got_lock = db_result(db_query("SELECT GET_LOCK(CONCAT('fp_flood_', MD5(CONCAT(DATABASE(), '_', ?))), 10)", array($user_id)));
+
+  // While we waited, another login attempt may have changed the counts.  So, forget what variable_get() remembers
+  // from earlier in this page request, to make it look in the database again.
+  foreach (array_keys($GLOBALS["fp_system_settings"]) as $name) {
+    if (strpos((string) $name, "user_flood_") === 0) {
+      unset($GLOBALS["fp_system_settings"][$name]);
+    }
+  }
+
+  // NULL means this database does not have locks (some database clusters do not).  Failures still
+  // get counted, so carry on, instead of keeping everyone out.
+  return ($got_lock === NULL || intval($got_lock) === 1);
+}
+
+
+
+/**
+ * Lets the next login attempt for an account have its turn.  See user_flood_lock().
+ *
+ * @param int $user_id
+ */
+function user_flood_unlock($user_id) {
+  $user_id = intval($user_id);
+  if ($user_id <= 0) {
+    return;
+  }
+
+  // A lock must be released as many times as we asked for it.
+  for ($t = 0; $t < 10; $t++) {
+    $released = db_result(db_query("SELECT RELEASE_LOCK(CONCAT('fp_flood_', MD5(CONCAT(DATABASE(), '_', ?))))", array($user_id)));
+    if (intval($released) !== 1) {
+      break;
+    }
+  }
+}
+
+
+
+/**
+ * Call this before checking a password.  Returns TRUE if it may be checked, or FALSE if the account is
+ * blocked because of too many failed logins.
+ *
+ * If this returns TRUE, other login attempts for the account wait until this one is finished: that is,
+ * until user_flood_login_register_failure(), user_flood_clear(), or the end of the page request.
  *
  * @param int $user_id
  *
  * @return bool
  */
-function user_flood_login_is_blocked($user_id) {
+function user_flood_login_begin($user_id) {
   $user_id = intval($user_id);
   if ($user_id <= 0) {
+    return TRUE;
+  }
+
+  if (!user_flood_lock($user_id)) {
+    // So many attempts are waiting that we never got our turn.
     return FALSE;
   }
 
+  // Is the account blocked right now, because of too many failed logins?
   $until = intval(variable_get(user_flood_block_variable_name($user_id), 0));
+  if ($until > time()) {
+    user_flood_unlock($user_id);
+    return FALSE;
+  }
 
-  return ($until > time());
+  return TRUE;
 }
 
 
@@ -1613,6 +1699,9 @@ function user_flood_login_register_failure($user_id) {
     return FALSE;
   }
 
+  // Only one failure may be counted at a time, or some would be missed.
+  user_flood_lock($user_id);
+
   $now = time();
   $name = user_flood_failures_variable_name($user_id);
   $failures = variable_get($name, array());
@@ -1626,11 +1715,13 @@ function user_flood_login_register_failure($user_id) {
   if ($failures["count"] >= USER_FLOOD_LOGIN_MAX_FAILURES) {
     variable_set(user_flood_block_variable_name($user_id), $now + USER_FLOOD_LOGIN_BLOCK_SECONDS);
     variable_delete($name);
+    user_flood_unlock($user_id);
     watchdog("login", "Too many failed logins for user_id @uid.  Logins are blocked for @sec seconds.", array("@uid" => $user_id, "@sec" => USER_FLOOD_LOGIN_BLOCK_SECONDS), WATCHDOG_ALERT);
     return TRUE;
   }
 
   variable_set($name, $failures);
+  user_flood_unlock($user_id);
 
   return FALSE;
 }
@@ -1652,6 +1743,71 @@ function user_flood_clear($user_id) {
 
   variable_delete(user_flood_block_variable_name($user_id));
   variable_delete(user_flood_failures_variable_name($user_id));
+  user_flood_unlock($user_id);
+}
+
+
+
+/**
+ * Limits how often something may happen for a user.  If it may happen now, it is counted, and we return TRUE.
+ *
+ * Call this BEFORE doing whatever is being limited, so that requests sent at the same moment are all counted.
+ *
+ * The times are kept in the variable user_flood_event_EVENT_USERID, as array("times" => array of timestamps,
+ * "expires" => when all of them can be forgotten).  Delete it to start the count again.
+ *
+ * @param int $user_id
+ * @param string $event
+ *   Lowercase letters and underscores only, or user_cron() will not clean up after it.  Ex: "mfa_code"
+ * @param int $max
+ *   The most times it may happen...
+ * @param int $seconds
+ *   ...over this many seconds.
+ * @param bool $bool_count_it
+ *   Set to FALSE to only check if it may happen, without counting it.
+ *
+ * @return bool
+ *   FALSE if it has already happened too many times.
+ */
+function user_flood_allow_event($user_id, $event, $max, $seconds, $bool_count_it = TRUE) {
+  $user_id = intval($user_id);
+  if ($user_id <= 0 || !user_flood_lock($user_id)) {
+    return FALSE;
+  }
+
+  // Find the times which are recent enough to still count.
+  $name = "user_flood_event_" . $event . "_" . $user_id;
+  $times = array();
+  $saved = variable_get($name, array());
+  if (is_array($saved) && isset($saved["times"]) && is_array($saved["times"])) {
+    foreach ($saved["times"] as $time) {
+      if (intval($time) > time() - intval($seconds)) {
+        $times[] = intval($time);
+      }
+    }
+  }
+
+  $bool_allowed = (count($times) < intval($max));
+  if ($bool_allowed && $bool_count_it) {
+    $times[] = time();
+    variable_set($name, array("times" => $times, "expires" => time() + intval($seconds)));
+  }
+
+  user_flood_unlock($user_id);
+
+  return $bool_allowed;
+}
+
+
+
+/**
+ * Returns the message shown when too many multi-factor codes have been entered for an account.
+ *
+ * @return string
+ */
+function user_flood_mfa_blocked_message() {
+  return t("Too many validation codes have been entered for this account.  Please wait at least @minutes minutes, then log in again.",
+            array("@minutes" => intval(ceil(USER_FLOOD_MFA_WINDOW / 60))));
 }
 
 
@@ -1672,7 +1828,8 @@ function user_flood_login_blocked_message() {
 /**
  * Implements hook_cron.
  *
- * Deletes login blocks which have ended, and failed-login counts which have been forgotten.
+ * Deletes login blocks which have ended, and counts (of failed logins and other events) which are old
+ * enough to be forgotten.
  */
 function user_cron() {
   $now = time();
@@ -1689,6 +1846,9 @@ function user_cron() {
     }
     else if (preg_match('/^user_flood_failed_logins_[0-9]+$/', $name)) {
       $bool_expired = (!is_array($value) || intval($value["last"] ?? 0) < $now - USER_FLOOD_LOGIN_FAILURE_WINDOW);
+    }
+    else if (preg_match('/^user_flood_event_[a-z_]+_[0-9]+$/', $name)) {
+      $bool_expired = (!is_array($value) || intval($value["expires"] ?? 0) <= $now);
     }
 
     if ($bool_expired) {
@@ -2200,7 +2360,7 @@ function user_edit_user_advisees_form() {
 
   $form = array();
 
-  $faculty_cwid = $_REQUEST["faculty_cwid"];
+  $faculty_cwid = strip_tags((string) $_REQUEST["faculty_cwid"]);
   $user_id = db_get_user_id_from_cwid($faculty_cwid);
   $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
 
@@ -2209,11 +2369,11 @@ function user_edit_user_advisees_form() {
   $tab_array = array();
   $tab_array[0]["title"] = t("Edit Faculty/Staff User");
   $tab_array[0]["active"] = FALSE;
-  $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user", "faculty_cwid=$faculty_cwid&de_catalog_year=$de_catalog_year") . "\"";
+  $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user", "faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
 
   $tab_array[1]["title"] = t("Edit Faculty Advisees");
   $tab_array[1]["active"] = TRUE;
-  $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/advisees", "faculty_cwid=$faculty_cwid&de_catalog_year=$de_catalog_year") . "\"";
+  $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/advisees", "faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
 
   // If there are attributes for a student, then show the tab.
   $attributes = user_get_registered_attributes();
@@ -2222,7 +2382,7 @@ function user_edit_user_advisees_form() {
     if (@$def['settings']['user_type'] == 'faculty' || @$def['settings']['user_type'] == 'all') {
       $tab_array[2]["title"] = t("Edit User Attributes");
       $tab_array[2]["active"] = FALSE;
-      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=faculty&faculty_cwid=$faculty_cwid&de_catalog_year=$de_catalog_year") . "\"";
+      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=faculty&faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       break;
     }
   }
@@ -2233,7 +2393,7 @@ function user_edit_user_advisees_form() {
 
   if ($faculty_cwid != "new") {
     $name = fp_get_faculty_name($faculty_cwid);
-    fp_set_title(t("Edit Faculty/Staff Advisees of @name (@id)", array("@name" => $name, "@id" => $faculty_cwid)));
+    fp_set_title(t("Edit Faculty/Staff Advisees of @name (@id)", array("@name" => $name, "@id" => fp_no_html_xss($faculty_cwid))));
   }
   else {
     // A new student!  We can't create a new student until a CWID is assigned.
@@ -2243,6 +2403,13 @@ function user_edit_user_advisees_form() {
       "value" => "<p>" . t("Sorry, but you cannot add advisees to this faculty member until the faculty member
                       has been fully created (and given a CWID).  Use the Edit Faculty/Staff User button above
                       to return to that screen.") . "</p>",
+    );
+    return $form;
+  }
+
+  if (!user_may_edit_user_in_school($user_id)) {
+    $form["mark_no_access"] = array(
+      "value" => "<p>" . t("You may not edit this account.  It belongs to a school you do not manage users for.") . "</p>",
     );
     return $form;
   }
@@ -2362,8 +2529,15 @@ function user_edit_user_advisees_form_validate($form, $form_state) {
  */
 function user_edit_user_advisees_form_submit($form, $form_state) {
 
-  // Begin by clearing the table for this advisor.
   $faculty_cwid = trim($form_state["values"]["faculty_cwid"]);
+
+  // The faculty_cwid is a hidden field, so check it again.
+  if (!user_may_edit_user_in_school(db_get_user_id_from_cwid($faculty_cwid))) {
+    fp_add_message(t("You may not edit this account.  It belongs to a school you do not manage users for."), "error");
+    return;
+  }
+
+  // Begin by clearing the table for this advisor.
   db_query("DELETE FROM advisor_student WHERE faculty_id = ? ", $faculty_cwid);
 
   $students = trim($form_state["values"]["students"]);
@@ -2407,18 +2581,18 @@ function user_edit_user_form() {
   $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
   $name = fp_get_faculty_name($faculty_cwid);
 
-  fp_set_title(t("Edit Faculty/Staff User @name (@id)", array("@name" => $name, "@id" => $faculty_cwid)));
+  fp_set_title(t("Edit Faculty/Staff User @name (@id)", array("@name" => $name, "@id" => fp_no_html_xss($faculty_cwid))));
 
 
   // Figure out what the page's sub-tabs should be, and set them.
   $tab_array = array();
   $tab_array[0]["title"] = t("Edit Faculty/Staff User");
   $tab_array[0]["active"] = TRUE;
-  $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user", "faculty_cwid=$faculty_cwid&de_catalog_year=$de_catalog_year") . "\"";
+  $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user", "faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
 
   $tab_array[1]["title"] = t("Edit Faculty Advisees");
   $tab_array[1]["active"] = FALSE;
-  $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/advisees", "faculty_cwid=$faculty_cwid&de_catalog_year=$de_catalog_year") . "\"";
+  $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/advisees", "faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
 
   // If there are attributes for a student, then show the tab.
   $attributes = user_get_registered_attributes();
@@ -2427,7 +2601,7 @@ function user_edit_user_form() {
     if (@$def['settings']['user_type'] == 'faculty' || @$def['settings']['user_type'] == 'all') {
       $tab_array[2]["title"] = t("Edit User Attributes");
       $tab_array[2]["active"] = FALSE;
-      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=faculty&faculty_cwid=$faculty_cwid&de_catalog_year=$de_catalog_year") . "\"";
+      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=faculty&faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       break;
     }
   }
@@ -2436,7 +2610,7 @@ function user_edit_user_form() {
 
   if (!user_may_edit_user_account($user_id)) {
     $form["mark" . $m++] = array(
-      "value" => "<p>" . t("Only the administrator (user 1) may edit this account.") . "</p>",
+      "value" => "<p>" . t("You may not edit this account.  It either has more access than your own account, or belongs to a school you do not manage users for.") . "</p>",
     );
     return $form;
   }
@@ -2470,26 +2644,43 @@ function user_edit_user_form() {
     // Not for new users, since we don't have a user_id for them yet.
 
     $options = array();
+    $other_roles = array();  // Roles which this user has, but which we may not change.
 
-    $res = db_query("SELECT * FROM roles ORDER BY rid");
+    $res = db_query("SELECT * FROM roles WHERE rid > 2 ORDER BY rid");
+    $roles = array();
     while ($cur = db_fetch_array($res)) {
+      $roles[$cur["rid"]] = $cur["name"];
+    }
 
-      $key = $cur["rid"];
-      $value = $cur["name"];
-
-      if ($key > 2) {
+    foreach ($roles as $key => $value) {
+      if (user_may_assign_role($key)) {
         $options[$key] = $value;
       }
-
+      else if (isset($default_values[$key])) {
+        $other_roles[$key] = fp_no_html_xss($value);
+      }
     }
-  //fpm($default_values);
-    $form["roles"] = array(
-      "label" => t("Check which roles this user should have."),
-      "type" => "checkboxes",
-      "options" => $options,
-      "value" => $default_values,
-      "weight" => 10,
-    );
+
+    // Leave out any which are not an option.
+    $default_values = array_intersect_key($default_values, $options);
+
+    if (count($options) > 0) {
+      $form["roles"] = array(
+        "label" => t("Check which roles this user should have."),
+        "type" => "checkboxes",
+        "options" => $options,
+        "value" => $default_values,
+        "weight" => 10,
+        "description" => (count($options) < count($roles)) ? t("You may only assign roles whose permissions you also have.") : "",
+      );
+    }
+
+    if (count($other_roles) > 0) {
+      $form["mark_other_roles"] = array(
+        "value" => "<p>" . t("This user also has the following roles, which you may not change:") . " " . join(", ", $other_roles) . "</p>",
+        "weight" => 11,
+      );
+    }
 
   }
 
@@ -2695,6 +2886,9 @@ function user_edit_user_form() {
  * Only user 1 may edit user 1.  User 1 bypasses every permission check, so otherwise anyone
  * with manage_users could take over the site by changing that account's password or roles.
  *
+ * For the same reason, an account with powerful permissions (for managing users or roles, or which
+ * only user 1 may grant) may only be edited by someone who also has those permissions.
+ *
  * @param int $target_user_id
  *   The user_id of the account being edited.
  *
@@ -2704,11 +2898,145 @@ function user_edit_user_form() {
 function user_may_edit_user_account($target_user_id) {
   global $user;
 
-  if (intval($target_user_id) === 1 && intval($user->id) !== 1) {
+  $target_user_id = intval($target_user_id);
+
+  if (intval($user->id) === 1) return TRUE;
+
+  if ($target_user_id === 1) {
     return FALSE;
   }
 
+  if (!user_may_edit_user_in_school($target_user_id)) {
+    return FALSE;
+  }
+
+  if ($target_user_id > 0 && $target_user_id !== intval($user->id)) {
+
+    // Find the permissions which would let someone take control of FlightPath, or of other users' accounts.
+    // These are the ones for managing users and roles, plus any which only user 1 may give to a role
+    // ("admin_restricted" in hook_perm).
+    $powerful = array(
+      'manage_users' => TRUE,
+      'can_edit_user_roles' => TRUE,
+    );
+    foreach (get_modules_permissions() as $module => $modules) {
+      foreach ($modules as $perms) {
+        if (!is_array($perms)) continue;
+        foreach ($perms as $perm => $details) {
+          if (intval($details['admin_restricted'] ?? 0) === 1) {
+            $powerful[$perm] = TRUE;
+          }
+        }
+      }
+    }
+
+    // If this account has any of them, then the current user must have the same ones.
+    foreach (system_get_roles_for_user($target_user_id) as $rid => $name) {
+      foreach (fp_get_permissions_for_role($rid) as $perm) {
+        if (isset($powerful[$perm]) && !user_has_permission($perm)) {
+          return FALSE;
+        }
+      }
+    }
+  }
+
   return TRUE;
+}
+
+
+/**
+ * Returns TRUE if the current user may edit users who are in the same school as the given user.
+ *
+ * This only makes a difference if the schools module is enabled.
+ *
+ * @param int $target_user_id
+ *   The user_id of the account being edited.
+ *
+ * @return bool
+ */
+function user_may_edit_user_in_school($target_user_id) {
+  $target_user_id = intval($target_user_id);
+
+  if ($target_user_id <= 0 || !module_enabled('schools') || !function_exists('schools_user_may_edit_data_for_school')) {
+    return TRUE;
+  }
+
+  return schools_user_may_edit_data_for_school(db_get_school_id_for_user_id($target_user_id), 'user');
+}
+
+
+/**
+ * Returns TRUE if the current user may give this role to someone, or take it away.
+ *
+ * A user may only do so if they have every permission which the role has.  Otherwise, they could use it to get more
+ * access than they were given.
+ *
+ * @param int $rid
+ *   The role's id.
+ *
+ * @return bool
+ */
+function user_may_assign_role($rid) {
+  global $user;
+
+  $rid = intval($rid);
+
+  // Everyone automatically has role 1 (anonymous) or 2 (authenticated), so they are never assigned.
+  if ($rid <= 2) return FALSE;
+
+  if (intval($user->id) === 1) return TRUE;
+
+  foreach (fp_get_permissions_for_role($rid) as $perm) {
+    if (!user_has_permission($perm)) {
+      return FALSE;
+    }
+  }
+
+  return TRUE;
+}
+
+
+/**
+ * Saves the roles selected for a user, leaving alone any which the current user may not assign.
+ *
+ * @param int $target_user_id
+ *   The user_id of the account being edited.
+ * @param array $selected_rids
+ *   The ids of the roles which were selected on the form.
+ */
+function user_save_selected_roles($target_user_id, $selected_rids) {
+  $target_user_id = intval($target_user_id);
+  if ($target_user_id <= 0) return;
+
+  $selected_rids = is_array($selected_rids) ? array_map('intval', $selected_rids) : array();
+  $present_roles = system_get_roles_for_user($target_user_id);
+
+  // Read all of them first, as the database handle is used again in the loop.
+  $rids = array();
+  $res = db_query("SELECT rid FROM roles WHERE rid > 2 ORDER BY rid");
+  while ($cur = db_fetch_array($res)) {
+    $rids[] = intval($cur['rid']);
+  }
+
+  foreach ($rids as $rid) {
+    $bool_selected = in_array($rid, $selected_rids, TRUE);
+    $bool_present = isset($present_roles[$rid]);
+
+    // Is there anything to change?
+    if ($bool_selected === $bool_present || !user_may_assign_role($rid)) continue;
+
+    if ($bool_selected) {
+      db_query("INSERT INTO user_roles (user_id, rid) VALUES (?, ?)", array($target_user_id, $rid));
+      watchdog("user_edit", "Added role @rid to user @user_id", array("@user_id" => $target_user_id, "@rid" => $rid));
+    }
+    else {
+      db_query("DELETE FROM user_roles WHERE user_id = ? AND rid = ?", array($target_user_id, $rid));
+      watchdog("user_edit", "Removed role @rid from user @user_id", array("@user_id" => $target_user_id, "@rid" => $rid));
+    }
+  }
+
+  // The user may have been loaded already, with their old roles.
+  unset($GLOBALS['fp_load_user'][$target_user_id]);
 }
 
 
@@ -2763,7 +3091,7 @@ function user_edit_user_form_validate($form, $form_state) {
 
   if (user_edit_user_form_get_target_user_id($values) === FALSE) {
     watchdog("user_edit", "Refused a faculty/staff user edit: the account ids did not agree, or the account may only be edited by user 1.", array(), WATCHDOG_ERROR);
-    form_error("faculty_cwid", t("This account cannot be edited.  Only the administrator (user 1) may edit the administrator account."));
+    form_error("faculty_cwid", t("This account cannot be edited.  It either has more access than your own account, or belongs to a school you do not manage users for."));
     return;
   }
 
@@ -2834,7 +3162,7 @@ function user_edit_user_form_submit($form, $form_state) {
 
   // The validate handler checks this too, but never change an account we may not edit.
   if (user_edit_user_form_get_target_user_id($values) === FALSE) {
-    fp_add_message(t("This account cannot be edited.  Only the administrator (user 1) may edit the administrator account."), "error");
+    fp_add_message(t("This account cannot be edited.  It either has more access than your own account, or belongs to a school you do not manage users for."), "error");
     return;
   }
 
@@ -2843,19 +3171,7 @@ function user_edit_user_form_submit($form, $form_state) {
   $dept_code = trim($values['department'] ?? '');
 
   // Save the roles into the database for this user.
-  // Begin by deleting what's there all ready.
-  db_query("DELETE FROM user_roles WHERE user_id = ? ", $user_id);
-
-  if (is_array($values["roles"] ?? NULL)) {
-    foreach ($values["roles"] as $rid) {
-     //fpm("inserting $rid");
-     db_query("INSERT INTO user_roles (user_id, rid)
-                VALUES (?, ?) ", $user_id, $rid);
-
-     watchdog("user_edit", "Setting role for user @$user_id", array("@user_id" => $user_id, "@rid" => $rid));
-
-    }
-  }
+  user_save_selected_roles($user_id, $values["roles"] ?? array());
 
   // Are we supposed to DELETE a faculty?
   if ($values["perform_action2"] == "delete_faculty" && user_has_permission("delete_users")) {

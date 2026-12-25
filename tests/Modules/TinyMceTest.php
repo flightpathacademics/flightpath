@@ -135,4 +135,36 @@ class TinyMceTest extends FlightPathTestCase {
     $this->assertSame(array('administer_tinymce'), array_keys($permissions));
     $this->assertSame('Administer TinyMCE', $permissions['administer_tinymce']['title']);
   }
+
+  /**
+   * Button names which TinyMCE has renamed still work, so customized toolbars
+   * keep all of their buttons.
+   */
+  public function testToolbarUsesTheNewButtonNames(): void {
+    variable_set('tinymce_toolbar', 'formatselect fontselect fontsizeselect | styleselect | bold link');
+    $this->assertSame('blocks fontfamily fontsize | styles | bold link', tinymce_get_toolbar());
+
+    variable_set('tinymce_toolbar', 'blocks | bold italic | removeformat');
+    $this->assertSame('blocks | bold italic | removeformat', tinymce_get_toolbar());
+
+    variable_delete('tinymce_toolbar');
+    $this->assertStringStartsWith('bold italic underline | ', tinymce_get_toolbar());
+  }
+
+  /**
+   * The library's folder exists, has its version in the name, and the script
+   * has the license key which TinyMCE needs before it can be used.
+   */
+  public function testLibraryMatchesItsFolderAndIsLicensed(): void {
+    $module = __DIR__ . '/../../modules/tinymce/';
+    $folder = $module . TINYMCE_LIBRARY_FOLDER;
+
+    $package = json_decode(file_get_contents($folder . '/package.json'), TRUE);
+    $this->assertSame('lib/tinymce-' . $package['version'], TINYMCE_LIBRARY_FOLDER);
+    foreach (array('tinymce.min.js', 'license.md', 'plugins/lists/plugin.min.js', 'plugins/link/plugin.min.js', 'skins/ui/oxide/skin.min.css') as $file) {
+      $this->assertFileExists($folder . '/' . $file);
+    }
+
+    $this->assertStringContainsString("license_key: 'gpl'", file_get_contents($module . 'js/tinymce_module.js'));
+  }
 }

@@ -408,6 +408,10 @@ function system_menu() {
     "page_callback" => "system_handle_uninstall_module",
     "page_arguments" => array(2),
     "access_arguments" => array("administer_modules"),
+    "page_settings" => array(
+      // Uninstalling by GET link, so require a token in the URL.  See menu_get_token_query().
+      "token_required" => TRUE,
+    ),
     "type" => MENU_TYPE_CALLBACK,
   );
 
@@ -3539,6 +3543,8 @@ function system_mfa_login_form() {
  *
  * Fails closed: a missing or expired code never matches.  After five incorrect codes the
  * login in progress is cancelled, and the user must log in again to receive a new code.
+ * There is also a limit for the account, so that logging in again and again does not
+ * allow any number of guesses.
  */
 function system_mfa_login_form_validate($form, $form_state) {
 
@@ -3555,6 +3561,15 @@ function system_mfa_login_form_validate($form, $form_state) {
   $code = $form_state['values']['mfa_code'] ?? '';
   if (!is_string($code)) {
     $code = '';
+  }
+
+  // Has this account had too many codes entered lately?  (This counts the one we are about to check.)
+  $user_id = intval($db_row['user_id']);
+  if (function_exists('user_flood_allow_event') && !user_flood_allow_event($user_id, 'mfa_code', USER_FLOOD_MFA_MAX_CODES, USER_FLOOD_MFA_WINDOW)) {
+    watchdog("mfa-login", "Too many validation codes have been entered for user_id @uid.", array("@uid" => $user_id), WATCHDOG_ALERT);
+    system_mfa_clear_pending_login();
+    form_error('mfa_code', user_flood_mfa_blocked_message());
+    return;
   }
 
   // Validate the code.
@@ -3574,7 +3589,8 @@ function system_mfa_login_form_validate($form, $form_state) {
     return;
   }
 
-
+  // The code was right, so forget the ones before it.  (They were counted by user_flood_allow_event(), above.)
+  variable_delete('user_flood_event_mfa_code_' . $user_id);
 
 } // mfa_login_form_validate
 
@@ -3960,7 +3976,7 @@ function system_login_form_validate($form, &$form_state) {
   if (is_array($cur)) {
     $flood_user_id = intval($cur["user_id"]);
   }
-  if ($flood_user_id > 0 && function_exists("user_flood_login_is_blocked") && user_flood_login_is_blocked($flood_user_id)) {
+  if ($flood_user_id > 0 && function_exists("user_flood_login_begin") && !user_flood_login_begin($flood_user_id)) {
     watchdog("login", "@user has not logged in.  Too many failed logins; the account is temporarily blocked.", array("@user" => $user), WATCHDOG_ALERT);
     form_error("password", user_flood_login_blocked_message());
     return;
@@ -4014,7 +4030,7 @@ function system_login_form_validate($form, &$form_state) {
   $bool_pass_whitelist_test = FALSE;
   $list = system_get_user_whitelist();
   if (intval($cur['user_id']) !== 1 && $list) {
-    if (!in_array($cur['user_name'], $list) && !in_array($cur['cwid'], $list) && ($cur['email'] != '' && !in_array($cur['email'], $list))) {
+    if (!in_array($cur['user_name'], $list) && !in_array($cur['cwid'], $list) && ($cur['email'] == '' || !in_array($cur['email'], $list))) {
       form_error("password", t("Sorry, but only certain users are allowed access at this time.  If you believe you need access, please contact your system administrator."));
       watchdog("login", "@user has not logged in.  Only certain users allowed at this time.", array("@user" => $user), WATCHDOG_ALERT);
       return;
@@ -4091,6 +4107,15 @@ function system_login_form_submit($form, &$form_state) {
   // Skip the MFA form only if this device has been remembered for this user (see system_mfa_device_is_remembered()).
   $mfa_enabled = variable_get("mfa_enabled", "no");
   if ($email && $mfa_enabled === "yes" && !system_mfa_device_is_remembered($user_id)) {
+    // If too many codes have been entered for this account lately, do not send another one yet.  (This only checks.
+    // Codes are counted when they are entered.)
+    if (function_exists('user_flood_allow_event') && !user_flood_allow_event($user_id, 'mfa_code', USER_FLOOD_MFA_MAX_CODES, USER_FLOOD_MFA_WINDOW, FALSE)) {
+      watchdog("mfa-login", "@user has not logged in.  Too many validation codes have been entered for the account.", array("@user" => $user), WATCHDOG_ALERT);
+      fp_add_message(user_flood_mfa_blocked_message(), "error");
+      fp_goto("login");
+      return;
+    }
+
     // Craft the query so we can use it.
     $_SESSION['mfa__form_state_db_row'] = $db_row;
 
@@ -5188,8 +5213,8 @@ function system_render_advising_snapshop_for_iframe() {
 
   $school_ids = array(0);
   if (isset($_REQUEST['school_id_list'])) {
-    $school_ids = explode(",", $_REQUEST['school_id_list']);
-
+    // These come from the URL, so make sure they are only numbers.
+    $school_ids = array_map('intval', explode(",", (string) $_REQUEST['school_id_list']));
   }
 
   $selected_school_id = $school_ids[0];
@@ -5472,7 +5497,7 @@ function system_modules_form() {
               }
               else if ($cur["enabled"] == "0") {
                 $installation_status = fp_get_js_confirm_link(t("Are you sure you wish to uninstall @module?\\nThis may remove saved data belonging to the module.", array("@module" => $module)),
-                                                              ' window.location="' . fp_url("system/uninstall-module", "module=$module&path=" . urlencode($path) . "") . '"; ', t("uninstall?"));
+                                                              ' window.location="' . fp_url("system/uninstall-module", "module=$module&path=" . urlencode($path) . "&" . menu_get_token_query("system/uninstall-module")) . '"; ', t("uninstall?"));
               }
 
 
@@ -5671,11 +5696,21 @@ function system_modules_form_submit($form, $form_state) {
  *
  */
 function system_handle_uninstall_module() {
-  $module = $_REQUEST["module"];
+  $module = $_REQUEST["module"] ?? "";
+  if (!is_string($module)) {
+    $module = "";
+  }
 
   // First, let's get information about this module from the db.
   $res = db_query("SELECT * FROM modules WHERE name = '?' ", $module);
   $cur = db_fetch_array($res);
+  if (!$cur) {
+    fp_add_message(t("Sorry, that module could not be found."), "error");
+    fp_goto("admin/config/modules");
+    return;
+  }
+  $module = $cur["name"];
+
   // Make sure it is not currently enabled.
   if ($cur["enabled"] == "1") {
     fp_add_message(t("Module %module not yet disabled.  Disable first, then try to uninstall.", array("%module" => $module)));

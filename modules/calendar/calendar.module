@@ -1660,7 +1660,9 @@ function calendar_get_appointments_for_faculty($faculty_id, $start_date, $end_da
 
         if (!$ical_str || $ical_str == "") {
           watchdog('calendar_ical', "Downloading ics $ics ($cid) from web and caching", array(), WATCHDOG_DEBUG);
-          $ical_str = fp_url_get_contents($ics);
+          // Any user who accepts appointments may enter this address, so only download it from the public internet (or
+          // from a server listed in settings.php).  Otherwise, it could be used to reach other servers on our network.
+          $ical_str = fp_url_get_contents($ics, array("public_only" => TRUE, "allowed_hosts" => calendar_get_private_feed_hosts()));
           // Save to user_attributes as a cache for later retrieval
           user_set_attribute($faculty_user_id, 'cache_ics_feed__' . $cid, $ical_str);
           user_set_attribute($faculty_user_id, 'cache_ics_feed__' . $cid . '_reload_after_ts', time() + (5 * 60));
@@ -2148,6 +2150,24 @@ function calendar_load_event_type_for_faculty($event_type_cid, $faculty_cwid) {
 
 
 /**
+ * Returns the UTC timestamp for a date and time which the current user selected in their own timezone.
+ *
+ * @param string $schedule_date
+ *   For example, 2030-01-15.
+ * @param string $schedule_begin_hm
+ *   For example, 10:00am.
+ *
+ * @return int
+ */
+function calendar_get_utc_time_for_selected_slot($schedule_date, $schedule_begin_hm) {
+  $schedule_time_ts = strtotime($schedule_date . " " . $schedule_begin_hm);
+
+  return $schedule_time_ts - get_timezone_offset('UTC', fp_get_user_timezone());
+}
+
+
+
+/**
  * The confirmation form the user will see once they have made
  * their schedule selections.
  */
@@ -2200,14 +2220,6 @@ function calendar_schedule_appointment_confirm_form($faculty_user_id) {
 
 
   $student_tz = fp_get_user_timezone();
-  $form['student_tz'] = array(
-    'type' => 'hidden',
-    'value' => $student_tz,
-  );
-  $form['faculty_tz'] = array(
-    'type' => 'hidden',
-    'value' => $faculty_tz,
-  );
 
 
 
@@ -2220,15 +2232,8 @@ function calendar_schedule_appointment_confirm_form($faculty_user_id) {
 
 
 
-  $schedule_time_ts = strtotime($date . " " . $begin_hm);  // currently this is in the STUDENT's TIMEZONE.  We want to convert it to UTC
-  $offset = get_timezone_offset('UTC', $student_tz);
-  $utc_schedule_time_ts = $schedule_time_ts - $offset;
-
-
-  $form['utc_schedule_time_ts'] = array(
-    'type' => 'hidden',
-    'value' => $utc_schedule_time_ts,
-  );
+  // This is in the STUDENT's TIMEZONE.  The handlers convert it to UTC, see calendar_get_utc_time_for_selected_slot().
+  $schedule_time_ts = strtotime($date . " " . $begin_hm);
 
 
   $formatted_date_for_student = format_date($schedule_time_ts, "pretty");;
@@ -2243,11 +2248,6 @@ function calendar_schedule_appointment_confirm_form($faculty_user_id) {
   $html .= "<div class='confirm-schedule-appt-type'><strong>Appointment Type:</strong> $content->title</div>";
   $html .= "<div class='confirm-schedule-appt-datetime'><strong>Date & Time:</strong> $formatted_date_for_student $student_timezone_pretty</div>";
 
-
-  $form['formatted_date_for_student'] = array(
-    'type' => 'hidden',
-    'value' => $formatted_date_for_student,
-  );
 
   $form['schedule_date'] = array(
     'type' => 'hidden',
@@ -2375,11 +2375,7 @@ function calendar_schedule_appointment_confirm_form_validate($form, &$form_state
 
   $schedule_time_ts = strtotime($schedule_date . " " . $schedule_begin_hm);
 
-  $utc_schedule_time_ts = $form_state['values']['utc_schedule_time_ts'];
-
-
-
-
+  $utc_schedule_time_ts = calendar_get_utc_time_for_selected_slot($schedule_date, $schedule_begin_hm);
 
   $month = date('n', $schedule_time_ts);
   $year = date('Y', $schedule_time_ts);
@@ -2535,19 +2531,17 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
 
   $schedule_time_ts = strtotime($schedule_date . " " . $schedule_begin_hm);
 
-  $utc_schedule_time_ts = $form_state['values']['utc_schedule_time_ts'];
-
-  $formatted_date_for_student = $form_state['values']['formatted_date_for_student'];
-
-
-  $fstudent_tz = friendly_timezone($form_state['values']['student_tz']);
-  $faculty_tz = $form_state['values']['faculty_tz'];
-  $ffaculty_tz = friendly_timezone($faculty_tz);
+  // Work this out from the date and time which the validate handler checked.
+  $utc_schedule_time_ts = calendar_get_utc_time_for_selected_slot($schedule_date, $schedule_begin_hm);
 
 
   $faculty_user_id = intval($form_state['values']['faculty_user_id']);
   $faculty_user = fp_load_user($faculty_user_id);
   $faculty_cwid = $faculty_user ? $faculty_user->cwid : '';
+
+  $fstudent_tz = friendly_timezone(fp_get_user_timezone());
+  $faculty_tz = fp_get_user_timezone($faculty_user);
+  $ffaculty_tz = friendly_timezone($faculty_tz);
 
   $faculty_name = fp_get_faculty_name($faculty_cwid);
 
@@ -3730,6 +3724,10 @@ function calendar_form_alter(&$form, $form_id) {
   global $user;
 
   if ($form_id == 'content_edit_content_form') {
+    if (@$form['type']['value'] == 'schedule_unavailable_time') {
+      $form['#validate_handlers'][] = 'calendar_unavailable_time_content_form_validate';
+    }
+
     if (@$form['type']['value'] == 'appointment') {
 
       $db = get_global_database_handler();
@@ -3916,6 +3914,69 @@ function calendar_form_alter(&$form, $form_id) {
   } // content_edit_content_form
 
 } // hook_form_alter
+
+
+/**
+ * Returns the calendar servers on a private network which feeds may be downloaded from.
+ *
+ * Normally there are none.  See "calendar_private_feed_hosts" in the settings.php file.
+ *
+ * @return array
+ *   Host names.  Ex: "mail.example.edu"
+ */
+function calendar_get_private_feed_hosts() {
+  $rtn = array();
+
+  $hosts = variable_get("calendar_private_feed_hosts", array());
+  if (is_array($hosts)) {
+    foreach ($hosts as $host) {
+      if (is_string($host) && trim($host) !== "") {
+        $rtn[] = strtolower(trim($host));
+      }
+    }
+  }
+
+  return $rtn;
+}
+
+
+/**
+ * Returns what is wrong with the address of an external calendar feed, or a blank string if we can use it.
+ *
+ * @param string $url
+ *
+ * @return string
+ */
+function calendar_get_ics_url_problem($url) {
+  $url = trim((string) $url);
+
+  if (!preg_match('@^https?://@i', $url) || (string) parse_url($url, PHP_URL_HOST) === "") {
+    return t("Sorry, but the URL to the external calendar feed must begin with https:// or http://.");
+  }
+
+  if (fp_get_public_ip_address_for_host(parse_url($url, PHP_URL_HOST), calendar_get_private_feed_hosts()) === FALSE) {
+    return t("Sorry, but FlightPath cannot use that URL for the external calendar feed.  Either its website could not be found, or it is on a private network.
+              Please check the URL and try again.  If it is correct, contact your FlightPath administrator.");
+  }
+
+  return "";
+}
+
+
+/**
+ * Custom validate handler for when we save an "unavailable time" form.  We check the external calendar feed, if there is one.
+ */
+function calendar_unavailable_time_content_form_validate($form, &$form_state) {
+  $url = $form_state['values']['ics_url'] ?? "";
+  if (!is_string($url) || trim($url) === "") {
+    return;
+  }
+
+  $problem = calendar_get_ics_url_problem($url);
+  if ($problem !== "") {
+    form_error('ics_url', $problem);
+  }
+}
 
 
 /**
@@ -4615,7 +4676,7 @@ function calendar_content_alter(&$render, $render_id) {
           // if we are in an iframe, include that in query
           $query = "";
           if (isset($_REQUEST['window_mode'])) {
-            $query .= "window_mode=" . $_REQUEST['window_mode'];
+            $query .= "window_mode=" . fp_clean_id($_REQUEST['window_mode']);
           }
           $cancel_link = fp_url("calendar/confirm-cancel-appointment/$content->cid", $query);
 

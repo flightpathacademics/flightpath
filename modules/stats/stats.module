@@ -431,7 +431,8 @@ function stats_perm() {
     "can_access_stats" => array(
       "title" => t("Access/view stats & analytics"),
       "description" => t("This allows the user to access the stats module, letting them run
-                        reports on usage."),
+                        reports on usage.  This includes the Activity Audit, which lists what every user has done
+                        in FlightPath, so only give to trusted users."),
     ),
   );
 
@@ -504,8 +505,8 @@ function stats_report_course_use_summary() {
   $subject_id = $course_num = $draft_check = "";
 
   if (isset($_GET["subject_id"])) {
-    $subject_id = htmlentities(trim($_GET["subject_id"] ?? ''));
-    $course_num = htmlentities(trim($_GET["course_num"] ?? ''));
+    $subject_id = htmlentities(trim($_GET["subject_id"] ?? ''), ENT_QUOTES);
+    $course_num = htmlentities(trim($_GET["course_num"] ?? ''), ENT_QUOTES);
     // $school_id = intval($_GET["school_id"]);  // TODO: not supported yet.
     if (isset($_GET['draft'])) {
       $draft_check = ($_GET["draft"] === "checked") ? "checked" : '';
@@ -769,12 +770,43 @@ function stats_draw_majors_pulldown($smajor = "", $display_submit = FALSE, $bool
 
 
 
+/**
+ * Returns the breadcrumbs which were sent to the "select school" page, made safe to display.
+ *
+ * @param string $str
+ *   Base64-encoded JSON.  An array of breadcrumbs, each with a "text" and a "path".
+ *
+ * @return array
+ *   An array suitable for fp_set_breadcrumbs().  It is empty if the string was not valid.
+ */
+function stats_get_crumbs_from_string($str) {
+  $rtn = array();
+
+  $crumbs = is_string($str) ? json_decode((string) base64_decode($str), TRUE) : NULL;
+  if (!is_array($crumbs)) return $rtn;
+
+  foreach ($crumbs as $crumb) {
+    if (!is_array($crumb) || !is_string($crumb['text'] ?? NULL)) continue;
+
+    $rtn[] = array(
+      'text' => fp_no_html_xss($crumb['text']),
+      'path' => fp_get_internal_path($crumb['path'] ?? ''),
+    );
+  }
+
+  return $rtn;
+}
+
+
+/**
+ * Lets the user select a school, before going on to the page which needs it.
+ */
 function stats_select_school_form() {
 
   $form = array();
 
   if (isset($_REQUEST['title'])) {
-    fp_set_title(strip_tags($_REQUEST['title']));
+    fp_set_title(fp_no_html_xss(strip_tags((string) $_REQUEST['title'])));
   }
   $redirect_path = $_REQUEST['redirect'];
 
@@ -802,9 +834,9 @@ function stats_select_school_form() {
 
   // change breadcrumbs based on REQUEST
   if (isset($_REQUEST['crumbs'])) {
-    $crumbs = @unserialize(base64_decode((string) $_REQUEST['crumbs']), array('allowed_classes' => FALSE));
+    $crumbs = stats_get_crumbs_from_string($_REQUEST['crumbs']);
 
-    if (is_array($crumbs)) {
+    if (count($crumbs) > 0) {
       fp_set_breadcrumbs($crumbs);
     }
   }
@@ -819,7 +851,7 @@ function stats_select_school_form_submit($form, $form_state) {
 
   // We are simply trying to select the school.  Return to the form with our selection.
   $school_id = intval($form_state['values']['school_id']);
-  $redirect_path = base64_decode($form_state['values']['redirect']);
+  $redirect_path = fp_get_internal_path(base64_decode((string) $form_state['values']['redirect']));
   fp_goto($redirect_path, 'school_id=' . $school_id);
   return;
 
@@ -1607,6 +1639,12 @@ function stats_report_student_course_list() {
 
 
   if ($student_cwid == "") {
+    return $rtn;
+  }
+
+  // The CWID came from the browser, so make sure this user may see this student.
+  if (!system_can_access_student($student_cwid)) {
+    $rtn .= "<p>" . t("Sorry, but you do not have permission to view this student's courses.") . "</p>";
     return $rtn;
   }
 

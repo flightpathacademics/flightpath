@@ -495,4 +495,27 @@ class ContentTest extends FlightPathTestCase {
       unset($GLOBALS['content_cache'][$cid]);
     }
   }
+
+  /**
+   * The link which deletes a public file has a token, which only works for that file.
+   */
+  public function testPublicFileDeleteLinkHasAToken(): void {
+    db_query('INSERT INTO content_files (cid, original_filename, filename, mimetype, posted, attributes) VALUES (0, ?, ?, ?, ?, ?)',
+             array('phpunit.txt', 'phpunit_public.txt', 'text/plain', time() + 1000, CONTENT_PUBLIC_FILE));
+    $fid = intval(db_insert_id());
+
+    try {
+      $form = content_public_files_form();
+      // Each confirmation link has what to do next as its last value, in base64.
+      preg_match_all('/"base64","([^"]+)"/', $form['mark_files_table']['value'], $links);
+      $actions = join("\n", array_map('base64_decode', $links[1]));
+
+      $this->assertSame(1, preg_match('/del=' . $fid . '&token=([^"&]+)/', $actions, $matches));
+      $this->assertTrue(fp_token_is_valid(urldecode($matches[1]), "admin-tools/content/files/delete/$fid"));
+      $this->assertFalse(fp_token_is_valid(urldecode($matches[1]), 'admin-tools/content/files/delete/' . ($fid + 1)));
+    }
+    finally {
+      db_query('DELETE FROM content_files WHERE fid = ?', array($fid));
+    }
+  }
 }

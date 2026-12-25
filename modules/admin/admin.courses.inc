@@ -385,7 +385,7 @@ function admin_edit_course_form() {
 
   $db = get_global_database_handler();
 
-  $course_id = fp_trim(@$_REQUEST["course_id"]);
+  $course_id = fp_clean_id(fp_trim(@$_REQUEST["course_id"]));
   $subject_id = fp_trim(@$_REQUEST["subject_id"]);
   $subject_id = str_replace("_A_","&",$subject_id);
   $course_num = fp_trim(@$_REQUEST["course_num"]);
@@ -395,7 +395,7 @@ function admin_edit_course_form() {
 
   $m = 0;
 
-  fp_set_title(t("Edit Course @course", array("@course" => "$subject_id $course_num ($de_catalog_year)")));
+  fp_set_title(t("Edit Course @course", array("@course" => fp_no_html_xss("$subject_id $course_num ($de_catalog_year)"))));
   fp_add_css(fp_get_module_path("admin") . "/css/admin.css");
   fp_add_js(fp_get_module_path("admin") . "/js/admin.js");
 

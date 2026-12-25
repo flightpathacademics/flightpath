@@ -25,7 +25,8 @@ class StudentFilesTest extends FlightPathTestCase {
     $this->assertSame('fp_render_form', $items['admin/config/student-files']['page_callback']);
     $this->assertSame(array('student_files_settings_form', 'system_settings'), $items['admin/config/student-files']['page_arguments']);
     $this->assertSame(array('administer_student_files'), $items['admin/config/student-files']['access_arguments']);
-    $this->assertSame('student_files_handle_upload', $items['student-files/handle-upload/%']['page_callback']);
+    // Files are uploaded through the form on the History tab, which has its own checks.
+    $this->assertArrayNotHasKey('student-files/handle-upload/%', $items);
     $this->assertSame('student_files_user_may_download_student_file', $items['student-files/handle-download/%/%']['access_callback']);
     $this->assertSame('student_files_user_may_delete_student_file', $items['student-files/handle-delete/%/%']['access_callback']);
   }
@@ -219,5 +220,100 @@ class StudentFilesTest extends FlightPathTestCase {
     finally {
       db_query('DELETE FROM student_files WHERE fid = ?', array($fileId));
     }
+  }
+
+  /**
+   * An uploaded file is always saved within the student files folder.  The CWID becomes part of a folder name, so it
+   * must not be able to choose a different folder.
+   */
+  public function testUploadStaysWithinTheStudentFilesFolder(): void {
+    $root = str_replace('\\', '/', sys_get_temp_dir()) . '/fp_student_files_' . bin2hex(random_bytes(5));
+    mkdir($root . '/files', 0777, TRUE);
+    $tmp = $root . '/upload.tmp';
+    $names = array('student_files_path' => $root . '/files', 'student_files_encryption' => 'no', 'student_files_sub_dir_pattern' => '%student_cwid', 'student_files_filename_pattern' => '%original_filename');
+    $saved = array();
+    foreach ($names as $name => $value) {
+      $saved[$name] = $GLOBALS['fp_system_settings'][$name] ?? NULL;
+      $GLOBALS['fp_system_settings'][$name] = $value;
+    }
+    $upload = array('name' => '../../a.txt', 'type' => 'text/plain', 'tmp_name' => $tmp, 'access_type' => 'faculty');
+    // Each CWID, and the folder which its file should be saved in.
+    $folders = array('PHPUNIT991' => 'PHPUNIT991', 'PHPUNIT-12_b.3' => 'PHPUNIT-12_b.3', '../PHPUNIT_outside' => 'PHPUNIT_outside', '../../PHPUNIT_public' => 'PHPUNIT_public');
+
+    try {
+      foreach ($folders as $studentId => $folder) {
+        file_put_contents($tmp, 'test');
+        student_files_handle_upload($studentId, FALSE, $upload);
+        $this->assertFileExists($root . '/files/' . $folder . '/.._.._a.txt');
+      }
+      $this->assertFileDoesNotExist($root . '/a.txt');
+      $this->assertEqualsCanonicalizing(array('files', 'upload.tmp'), array_values(array_diff(scandir($root), array('.', '..'))));
+
+      // When nothing safe is left of the CWID, the file is not saved at all.
+      $before = scandir($root . '/files');
+      foreach (array('..', '../..', '....//', '.', '', NULL, array('1')) as $studentId) {
+        file_put_contents($tmp, 'test');
+        $_SESSION['fp_messages'] = array();
+        student_files_handle_upload($studentId, FALSE, $upload);
+        $this->assertStringContainsString('student could not be found', json_encode($_SESSION['fp_messages']));
+      }
+      $this->assertSame($before, scandir($root . '/files'));
+    }
+    finally {
+      foreach ($saved as $name => $value) {
+        $GLOBALS['fp_system_settings'][$name] = $value;
+      }
+      $_SESSION['fp_messages'] = array();
+      foreach ($folders as $studentId => $folder) {
+        db_query('DELETE FROM student_files WHERE student_id = ?', array($studentId));
+      }
+      $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+      foreach ($files as $file) {
+        $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+      }
+      rmdir($root);
+    }
+  }
+
+  /**
+   * Uploading needs the permission, as well as access to that particular student.
+   */
+  public function testUploadNeedsAccessToTheStudent(): void {
+    global $user;
+    $user->id = 990077;
+    $user->cwid = 'PHPUNIT_NOBODY';
+    $user->is_student = FALSE;
+    $user->is_faculty = TRUE;
+
+    $saved_files = $_FILES;
+    $saved_post = $_POST;
+    // No file was selected.  So, someone who is allowed to upload gets a message about that instead.
+    $_FILES['student_file_upload_file'] = array('name' => array(''), 'type' => array(''), 'tmp_name' => array(''), 'error' => array(4), 'size' => array(0));
+    $form_state = array('values' => array('student_id' => '999999999', 'access_type' => 'public'));
+    $before = intval(db_result(db_query('SELECT COUNT(*) FROM student_files')));
+
+    try {
+      foreach (array(array(), array('upload_student_files'), array('view_any_advising_session')) as $permissions) {
+        $user->permissions = array_merge(array('access_logged_in_content'), $permissions);
+        $_SESSION['fp_messages'] = array();
+        student_files_little_upload_form_submit(array(), $form_state);
+        $this->assertStringContainsString('do not have permission', json_encode($_SESSION['fp_messages']), join(',', $permissions));
+      }
+
+      $user->permissions = array('access_logged_in_content', 'upload_student_files', 'view_any_advising_session');
+      $_SESSION['fp_messages'] = array();
+      student_files_little_upload_form_submit(array(), $form_state);
+      $this->assertStringContainsString('No file was selected', json_encode($_SESSION['fp_messages']));
+
+      $this->assertSame($before, intval(db_result(db_query('SELECT COUNT(*) FROM student_files'))));
+    }
+    finally {
+      $_FILES = $saved_files;
+      $_POST = $saved_post;
+      $_SESSION['fp_messages'] = array();
+    }
+
+    $form = student_files_little_upload_form('999999999');
+    $this->assertSame('value', $form['student_id']['type']);
   }
 }

@@ -498,7 +498,7 @@ function user_student_edit_student_courses_form() {
 
   $m = 0;
   $form = array();
-  $student_cwid = $_REQUEST["student_cwid"];  // now getting it from argument
+  $student_cwid = strip_tags((string) $_REQUEST["student_cwid"]);  // now getting it from argument
   $user_id = db_get_user_id_from_cwid($student_cwid, "student");
 
   $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
@@ -507,11 +507,11 @@ function user_student_edit_student_courses_form() {
   $tab_array = array();
   $tab_array[0]["title"] = t("Edit Student");
   $tab_array[0]["active"] = FALSE;
-  $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user", "student_cwid=$student_cwid&de_catalog_year=$de_catalog_year") . "\"";
+  $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user", "student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       
   $tab_array[1]["title"] = t("Edit Student Courses");
   $tab_array[1]["active"] = TRUE;
-  $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/courses", "student_cwid=$student_cwid&de_catalog_year=$de_catalog_year") . "\"";
+  $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/courses", "student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       
       
   // If there are attributes for a student, then show the tab.
@@ -521,7 +521,7 @@ function user_student_edit_student_courses_form() {
     if (@$def['settings']['user_type'] == 'student' || @$def['settings']['user_type'] == 'all') {
       $tab_array[2]["title"] = t("Edit User Attributes");
       $tab_array[2]["active"] = FALSE;
-      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/attributes", "user_id=$user_id&user_type=student&student_cwid=$student_cwid&de_catalog_year=$de_catalog_year") . "\"";      
+      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/attributes", "user_id=$user_id&user_type=student&student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       break;
     } 
   }       
@@ -534,7 +534,7 @@ function user_student_edit_student_courses_form() {
   
   if ($student_cwid != "new") {  
     $name = fp_get_student_name($student_cwid);  
-    fp_set_title(t("Edit Student Courses @name (@id)", array("@name" => $name, "@id" => $student_cwid)));
+    fp_set_title(t("Edit Student Courses @name (@id)", array("@name" => $name, "@id" => fp_no_html_xss($student_cwid))));
   }
   else {
     // A new student!  We can't create a new student until a CWID is assigned.
@@ -544,6 +544,13 @@ function user_student_edit_student_courses_form() {
       "value" => "<p>" . t("Sorry, but you cannot add student courses until the student
                       has been fully created (and given a CWID).  Use the Edit Student button above
                       to return to that screen.") . "</p>",
+    );
+    return $form;
+  }
+
+  if (!user_may_edit_user_in_school($user_id)) {
+    $form["mark_no_access"] = array(
+      "value" => "<p>" . t("You may not edit this account.  It belongs to a school you do not manage users for.") . "</p>",
     );
     return $form;
   }
@@ -750,6 +757,12 @@ function user_student_edit_student_courses_form_validate($form, $form_state) {
 function user_student_edit_student_courses_form_submit($form, $form_state) {
     
   $student_id = $form_state["values"]["student_cwid"];
+
+  // The student_cwid is a hidden field, so check it again.
+  if (!user_may_edit_user_in_school(db_get_user_id_from_cwid($student_id, "student"))) {
+    fp_add_message(t("You may not edit this account.  It belongs to a school you do not manage users for."), "error");
+    return;
+  }
   
   
   // Trim and sanitize as needed  
@@ -813,7 +826,7 @@ function user_edit_student_user_form() {
 
   $form = array();
   $m = 0;
-  $student_cwid = @$_REQUEST["student_cwid"];  // now getting it from argument
+  $student_cwid = strip_tags((string) @$_REQUEST["student_cwid"]);  // now getting it from argument
   $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
   $user_id = db_get_user_id_from_cwid($student_cwid, "student");
 
@@ -823,11 +836,11 @@ function user_edit_student_user_form() {
   $tab_array = array();
   $tab_array[0]["title"] = t("Edit Student");
   $tab_array[0]["active"] = TRUE;
-  $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user", "student_cwid=$student_cwid&de_catalog_year=$de_catalog_year") . "\"";
+  $tab_array[0]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user", "student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       
   $tab_array[1]["title"] = t("Edit Student Courses");
   $tab_array[1]["active"] = FALSE;
-  $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/courses", "student_cwid=$student_cwid&de_catalog_year=$de_catalog_year") . "\"";
+  $tab_array[1]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/courses", "student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       
   // If there are attributes for a student, then show the tab.
   $attributes = user_get_registered_attributes();
@@ -836,7 +849,7 @@ function user_edit_student_user_form() {
     if (@$def['settings']['user_type'] == 'student' || @$def['settings']['user_type'] == 'all') {
       $tab_array[2]["title"] = t("Edit User Attributes");
       $tab_array[2]["active"] = FALSE;
-      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/attributes", "user_id=$user_id&user_type=student&student_cwid=$student_cwid&de_catalog_year=$de_catalog_year") . "\"";      
+      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/attributes", "user_id=$user_id&user_type=student&student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       break;
     } 
   }        
@@ -852,7 +865,7 @@ function user_edit_student_user_form() {
   
   if ($student_cwid != "new") {  
     $name = fp_get_student_name($student_cwid);  
-    fp_set_title(t("Edit Student User @name (@id)", array("@name" => $name, "@id" => $student_cwid)));
+    fp_set_title(t("Edit Student User @name (@id)", array("@name" => $name, "@id" => fp_no_html_xss($student_cwid))));
   }
   else {
     // A new student!
@@ -861,7 +874,7 @@ function user_edit_student_user_form() {
 
   if (!user_may_edit_user_account($user_id)) {
     $form["mark" . $m++] = array(
-      "value" => "<p>" . t("Only the administrator (user 1) may edit this account.") . "</p>",
+      "value" => "<p>" . t("You may not edit this account.  It either has more access than your own account, or belongs to a school you do not manage users for.") . "</p>",
     );
     return $form;
   }
@@ -1182,7 +1195,7 @@ function user_edit_student_user_form_validate($form, $form_state) {
 
   if (!user_edit_student_user_form_may_edit($form_state["values"])) {
     watchdog("user_edit", "Refused a student user edit: the account may only be edited by user 1.", array(), WATCHDOG_ERROR);
-    form_error("student_cwid", t("This account cannot be edited.  Only the administrator (user 1) may edit the administrator account."));
+    form_error("student_cwid", t("This account cannot be edited.  It either has more access than your own account, or belongs to a school you do not manage users for."));
     return;
   }
 
@@ -1258,7 +1271,7 @@ function user_edit_student_user_form_submit($form, $form_state) {
 
   // The validate handler checks this too, but never change an account we may not edit.
   if (!user_edit_student_user_form_may_edit($values)) {
-    fp_add_message(t("This account cannot be edited.  Only the administrator (user 1) may edit the administrator account."), "error");
+    fp_add_message(t("This account cannot be edited.  It either has more access than your own account, or belongs to a school you do not manage users for."), "error");
     return;
   }
 

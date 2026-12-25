@@ -35,12 +35,19 @@ class DatabaseHandler extends stdClass
   }
 
 
-  function get_substitution_details($sub_id)
+  /**
+   * Returns an associative array containing the details of a substitution, or an empty array if there isn't one.
+   *
+   * @param int $sub_id
+   *   The id of the row in the student_substitutions table.
+   * @param string|null $student_id
+   *   The student (cwid) the substitution must belong to.  Always supply this if the $sub_id could have come from
+   *   the browser.  If NULL, a substitution for any student is returned.
+   *
+   * @return array
+   */
+  function get_substitution_details($sub_id, $student_id = NULL)
   {
-    // Simply returns an associative array containing
-    // the details of a substitution.  The subID specified
-    // is the actual id of the row of the database in
-    // flightpath.student_substitutions.
 
     $rtn_array = array();
 
@@ -49,6 +56,12 @@ class DatabaseHandler extends stdClass
     if ($this->db_num_rows($res) > 0)
     {
       $cur = $this->db_fetch_array($res);
+
+      if ($student_id !== NULL && (string) $cur["student_id"] !== (string) $student_id) {
+        // This substitution is for a different student.
+        return $rtn_array;
+      }
+
       $rtn_array["faculty_id"] = $cur["faculty_id"];
       $rtn_array["remarks"] = trim($cur["sub_remarks"]);
       $rtn_array["sub_hours"] = $cur["sub_hours"];

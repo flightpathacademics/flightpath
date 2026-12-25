@@ -7,6 +7,23 @@
   border-top: 0 !important;
 }
 
+/* Keep the editor simple and flat, similar to our other form fields. */
+.tox.tox-tinymce {
+  border: 1px solid #8e929c !important;
+  border-radius: 4px !important;
+}
+
+.tox.tox-tinymce .tox-editor-header {
+  border-bottom: 1px solid #ddd !important;
+  box-shadow: none !important;
+}
+
+/* The outline which shows the editor is being used. */
+.tox.tox-tinymce .tox-edit-area::before {
+  border-width: 1px !important;
+  border-radius: 0 !important;
+}
+
 #element-tinymce_toolbar {
   width: 100% !important;
   max-width: 100% !important;

@@ -439,4 +439,63 @@ class EngagementsTest extends FlightPathTestCase {
     engagements_send_email_or_txt_form_validate(array(), $form_state);
     $this->assertArrayNotHasKey('fp_form_errors', $_SESSION);
   }
+
+  /**
+   * An incoming Mailgun request is only accepted while it is recent, and only once.
+   */
+  public function testMailgunRequestsMustBeRecentAndNew(): void {
+    $token = 'phpunit_' . bin2hex(random_bytes(10));
+    $now = time();
+
+    try {
+      $this->assertTrue(engagements_mailgun_request_is_fresh((string) $now, $token));
+      // Mailgun keeps trying for 3 days.
+      $this->assertTrue(engagements_mailgun_request_is_fresh((string) ($now - (3 * 24 * 60 * 60)), $token));
+
+      $this->assertFalse(engagements_mailgun_request_is_fresh((string) ($now - (5 * 24 * 60 * 60)), $token));
+      $this->assertFalse(engagements_mailgun_request_is_fresh((string) ($now + (2 * 60 * 60)), $token));
+      $this->assertFalse(engagements_mailgun_request_is_fresh('', $token));
+      $this->assertFalse(engagements_mailgun_request_is_fresh($now . 'x', $token));
+      $this->assertFalse(engagements_mailgun_request_is_fresh((string) $now, ''));
+
+      variable_set(engagements_mailgun_get_token_variable_name($token), $now);
+      $this->assertFalse(engagements_mailgun_request_is_fresh((string) $now, $token));
+      $this->assertTrue(engagements_mailgun_request_is_fresh((string) $now, $token . 'other'));
+
+      // Recent tokens are kept, and old ones are forgotten.
+      engagements_mailgun_delete_old_tokens();
+      $this->assertTrue(variable_exists(engagements_mailgun_get_token_variable_name($token)));
+      variable_set(engagements_mailgun_get_token_variable_name($token), $now - (6 * 24 * 60 * 60));
+      engagements_mailgun_delete_old_tokens();
+      $this->assertFalse(variable_exists(engagements_mailgun_get_token_variable_name($token)));
+    }
+    finally {
+      variable_delete(engagements_mailgun_get_token_variable_name($token));
+    }
+
+    // Receiving a message ends the page request, so we cannot run it here.  Make sure that it still remembers the token.
+    $code = file_get_contents(__DIR__ . '/../../modules/engagements/engagements.module');
+    $this->assertStringContainsString('variable_set(engagements_mailgun_get_token_variable_name($token), intval($timestamp));', $code);
+  }
+
+  /**
+   * A text can come from a sender which is not an ordinary phone number.  That must not match the users who have
+   * a blank phone number.
+   */
+  public function testUnusualSendersDoNotMatchBlankPhoneNumbers(): void {
+    $number = '+15555550199';
+    db_query("INSERT INTO user_attributes (user_id, name, value) VALUES (?, 'mobile_phone', '')", array(self::TEST_USER_ID));
+    db_query("INSERT INTO user_attributes (user_id, name, value) VALUES (?, 'mobile_phone', ?)", array(self::TEST_USER_ID + 1, $number));
+
+    try {
+      $this->assertFalse(engagements_convert_to_valid_phone_number('BANK-ALERT'));
+      foreach (array(FALSE, NULL, '', ' ', engagements_convert_to_valid_phone_number('BANK-ALERT')) as $sender) {
+        $this->assertSame(0, engagements_get_user_id_for_mobile_phone($sender));
+      }
+      $this->assertSame(self::TEST_USER_ID + 1, engagements_get_user_id_for_mobile_phone($number));
+    }
+    finally {
+      db_query('DELETE FROM user_attributes WHERE user_id IN (?, ?)', array(self::TEST_USER_ID, self::TEST_USER_ID + 1));
+    }
+  }
 }

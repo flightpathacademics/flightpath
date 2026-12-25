@@ -692,4 +692,77 @@ class CalendarTest extends FlightPathTestCase {
     $this->assertSame('{"id":"2"}', $form_state['values']['video_data']);
     unset($_SESSION['fp_form_errors']);
   }
+
+  /**
+   * The appointment's time is worked out from the date and time which were checked, never from the browser.
+   */
+  public function testAppointmentTimeIsWorkedOutOnTheServer(): void {
+    $savedTimezone = $GLOBALS['fp_system_settings']['system_timezone'] ?? NULL;
+    global $user;
+    $originalUser = clone $user;
+
+    try {
+      // A user without a timezone of their own.  India does not change its clocks during the year.
+      $user->id = 990078;
+      $GLOBALS['fp_system_settings']['system_timezone'] = 'Asia/Kolkata';
+      $this->assertSame('Asia/Kolkata', fp_get_user_timezone());
+      $this->assertSame(strtotime('2030-01-15 04:30:00 UTC'), calendar_get_utc_time_for_selected_slot('2030-01-15', '10:00am'));
+    }
+    finally {
+      $user = $originalUser;
+      $GLOBALS['fp_system_settings']['system_timezone'] = $savedTimezone;
+    }
+
+    $code = file_get_contents(__DIR__ . '/../../modules/calendar/calendar.module');
+    $this->assertStringNotContainsString("['values']['utc_schedule_time_ts']", $code);
+  }
+
+  /**
+   * Any user who accepts appointments may enter the address of a calendar feed, so it has to be on the public
+   * internet, or on a server which was listed in settings.php.
+   */
+  public function testCalendarFeedsMustBeOnThePublicInternet(): void {
+    unset($GLOBALS['fp_system_settings']['calendar_private_feed_hosts']);
+
+    try {
+      $this->assertSame('', calendar_get_ics_url_problem('https://8.8.8.8/calendar.ics'));
+      foreach (array('', 'calendar.ics', 'file:///etc/passwd', 'ftp://8.8.8.8/x.ics', 'https:///x.ics') as $url) {
+        $this->assertStringContainsString('must begin with https://', calendar_get_ics_url_problem($url), $url);
+      }
+      foreach (array('http://127.0.0.1/x.ics', 'http://localhost:8080/x.ics', 'https://192.168.1.5/x.ics', 'http://169.254.169.254/latest', 'http://[::1]/x.ics') as $url) {
+        $this->assertStringContainsString('private network', calendar_get_ics_url_problem($url), $url);
+      }
+
+      $GLOBALS['fp_system_settings']['calendar_private_feed_hosts'] = array(' 192.168.1.5 ', '', array('x'));
+      $this->assertSame(array('192.168.1.5'), calendar_get_private_feed_hosts());
+      $this->assertSame('', calendar_get_ics_url_problem('https://192.168.1.5/x.ics'));
+      $this->assertNotSame('', calendar_get_ics_url_problem('https://192.168.1.6/x.ics'));
+    }
+    finally {
+      unset($GLOBALS['fp_system_settings']['calendar_private_feed_hosts']);
+    }
+
+    // The same rule applies when the feed is downloaded, since what the address points to may change later.  (See
+    // MiscTest for tests of "public_only" itself.)
+    $code = file_get_contents(__DIR__ . '/../../modules/calendar/calendar.module');
+    $this->assertSame(1, substr_count($code, 'fp_url_get_contents('));
+    $this->assertStringContainsString('fp_url_get_contents($ics, array("public_only" => TRUE, "allowed_hosts" => calendar_get_private_feed_hosts()))', $code);
+  }
+
+  /**
+   * The feed's address is checked when the "unavailable time" is saved.  It may be blank.
+   */
+  public function testUnavailableTimeFormChecksTheFeedAddress(): void {
+    $form = array('type' => array('value' => 'schedule_unavailable_time'), 'cid' => array('value' => 'new'));
+    calendar_form_alter($form, 'content_edit_content_form');
+    $this->assertContains('calendar_unavailable_time_content_form_validate', $form['#validate_handlers']);
+
+    foreach (array('' => FALSE, 'https://8.8.8.8/x.ics' => FALSE, 'https://10.0.0.5/x.ics' => TRUE, 'x.ics' => TRUE) as $url => $bool_error) {
+      $_SESSION['fp_form_errors'] = array();
+      $form_state = array('values' => array('ics_url' => $url));
+      calendar_unavailable_time_content_form_validate($form, $form_state);
+      $this->assertSame($bool_error, count($_SESSION['fp_form_errors']) > 0, $url);
+    }
+    unset($_SESSION['fp_form_errors']);
+  }
 }

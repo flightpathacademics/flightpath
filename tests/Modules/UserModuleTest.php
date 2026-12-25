@@ -437,22 +437,22 @@ class UserModuleTest extends FlightPathTestCase {
       $this->assertSame('user_flood_block_login_' . $userId . '_until', $blockName);
       $this->assertSame(7, USER_FLOOD_LOGIN_MAX_FAILURES);
       $this->assertSame(300, USER_FLOOD_LOGIN_BLOCK_SECONDS);
-      $this->assertFalse(user_flood_login_is_blocked($userId));
+      $this->assertFalse($this->loginIsBlocked($userId));
 
       for ($t = 1; $t < USER_FLOOD_LOGIN_MAX_FAILURES; $t++) {
         $this->assertFalse(user_flood_login_register_failure($userId));
-        $this->assertFalse(user_flood_login_is_blocked($userId));
+        $this->assertFalse($this->loginIsBlocked($userId));
       }
       $failures = variable_get($countName, array());
       $this->assertSame(USER_FLOOD_LOGIN_MAX_FAILURES - 1, intval($failures['count']));
 
       $this->assertTrue(user_flood_login_register_failure($userId));
-      $this->assertTrue(user_flood_login_is_blocked($userId));
+      $this->assertTrue($this->loginIsBlocked($userId));
       $this->assertGreaterThanOrEqual(time() + USER_FLOOD_LOGIN_BLOCK_SECONDS - 5, intval(variable_get($blockName, 0)));
       $this->assertFalse($this->variableIsStored($countName));
 
       user_flood_clear($userId);
-      $this->assertFalse(user_flood_login_is_blocked($userId));
+      $this->assertFalse($this->loginIsBlocked($userId));
       $this->assertFalse($this->variableIsStored($blockName));
 
       // Failures older than the window are forgotten, so the count starts again.
@@ -463,9 +463,9 @@ class UserModuleTest extends FlightPathTestCase {
 
       // A block which has ended no longer blocks, and ids which cannot be users are ignored.
       variable_set($blockName, time() - 1);
-      $this->assertFalse(user_flood_login_is_blocked($userId));
+      $this->assertFalse($this->loginIsBlocked($userId));
       $this->assertFalse(user_flood_login_register_failure(0));
-      $this->assertFalse(user_flood_login_is_blocked(0));
+      $this->assertFalse($this->loginIsBlocked(0));
 
       $message = user_flood_login_blocked_message();
       $this->assertStringContainsString('too many failed login attempts', $message);
@@ -476,6 +476,16 @@ class UserModuleTest extends FlightPathTestCase {
       variable_delete($blockName);
       variable_delete($countName);
     }
+  }
+
+  /**
+   * Returns TRUE if a login attempt would be refused right now.  It does not keep the account's turn.
+   */
+  private function loginIsBlocked(int $userId): bool {
+    $allowed = user_flood_login_begin($userId);
+    user_flood_unlock($userId);
+
+    return !$allowed;
   }
 
   /**
@@ -501,7 +511,7 @@ class UserModuleTest extends FlightPathTestCase {
       $this->assertFalse($this->variableIsStored($staleCount));
       $this->assertTrue($this->variableIsStored($activeBlock));
       $this->assertTrue($this->variableIsStored($freshCount));
-      $this->assertTrue(user_flood_login_is_blocked($base + 1));
+      $this->assertTrue($this->loginIsBlocked($base + 1));
     }
     finally {
       foreach (array($expiredBlock, $activeBlock, $staleCount, $freshCount) as $name) {
@@ -582,6 +592,277 @@ class UserModuleTest extends FlightPathTestCase {
     }
     finally {
       db_query('DELETE FROM user_settings WHERE user_id = ?', array($user_id));
+    }
+  }
+
+  /**
+   * Adds a role with these permissions, for a test.
+   *
+   * @return int
+   *   The new role's id.
+   */
+  private function addTestRole(string $name, array $perms): int {
+    db_query("INSERT INTO roles (name) VALUES (?)", array($name));
+    $rid = intval(db_insert_id());
+    foreach ($perms as $perm) {
+      db_query("INSERT INTO role_permissions (rid, perm) VALUES (?, ?)", array($rid, $perm));
+    }
+    return $rid;
+  }
+
+  /**
+   * Removes the roles which addTestRole() added.
+   */
+  private function removeTestRoles(array $rids): void {
+    foreach ($rids as $rid) {
+      db_query("DELETE FROM roles WHERE rid = ?", array($rid));
+      db_query("DELETE FROM role_permissions WHERE rid = ?", array($rid));
+      db_query("DELETE FROM user_roles WHERE rid = ?", array($rid));
+    }
+  }
+
+  /**
+   * Someone who manages users may only assign (or remove) roles whose permissions they have themselves.
+   */
+  public function testRolesCanOnlyBeAssignedByUsersWithTheSamePermissions(): void {
+    global $user;
+    $originalUser = clone $user;
+    $weak = $this->addTestRole('phpunit weak', array('view_comments'));
+    $strong = $this->addTestRole('phpunit strong', array('view_comments', 'can_edit_data_entry'));
+
+    try {
+      $user->id = 16;
+      $user->permissions = array('manage_users', 'view_comments');
+
+      $this->assertTrue(user_may_assign_role($weak));
+      $this->assertFalse(user_may_assign_role($strong));
+      // Everyone has these automatically.
+      $this->assertFalse(user_may_assign_role(1));
+      $this->assertFalse(user_may_assign_role(2));
+
+      user_save_selected_roles(17, array($weak, $strong));
+      $roles = system_get_roles_for_user(17);
+      $this->assertArrayHasKey($weak, $roles);
+      $this->assertArrayNotHasKey($strong, $roles);
+
+      // A role which the user already has, and which we may not change, is kept.
+      db_query("INSERT INTO user_roles (user_id, rid) VALUES (17, ?)", array($strong));
+      user_save_selected_roles(17, array());
+      $roles = system_get_roles_for_user(17);
+      $this->assertArrayNotHasKey($weak, $roles);
+      $this->assertArrayHasKey($strong, $roles);
+
+      // User 1 may do both.
+      $user->id = 1;
+      user_save_selected_roles(17, array($weak));
+      $roles = system_get_roles_for_user(17);
+      $this->assertArrayHasKey($weak, $roles);
+      $this->assertArrayNotHasKey($strong, $roles);
+    }
+    finally {
+      $user = $originalUser;
+      $this->removeTestRoles(array($weak, $strong));
+    }
+  }
+
+  /**
+   * An account which could take control of the site may only be edited by someone with the same access.
+   */
+  public function testPowerfulAccountsNeedAnEditorWithTheSameAccess(): void {
+    global $user;
+    $originalUser = clone $user;
+    $rid = $this->addTestRole('phpunit powerful', array('manage_users', 'can_edit_permissions'));
+
+    try {
+      $user->id = 16;
+      $user->permissions = array('manage_users');
+      $this->assertTrue(user_may_edit_user_account(17));
+
+      db_query("INSERT INTO user_roles (user_id, rid) VALUES (17, ?)", array($rid));
+      $this->assertFalse(user_may_edit_user_account(17));
+
+      // You may always edit your own account.
+      $user->id = 17;
+      $this->assertTrue(user_may_edit_user_account(17));
+
+      $user->id = 16;
+      $user->permissions = array('manage_users', 'can_edit_permissions');
+      $this->assertTrue(user_may_edit_user_account(17));
+    }
+    finally {
+      $user = $originalUser;
+      $this->removeTestRoles(array($rid));
+    }
+  }
+
+  /**
+   * Only the permissions for managing users and roles, and the ones which only user 1 may grant, limit who may
+   * edit an account.  Ordinary permissions do not.
+   */
+  public function testOnlyPowerfulPermissionsLimitWhoMayEditAnAccount(): void {
+    global $user;
+    $originalUser = clone $user;
+    $expected = array(
+      'view_comments' => TRUE,
+      'manage_users' => FALSE,
+      'can_edit_user_roles' => FALSE,
+      'can_edit_permissions' => FALSE,
+    );
+
+    foreach ($expected as $perm => $may_edit) {
+      $rid = $this->addTestRole('phpunit ' . $perm, array($perm));
+      try {
+        db_query("INSERT INTO user_roles (user_id, rid) VALUES (17, ?)", array($rid));
+        $user->id = 16;
+        $user->permissions = array();
+        $this->assertSame($may_edit, user_may_edit_user_account(17), $perm);
+
+        $user->permissions = array($perm);
+        $this->assertTrue(user_may_edit_user_account(17), $perm);
+      }
+      finally {
+        $user = clone $originalUser;
+        $this->removeTestRoles(array($rid));
+      }
+    }
+  }
+
+  /**
+   * With the schools module, users may only be edited by someone who manages users for their school.
+   */
+  public function testUsersCanOnlyBeEditedWithinAllowedSchools(): void {
+    if (!function_exists('schools_user_may_edit_data_for_school')) {
+      require_once __DIR__ . '/../../modules/schools/schools.module';
+    }
+    global $user;
+    $originalUser = clone $user;
+    $savedModules = $GLOBALS['fp_system_settings']['modules'];
+    $savedSchool = db_result(db_query("SELECT school_id FROM users WHERE user_id = 17"));
+
+    try {
+      $GLOBALS['fp_system_settings']['modules']['schools'] = array('enabled' => 1);
+      db_query("UPDATE users SET school_id = 2 WHERE user_id = 17");
+      $user->id = 16;
+
+      $user->permissions = array('manage_users');
+      $this->assertFalse(user_may_edit_user_in_school(17));
+      $this->assertFalse(user_may_edit_user_account(17));
+
+      $user->permissions = array('manage_users', 'manage_2_user_data');
+      $this->assertTrue(user_may_edit_user_in_school(17));
+      $this->assertTrue(user_may_edit_user_account(17));
+
+      // The default school is not limited, and neither is a site without the schools module.
+      $user->permissions = array('manage_users');
+      db_query("UPDATE users SET school_id = 0 WHERE user_id = 17");
+      $this->assertTrue(user_may_edit_user_in_school(17));
+      db_query("UPDATE users SET school_id = 2 WHERE user_id = 17");
+      unset($GLOBALS['fp_system_settings']['modules']['schools']);
+      $this->assertTrue(user_may_edit_user_in_school(17));
+    }
+    finally {
+      $user = $originalUser;
+      $GLOBALS['fp_system_settings']['modules'] = $savedModules;
+      db_query("UPDATE users SET school_id = ? WHERE user_id = 17", array($savedSchool));
+    }
+  }
+
+  /**
+   * Returns TRUE if someone is having their turn in user_flood_lock() for a user.
+   */
+  private function floodLockIsHeld(int $userId): bool {
+    return intval(db_result(db_query("SELECT IS_FREE_LOCK(CONCAT('fp_flood_', MD5(CONCAT(DATABASE(), '_', ?))))", array($userId)))) === 0;
+  }
+
+  /**
+   * Login attempts for the same account take turns, so many guesses sent at the same moment are
+   * all counted, and every check uses what is in the database right now.
+   */
+  public function testLoginAttemptsTakeTurnsAndUseCurrentValues(): void {
+    $userId = random_int(800000000, 899999999);
+    $blockName = user_flood_block_variable_name($userId);
+    $countName = user_flood_failures_variable_name($userId);
+
+    try {
+      $this->assertTrue(user_flood_login_begin($userId));
+      $this->assertTrue($this->floodLockIsHeld($userId));
+      $this->assertFalse($this->floodLockIsHeld($userId + 1));
+      user_flood_login_register_failure($userId);
+      $this->assertFalse($this->floodLockIsHeld($userId));
+
+      // Another attempt changes the count and then the block, after we already looked at both.
+      $this->assertFalse($this->loginIsBlocked($userId));
+      db_query('UPDATE variables SET value = ? WHERE name = ?', array(serialize(array('count' => 5, 'last' => time())), $countName));
+      user_flood_login_register_failure($userId);
+      $this->assertSame(6, intval(variable_get($countName, array())['count']));
+
+      db_query('INSERT INTO variables (name, value) VALUES (?, ?)', array($blockName, serialize(time() + 300)));
+      $this->assertTrue($this->loginIsBlocked($userId));
+      $this->assertFalse(user_flood_login_begin($userId));
+      $this->assertFalse($this->floodLockIsHeld($userId));
+
+      // A successful login ends the turn, too.
+      variable_delete($blockName);
+      $this->assertTrue(user_flood_login_begin($userId));
+      user_flood_clear($userId);
+      $this->assertFalse($this->floodLockIsHeld($userId));
+    }
+    finally {
+      user_flood_unlock($userId);
+      variable_delete($blockName);
+      variable_delete($countName);
+    }
+  }
+
+  /**
+   * An event may only happen so many times within a period, separately for each user and kind of
+   * event.  Once they are old enough, the events are forgotten, and cron deletes them.
+   */
+  public function testFloodEventsAreLimitedForEachUserAndEvent(): void {
+    $userId = random_int(800000000, 899999990);
+    $name = 'user_flood_event_phpunit_event_' . $userId;
+
+    try {
+      // Only checking does not count.
+      for ($t = 0; $t < 5; $t++) {
+        $this->assertTrue(user_flood_allow_event($userId, 'phpunit_event', 3, 60, FALSE));
+      }
+      $this->assertFalse($this->variableIsStored($name));
+      $this->assertFalse($this->floodLockIsHeld($userId));
+
+      for ($t = 0; $t < 3; $t++) {
+        $this->assertTrue(user_flood_allow_event($userId, 'phpunit_event', 3, 60));
+      }
+      $this->assertFalse(user_flood_allow_event($userId, 'phpunit_event', 3, 60));
+      $this->assertFalse(user_flood_allow_event($userId, 'phpunit_event', 3, 60, FALSE));
+      $this->assertCount(3, variable_get($name, array())['times']);
+      $this->assertFalse($this->floodLockIsHeld($userId));
+
+      $this->assertTrue(user_flood_allow_event($userId, 'phpunit_other', 3, 60));
+      $this->assertTrue(user_flood_allow_event($userId + 1, 'phpunit_event', 3, 60));
+      $this->assertFalse(user_flood_allow_event(0, 'phpunit_event', 3, 60));
+
+      // Two of them happened too long ago to count.
+      variable_set($name, array('times' => array(time() - 100, time() - 90, time() - 10), 'expires' => time() + 50));
+      $this->assertTrue(user_flood_allow_event($userId, 'phpunit_event', 2, 60, FALSE));
+      $this->assertFalse(user_flood_allow_event($userId, 'phpunit_event', 1, 60, FALSE));
+      $this->assertTrue(user_flood_allow_event($userId, 'phpunit_event', 3, 60));
+
+      user_cron();
+      $this->assertTrue($this->variableIsStored($name));
+      variable_set($name, array('times' => array(time() - 100), 'expires' => time() - 40));
+      user_cron();
+      $this->assertFalse($this->variableIsStored($name));
+
+      // Another request reached the limit, after we already looked.
+      $this->assertTrue(user_flood_allow_event($userId, 'phpunit_event', 3, 60, FALSE));
+      db_query('INSERT INTO variables (name, value) VALUES (?, ?)', array($name, serialize(array('times' => array(time(), time(), time()), 'expires' => time() + 60))));
+      $this->assertFalse(user_flood_allow_event($userId, 'phpunit_event', 3, 60));
+    }
+    finally {
+      variable_delete($name);
+      variable_delete('user_flood_event_phpunit_other_' . $userId);
+      variable_delete('user_flood_event_phpunit_event_' . ($userId + 1));
     }
   }
 }

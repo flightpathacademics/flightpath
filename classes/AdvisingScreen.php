@@ -969,7 +969,7 @@ function draw_menu_items($menu_array) {
         }
 
         // Clean this up, as far as the remarks and such.  Make it look similar (new function?) as popup text for a substitution.
-        if ($remarks) $remarks = " ($remarks) ";
+        if ($remarks) $remarks = " (" . fp_no_html_xss($remarks) . ") ";
 
         // Build a "theme" array, so we can pass it to other modules in a hook.
         $theme = array();
@@ -1287,7 +1287,7 @@ function draw_menu_items($menu_array) {
 
       if ($remarks != "")
       {
-        $remarks = " <br>&nbsp; &nbsp; " . t("Remarks:") . " <i>$remarks</i>.";
+        $remarks = " <br>&nbsp; &nbsp; " . t("Remarks:") . " <i>" . fp_no_html_xss($remarks) . "</i>.";
       }
 
       // If the sub'd course had ghost hours, make a note of that.
@@ -2489,6 +2489,8 @@ function draw_menu_items($menu_array) {
    */
   function display_popup_course_description($course_id = 0, $course = NULL, $group = NULL, $show_advising_buttons = FALSE)
   {
+    global $current_student_id;
+
     $pC = "";
 
     $db = $this->db;
@@ -2638,9 +2640,10 @@ function draw_menu_items($menu_array) {
       if ($course->get_bool_substitution() == TRUE) {
         $sub_id = $course->db_substitution_id_array[$course->get_course_substitution()->req_by_degree_id];
 
-        $temp = $db->get_substitution_details($sub_id);
+        // The id came from the browser, so only use the substitution if it is for this student.
+        $temp = $db->get_substitution_details($sub_id, (string) $current_student_id);
         $sub_hours = @floatval($temp['sub_hours']) * 1;  // trim excess zeros with *1.
-        if ($sub_hours < $use_hours) {
+        if (count($temp) > 0 && $sub_hours < $use_hours) {
           $use_hours = $sub_hours;
         }
       }
@@ -3011,16 +3014,21 @@ function draw_menu_items($menu_array) {
 
 
     // Has the course been substituted into *this* degree plan?
-    if ($course->get_bool_substitution() == TRUE)
+    $sub_id = 0;
+    $temp = array();
+    if ($course->get_bool_substitution() == TRUE) {
+      // The id came from the browser, so only use the substitution if it is for this student.
+      $sub_id = intval($course->db_substitution_id_array[$course->get_course_substitution()->req_by_degree_id] ?? 0);
+      $temp = $this->db->get_substitution_details($sub_id, (string) $current_student_id);
+    }
+
+    if (count($temp) > 0)
     {
 
       $html = "";
 
       // Find out who did it and if they left any remarks.
       $db = $this->db;
-      $sub_id = $course->db_substitution_id_array[$course->get_course_substitution()->req_by_degree_id];
-
-      $temp = $db->get_substitution_details($sub_id);
 
       $required_degree_id = $temp["required_degree_id"];
       $req_degree_plan = new DegreePlan();
@@ -3037,7 +3045,7 @@ function draw_menu_items($menu_array) {
 
       if ($remarks != "")
       {
-        $remarks = " " . t("Substitution remarks:") . " <i>$remarks</i>.";
+        $remarks = " " . t("Substitution remarks:") . " <i>" . fp_no_html_xss($remarks) . "</i>.";
       }
 
       $forthecourse = t("for the original course

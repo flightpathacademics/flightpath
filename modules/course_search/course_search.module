@@ -394,9 +394,9 @@ function course_search_display_courses() {
   );
 
   // Draw the term selector.
-  $h_subject_id = htmlentities($subject_id);
+  $h_subject_id = htmlentities($subject_id, ENT_QUOTES);
   $html = "";
-  $only_term = htmlentities(strip_tags($_REQUEST["only_term"] ?? ''));
+  $only_term = htmlentities(strip_tags($_REQUEST["only_term"] ?? ''), ENT_QUOTES);
   $html .= "<form id='term_form' action='" . fp_url("tools/course-search/courses") . "' method='GET'>
            <input type='hidden' name='mode' value='$h_subject_id'>
            <input type='hidden' name='subject_id' value='$h_subject_id'>

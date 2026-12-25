@@ -59,7 +59,7 @@ class StudentPriorityTest extends FlightPathTestCase {
     $item = $items['student-profile/priority-calculations'];
     $this->assertSame('Priority Calculations', $item['title']);
     $this->assertSame('student_priority_display_priority_calculations_page', $item['page_callback']);
-    $this->assertSame('system_can_access_student', $item['access_callback']);
+    $this->assertSame('student_priority_can_access_calculations', $item['access_callback']);
     $this->assertSame(MENU_TYPE_TAB, $item['type']);
     $this->assertSame('priority-calculations', $item['tab_family']);
     $this->assertTrue($item['page_settings']['display_currently_advising']);
@@ -123,5 +123,29 @@ class StudentPriorityTest extends FlightPathTestCase {
 
   private function clearPriorityRecord(): void {
     db_query('DELETE FROM student_priority WHERE student_id = ?', array(self::TEST_STUDENT_ID));
+  }
+
+  /**
+   * The Student Profile only links to the calculations for faculty and staff, so students cannot open the
+   * page by its address, either.
+   */
+  public function testOnlyFacultyAndStaffMaySeeCalculations(): void {
+    global $user;
+    $this->assertTrue(student_priority_can_access_calculations('999999999'));
+
+    $user->id = 990077;
+    $user->cwid = '999999999';
+    $user->is_student = TRUE;
+    $user->is_faculty = FALSE;
+    $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
+    $this->assertTrue(system_can_access_student('999999999'));
+    $this->assertFalse(student_priority_can_access_calculations('999999999'));
+
+    $user->cwid = 'PHPUNIT_NOBODY';
+    $user->is_student = FALSE;
+    $user->is_faculty = TRUE;
+    $this->assertFalse(student_priority_can_access_calculations('999999999'));
+    $user->permissions = array('access_logged_in_content', 'view_any_advising_session');
+    $this->assertTrue(student_priority_can_access_calculations('999999999'));
   }
 }

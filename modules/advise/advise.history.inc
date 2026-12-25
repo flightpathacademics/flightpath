@@ -227,7 +227,16 @@ function advise_display_history() {
 
 
       // Are we supposed to "delete" an advising session?  We will double-check the user has all needed permissions if so.
+      $del_token_name = "history/delete-advising-session/" . $cur2['advising_session_id'];
       if (intval(@$_GET['deladv']) === intval($cur2['advising_session_id'])) {
+
+        // Deleting by GET link, so there must be a token in the URL.
+        if (!fp_token_is_valid($_GET['token'] ?? '', $del_token_name)) {
+          fp_add_expired_token_message();
+          fp_goto("history", "current_student_id=$current_student_id");
+          die; // redirect from fp_goto above anyway.
+        }
+
         if (user_has_permission('can_advise_students') && user_has_permission('can_delete_own_advising_session_3_months') && $cur2['faculty_id'] == $user->cwid) {
 
           $del_range = strtotime("now -3 months");
@@ -269,7 +278,7 @@ function advise_display_history() {
           $safe_term = str_replace('\\', "", $safe_term);
 
           $confirm_link = fp_get_js_confirm_link(t("Are you sure you wish to delete the advising session from @dt for @term?  \\n\\nThis action cannot be undone.", array("@dt" => $dt, "@term" => $safe_term)),
-                              "window.location=\"" . fp_url("history", "current_student_id=$current_student_id&deladv=" . $cur2['advising_session_id']) . "\";", "<i class='fa fa-remove'></i>", "action-link-remove", t("Delete?"));
+                              "window.location=\"" . fp_url("history", "current_student_id=$current_student_id&deladv=" . $cur2['advising_session_id'] . "&token=" . fp_get_token($del_token_name)) . "\";", "<i class='fa fa-remove'></i>", "action-link-remove", t("Delete?"));
           $delete_html .= "<div class='delete-adv-wrapper'>
                       $confirm_link
                     </div>";

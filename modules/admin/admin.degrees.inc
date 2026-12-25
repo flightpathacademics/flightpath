@@ -1124,6 +1124,10 @@ function admin_degrees_list_filter_form_submit($form, $form_state) {
 function admin_edit_degree_form($degree_id, $de_catalog_year) {
   $form = array();
 
+  // These come from the URL.
+  $degree_id = fp_clean_id($degree_id);
+  $de_catalog_year = intval($de_catalog_year);
+
   $degree = new DegreePlan($degree_id, null, false, false, true);
   $degree->load_descriptive_data();
   $school_id = $degree->school_id;
@@ -1161,18 +1165,19 @@ function admin_edit_degree_form($degree_id, $de_catalog_year) {
   }
 
 
+  // These decide which degree gets changed, so they are "value" elements (the browser cannot change them).
   $form["degree_id"] = array(
-    "type" => "hidden",
+    "type" => "value",
     "value" => $degree_id,
   );
 
   $form["major_code"] = array(
-    "type" => "hidden",
+    "type" => "value",
     "value" => $major_code,
   );
 
   $form["de_catalog_year"] = array(
-    "type" => "hidden",
+    "type" => "value",
     "value" => $de_catalog_year,
   );
 

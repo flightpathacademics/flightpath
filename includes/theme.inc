@@ -1564,7 +1564,7 @@ function fp_render_top_nav_content($bool_for_hamburger_menu = FALSE) {
         $csid = trim($_SESSION["last_student_selected"]);
         $sname = trim(fp_get_student_name($csid));
         if ($sname) {
-          $sname = htmlentities($sname);
+          $sname = htmlentities($sname, ENT_QUOTES);
           $cur_stu_link = l("<i class='fa fa-id-card-o'></i>", "student-select","current_student_id=$csid",array("title" => t("Return to @sname", array("@sname" => $sname))));
           $html .= "<li class='current-student-link'>$cur_stu_link</li>";
         }
@@ -1778,7 +1778,7 @@ function fp_build_sub_tab_array($page) {
     if ($on_click == "") {
       // Just a simple link to the path
       // Add the current_student_id to the query!
-      $query = "current_student_id=$current_student_id";
+      $query = "current_student_id=" . urlencode((string) $current_student_id);
 
       $turl = fp_url($path, $query, TRUE);
 
@@ -1843,24 +1843,29 @@ function fp_build_tab_array($page) {
       }
 
 
+      $url_path = $path;  // The same as $path, but safe to use in a link.
+
       if (strstr($path, "%")) {
         // it contains at least one wildcard.  So, let's replace the wildcard with
         // the coresponding value from arg().  Ex:  content/%/edit  (when we are on content/55/view) would == content/55/edit.
-        $new_path = "";
+        $new_path = $new_url_path = "";
         $pieces = explode("/", $path);
         foreach ($pieces as $c => $piece) {
           if ($piece != "%") {
             $new_path .= $piece . "/";
+            $new_url_path .= $piece . "/";
           }
           else {
             // This WAS a wildcard.  Replace with arg() value.
             $a = @arg($c);
             $new_path .= $a . "/";
+            $new_url_path .= rawurlencode((string) $a) . "/";
           }
 
         }
         $new_path = rtrim($new_path, "/"); // get rid of trailing slash.
         $path = $new_path;
+        $url_path = rtrim($new_url_path, "/");
       }
 
 
@@ -1870,9 +1875,9 @@ function fp_build_tab_array($page) {
       if ($on_click == "") {
         // Just a simple link to the path
         // Include the current_student_id!
-        $query = "current_student_id=$current_student_id";
+        $query = "current_student_id=" . urlencode((string) $current_student_id);
 
-        $turl = fp_url($path, $query, TRUE);
+        $turl = fp_url($url_path, $query, TRUE);
 
         //$on_click = "window.location=\"" . $turl . "\"";
         $href = $turl;

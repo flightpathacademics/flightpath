@@ -2,6 +2,9 @@ Retrieved via composer on 12-31-2023
 Using community SDK for PHP 8.x: https://signalwire-community.github.io/docs/php/
 REQUIRES PHP 8.x!
 
+The guzzlehttp libraries (guzzle, promises, psr7) were updated on 12-24-2026, for security.
+The setasign/fpdi library was removed on the same day, since nothing uses it.
+
 
 **********
 Important note:  Modifications to signalwire-community/signalwire/src/Rest/Client.php were made to remove

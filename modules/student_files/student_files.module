@@ -33,15 +33,6 @@ function student_files_menu() {
   );
   
   
-  // This will receive uploaded files for a student.
-  $items["student-files/handle-upload/%"] = array(
-    "page_callback" => "student_files_handle_upload",
-    "page_arguments" => array(2),
-    "access_arguments" => array("upload_student_files"),
-    "type" => MENU_TYPE_CALLBACK,
-  );
-
-
   $items["student-files/handle-download/%/%"] = array(
     "page_callback" => "student_files_handle_download",
     "page_arguments" => array(2, 3),
@@ -470,6 +461,14 @@ function student_files_cron() {
 function student_files_handle_upload($student_id, $bool_goto_history_when_done = TRUE, $file = array()) {
   global $user;
   $system_files_path = $GLOBALS["fp_system_settings"]["file_system_path"];
+
+  // The CWID becomes part of the folder and file names, so only keep characters which are safe there.  Removing the
+  // periods from the ends (and any "..") means it cannot be used to reach a different folder.
+  $path_cwid = trim(str_replace("..", "", fp_clean_id($student_id)), ".");
+  if ($path_cwid === "") {
+    fp_add_message(t("Sorry, the file could not be uploaded, because the student could not be found."), "error");
+    return;
+  }
   
   $access_type = @$file["access_type"];
   
@@ -490,11 +489,11 @@ function student_files_handle_upload($student_id, $bool_goto_history_when_done =
   // Let's set up our eventual replacement pattern values.
   $r = array();
   $r["%year"] = date("Y");
-  $r["%student_cwid"] = $student_id;
+  $r["%student_cwid"] = $path_cwid;
   $r["%timestamp"] = time();
   $r["%random"] = fp_get_random_string(7);   
   $original_filename = $file["name"];
-  $r["%original_filename"] = $original_filename;
+  $r["%original_filename"] = str_replace(array("/", "\\", "\0"), "_", $original_filename);
   $is_encrypted = 0;
    
   $type = $file["type"]; 
@@ -931,8 +930,9 @@ function student_files_little_upload_form($student_id = "") {
     "value" => "faculty",    
   );
   
+  // This decides whose file it is, so it is a "value" element (the browser cannot change it).
   $form["student_id"] = array(
-    "type" => "hidden",
+    "type" => "value",
     "value" => $student_id,
   );
 
@@ -954,6 +954,12 @@ function student_files_little_upload_form($student_id = "") {
 
 function student_files_little_upload_form_submit($form, $form_state) {
   
+  // Uploading needs the permission, as well as access to this particular student.
+  if (!user_has_permission("upload_student_files") || !advise_can_access_view($form_state["values"]["student_id"])) {
+    fp_add_message(t("Sorry, you do not have permission to upload files for this student."), "error");
+    return;
+  }
+
   $_POST["access_type"] = $form_state["values"]["access_type"];
  
   // Send it on along to be uploaded. 

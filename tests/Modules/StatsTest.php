@@ -158,4 +158,49 @@ class StatsTest extends FlightPathTestCase {
     unset($_REQUEST['filename']);
     $this->assertSame('export', stats_get_requested_csv_filename());
   }
+
+  /**
+   * Breadcrumbs from the address are never unserialized, and are safe to display.
+   */
+  public function testSelectSchoolBreadcrumbsAreMadeSafe(): void {
+    $crumbs = array(
+      array('text' => 'Reports <b>x</b>', 'path' => 'stats/reports'),
+      array('text' => 'Elsewhere', 'path' => 'https://example.com'),
+      array('path' => 'stats'),
+      'text',
+    );
+    $this->assertSame(
+      array(
+        array('text' => 'Reports &lt;b&gt;x&lt;/b&gt;', 'path' => 'stats/reports'),
+        array('text' => 'Elsewhere', 'path' => '<front>'),
+      ),
+      stats_get_crumbs_from_string(base64_encode(json_encode($crumbs)))
+    );
+
+    $this->assertSame(array(), stats_get_crumbs_from_string(base64_encode(serialize($crumbs))));
+    $this->assertSame(array(), stats_get_crumbs_from_string('not base64'));
+    $this->assertSame(array(), stats_get_crumbs_from_string(array('x')));
+  }
+
+  /**
+   * The student course list needs access to that student, as well as to the reports.
+   */
+  public function testStudentCourseListNeedsAccessToTheStudent(): void {
+    global $user;
+    $_REQUEST = array('student_cwid' => '999999999');
+    $this->assertStringContainsString('local courses', stats_report_student_course_list());
+
+    $user->id = 990077;
+    $user->cwid = 'PHPUNIT_NOBODY';
+    $user->is_student = FALSE;
+    $user->is_faculty = TRUE;
+    $user->permissions = array('can_access_stats');
+    $html = stats_report_student_course_list();
+    $this->assertStringContainsString('do not have permission', $html);
+    $this->assertStringNotContainsString('<table', $html);
+    $this->assertStringNotContainsString(fp_get_student_name('999999999'), $html);
+
+    // Whoever gives out this permission should know what it includes.
+    $this->assertStringContainsString('Activity Audit', stats_perm()['can_access_stats']['description']);
+  }
 }

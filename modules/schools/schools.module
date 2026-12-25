@@ -489,7 +489,8 @@ function schools_check_access($op, $entity_code, $catalog_year) {
   //    admin/groups/edit-group?group_id=XXX&de_catalog_year=XXX
   if ($op == 'edit-group') {
     $entity_type = "group";
-    $group_id = $_REQUEST['group_id'];
+    // Clean this the same way as admin_edit_group_form(), so we check the group which will be edited.
+    $group_id = fp_clean_id($_REQUEST['group_id'] ?? '');
 
     if ($group_id == 'new') return TRUE;
 
@@ -503,7 +504,8 @@ function schools_check_access($op, $entity_code, $catalog_year) {
   //    admin/courses/edit-course?course_id=XXX&de_catalog_year=XXX
   if ($op == 'edit-course') {
     $entity_type = "course";
-    $course_id = $_REQUEST['course_id'];
+    // Clean this the same way as admin_edit_course_form(), so we check the course which will be edited.
+    $course_id = fp_clean_id(fp_trim($_REQUEST['course_id'] ?? ''));
 
     if ($course_id == 'new') return TRUE;
     $school_id = intval(db_result(db_query("SELECT school_id FROM draft_courses WHERE course_id = ?", $course_id)));
@@ -852,13 +854,14 @@ function schools_form_alter(&$form, $form_id) {
 
 
 
+    // These decide which record gets changed, so they are "value" elements (the browser cannot change them).
     $form['schools_entity_type'] = array(
-      'type' => 'hidden',
+      'type' => 'value',
       'value' => $entity_type,
     );
 
     $form['schools_entity_id'] = array(
-      'type' => 'hidden',
+      'type' => 'value',
       'value' => $entity_id,
     );
 
@@ -918,6 +921,11 @@ function schools_form_alter(&$form, $form_id) {
 
     //if (!isset($form['#validate_handlers'])) $form['#validate_handlers'] = array();
     //array_unshift($form['#validate_handlers'], 'schools_admin_copy_degree_form_validate');
+  }
+
+
+  if ($form_id == 'admin_copy_degree_form' || $form_id == 'admin_add_degree_form') {
+    $form['#validate_handlers'][] = 'schools_degree_school_form_validate';
   }
 
 
@@ -1136,6 +1144,50 @@ function z__schools_admin_copy_degree_form_validate($form, &$form_state) {
 
 
 
+/**
+ * Returns TRUE if the current user may edit records which belong to this school.
+ *
+ * This only checks the school.  The user also needs the usual permission to edit the type of record.
+ *
+ * @param int $school_id
+ * @param string $entity_type
+ *   One of 'degree', 'group', 'course', or 'user'.
+ *
+ * @return bool
+ */
+function schools_user_may_edit_data_for_school($school_id, $entity_type) {
+  $school_id = intval($school_id);
+
+  // Records which do not belong to a school may be edited by everyone.
+  if ($school_id === 0) return TRUE;
+
+  if ($entity_type == 'user') {
+    return user_has_permission('manage_' . $school_id . '_user_data');
+  }
+
+  return user_has_permission('administer_' . $school_id . '_' . $entity_type . '_data');
+}
+
+
+/**
+ * Validate handler for the add degree and copy degree forms.
+ *
+ * The user may only select a school which was one of their options.
+ */
+function schools_degree_school_form_validate($form, &$form_state) {
+  foreach (array('school_id', 'destination_school_id') as $name) {
+    if (!isset($form[$name]['options'])) continue;
+
+    if (!isset($form[$name]['options'][intval($form_state['values'][$name] ?? 0)])) {
+      form_error($name, t("Sorry, but you do not have permission to use the selected school."));
+    }
+  }
+}
+
+
+/**
+ * Submit handler for forms which have the "school" selector added to them.  Saves the selected school.
+ */
 function schools_data_form_submit($form, &$form_state) {
 
   $schools_entity_type = $form_state['values']['schools_entity_type'];
@@ -1151,8 +1203,25 @@ function schools_data_form_submit($form, &$form_state) {
   }
 
 
-  $school_id = intval($form_state['values']['schools_school']);
+  $school_id = intval($form_state['values']['schools_school'] ?? 0);
   $form_state['values']['school_id'] = $school_id;
+
+  if (!isset($form['schools_school']['options'])) {
+    // This is a new record, so there was no school to select yet.
+    return;
+  }
+
+  // The user must be allowed to edit data for the school which the record is in now, and the new school must have been
+  // one of their options.
+  $present_school_id = intval($form['schools_school']['value']);
+  if ($school_id !== $present_school_id) {
+    if (!schools_user_may_edit_data_for_school($present_school_id, $schools_entity_type) || !isset($form['schools_school']['options'][$school_id])) {
+      fp_add_message(t("Sorry, but you do not have permission to change the school to the one you selected.  The school was not changed."), "error");
+      watchdog("schools", "Refused to change the school of @type @id from @old to @new.", array("@type" => $schools_entity_type, "@id" => $entity_id, "@old" => $present_school_id, "@new" => $school_id), WATCHDOG_ERROR);
+      $form_state['values']['school_id'] = $form_state['values']['schools_school'] = $present_school_id;
+      return;
+    }
+  }
 
 
   // Update the table in question.

@@ -106,4 +106,89 @@ class SchoolsTest extends FlightPathTestCase {
     $this->assertArrayHasKey('search_students_0', $permissions);
   }
 
+  /**
+   * Editing data for a school needs that school's own permission.
+   */
+  public function testEditingDataNeedsPermissionForTheSchool(): void {
+    global $user;
+    $user->id = 16;
+    $user->permissions = array('administer_2_degree_data', 'manage_3_user_data');
+
+    $this->assertTrue(schools_user_may_edit_data_for_school(0, 'degree'));
+    $this->assertTrue(schools_user_may_edit_data_for_school(2, 'degree'));
+    $this->assertFalse(schools_user_may_edit_data_for_school(2, 'group'));
+    $this->assertFalse(schools_user_may_edit_data_for_school(3, 'degree'));
+    $this->assertTrue(schools_user_may_edit_data_for_school(3, 'user'));
+    $this->assertFalse(schools_user_may_edit_data_for_school(2, 'user'));
+  }
+
+  /**
+   * A record is only moved to another school if the user may edit both the present school and the new one.
+   */
+  public function testSchoolChangeIsRefusedWithoutPermission(): void {
+    global $user;
+    $groupId = 5990001;
+    db_query("INSERT INTO draft_groups (group_id, group_name, catalog_year, school_id) VALUES (?, 'phpunit_school', 2006, 2)", array($groupId));
+
+    try {
+      $user->id = 16;
+      $user->permissions = array('can_edit_data_entry', 'administer_3_group_data');
+      $form = array('schools_school' => array('type' => 'select', 'value' => 2, 'options' => array(0 => 'Default', 3 => 'Three')));
+      $values = array('schools_entity_type' => 'group', 'schools_entity_id' => $groupId, 'schools_school' => 3, 'group_id' => $groupId, 'de_catalog_year' => 2006);
+
+      // Not allowed to edit school 2.
+      $state = array('values' => $values);
+      schools_data_form_submit($form, $state);
+      $this->assertSame(2, $this->getDraftGroupSchool($groupId));
+      $this->assertSame(2, intval($state['values']['schools_school']));
+
+      // Allowed to edit school 2, but school 4 was not one of the options.
+      $user->permissions[] = 'administer_2_group_data';
+      $state = array('values' => array('schools_school' => 4) + $values);
+      schools_data_form_submit($form, $state);
+      $this->assertSame(2, $this->getDraftGroupSchool($groupId));
+
+      $state = array('values' => $values);
+      schools_data_form_submit($form, $state);
+      $this->assertSame(3, $this->getDraftGroupSchool($groupId));
+    }
+    finally {
+      db_query("DELETE FROM draft_groups WHERE group_id = ?", array($groupId));
+    }
+  }
+
+  /**
+   * The school which is checked belongs to the same record as the one which the form will edit.
+   */
+  public function testAccessCheckReadsTheIdTheSameWayAsTheForm(): void {
+    global $user;
+    $groupId = 5990002;
+    db_query("INSERT INTO draft_groups (group_id, group_name, catalog_year, school_id) VALUES (?, 'phpunit_school', 2006, 2)", array($groupId));
+
+    try {
+      $user->id = 16;
+      $user->permissions = array('can_edit_data_entry', 'administer_0_group_data');
+
+      foreach (array('5990002', '5;990002', ' 5 990002') as $id) {
+        $_REQUEST['group_id'] = $id;
+        $this->assertSame((string) $groupId, fp_clean_id($id));
+        $this->assertFalse(schools_check_access('edit-group', '', ''), $id);
+      }
+
+      $user->permissions[] = 'administer_2_group_data';
+      $this->assertTrue(schools_check_access('edit-group', '', ''));
+    }
+    finally {
+      unset($_REQUEST['group_id']);
+      db_query("DELETE FROM draft_groups WHERE group_id = ?", array($groupId));
+    }
+  }
+
+  /**
+   * Returns the school of a draft group.
+   */
+  private function getDraftGroupSchool(int $groupId): int {
+    return intval(db_result(db_query("SELECT school_id FROM draft_groups WHERE group_id = ?", array($groupId))));
+  }
+
 }

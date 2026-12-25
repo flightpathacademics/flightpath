@@ -173,6 +173,7 @@ class SecurityInvariantsTest extends FlightPathTestCase {
       'encryption: administer_encryption',
       'engagements: administer_engagements',
       'masquerade: access_masquerade',
+      'student_search: administer_student_search',
       'system: administer_modules',
       'system: execute_php',
       'system: view_fpm_debug',
@@ -216,6 +217,7 @@ class SecurityInvariantsTest extends FlightPathTestCase {
       'system: admin-tools/clear-cache',
       'system: admin/config/clear-menu-cache',
       'system: admin/config/run-cron',
+      'system: system/uninstall-module',
     );
 
     $routes = $this->getCoreRoutes();
@@ -223,6 +225,22 @@ class SecurityInvariantsTest extends FlightPathTestCase {
       $this->assertArrayHasKey($key, $routes, "Route $key no longer exists.");
       $this->assertTrue(!empty($routes[$key]['page_settings']['token_required']), "Route $key must keep token_required.");
     }
+  }
+
+  /**
+   * Before PHP 8.1, htmlentities() and htmlspecialchars() leave single quotes alone unless they are given
+   * ENT_QUOTES.  These files print values inside of single quotes.
+   */
+  public function testValuesPrintedInQuotesAreEscapedWithEntQuotes(): void {
+    foreach (array('includes/render.inc', 'includes/theme.inc', 'modules/stats/stats.module', 'modules/course_search/course_search.module') as $file) {
+      foreach (file(__DIR__ . '/../' . $file) as $number => $line) {
+        if (preg_match('/^\s*(\/\/|\*)/', $line) || !preg_match('/\b(htmlentities|htmlspecialchars)\(/', $line)) {
+          continue;
+        }
+        $this->assertStringContainsString('ENT_QUOTES', $line, $file . ':' . ($number + 1));
+      }
+    }
+    $this->addToAssertionCount(1);
   }
 
 }

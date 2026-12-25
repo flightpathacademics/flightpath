@@ -1844,6 +1844,33 @@ function admin_urgent_message_form() {
 
 
 /**
+ * Returns part of a watchdog entry, ready to display, with only simple formatting tags left in it.
+ *
+ * What is logged often includes text from the browser, so it cannot be displayed as-is.  The formatting used
+ * by our own log messages is kept.  That includes the div and span tags (with their class, id, and data
+ * attributes) which the wfpm module needs for its click-to-open output.
+ *
+ * @param string $html
+ *
+ * @return string
+ */
+function admin_get_safe_watchdog_html($html) {
+  $html = (string) $html;
+
+  if (!fp_validate_utf8($html)) {
+    // filter_xss() would return a blank string, so show it as plain text instead.
+    return fp_no_html_xss($html);
+  }
+
+  $allowed_tags = array('b', 'strong', 'i', 'em', 'u', 'code', 'br', 'hr', 'p', 'pre', 'div', 'span',
+                        'ul', 'ol', 'li', 'table', 'tbody', 'tr', 'th', 'td');
+
+  return filter_xss($html, $allowed_tags);
+}
+
+
+
+/**
  * Display the details of a particular watchdog entry, specified by its table id.
  */
 function admin_display_watchdog_entry($wid) {
@@ -1862,7 +1889,8 @@ function admin_display_watchdog_entry($wid) {
   $res = db_query("SELECT * FROM watchdog WHERE wid = '?' ", $wid);
   $cur = db_fetch_object($res);
 
-  $msg = t($cur->message, unserialize($cur->variables));
+  // The placeholders are not escaped by t(), so the finished message must be made safe.
+  $msg = admin_get_safe_watchdog_html(t($cur->message, unserialize($cur->variables)));
 
   $severity = $severity_array[$cur->severity];
   $when = format_date(convert_time($cur->timestamp), "short");
@@ -1878,7 +1906,7 @@ function admin_display_watchdog_entry($wid) {
 
       <div class='watchdog-field'>
         <label>Type:</label>
-        $cur->type
+        " . fp_no_html_xss($cur->type) . "
       </div>
 
 
@@ -1894,22 +1922,22 @@ function admin_display_watchdog_entry($wid) {
 
       <div class='watchdog-field'>
         <label>User:</label>
-        $cur->user_name | id: $cur->user_id | cwid: $cur->cwid | is_student: $cur->is_student | is_faculty: $cur->is_faculty
+        " . fp_no_html_xss($cur->user_name) . " | id: $cur->user_id | cwid: " . fp_no_html_xss($cur->cwid) . " | is_student: $cur->is_student | is_faculty: $cur->is_faculty
       </div>
 
       <div class='watchdog-field'>
         <label>IP:</label>
-        $cur->ip
+        " . fp_no_html_xss($cur->ip) . "
       </div>
 
       <div class='watchdog-field'>
         <label>Location:</label>
-        " . str_replace("&curren", "&amp;curren", fp_trim($cur->location)) . "
+        " . fp_no_html_xss(fp_trim($cur->location)) . "
       </div>
 
       <div class='watchdog-field'>
         <label>Ref:</label>
-        " . str_replace("&curren", "&amp;curren", fp_trim($cur->referer)) . "
+        " . fp_no_html_xss(fp_trim($cur->referer)) . "
       </div>
 
       <hr>
@@ -1921,7 +1949,7 @@ function admin_display_watchdog_entry($wid) {
 
       <div class='watchdog-field'>
         <label class='block'>Extra:</label>
-        $cur->extra_data
+        " . admin_get_safe_watchdog_html($cur->extra_data) . "
       </div>
 
 
@@ -2063,10 +2091,10 @@ function admin_display_watchdog() {
               <tr class='row-$pol row-$severity'>
                 <td valign='top'>" . l($cur->wid, "admin/config/watchdog/$cur->wid", fp_query_string_encode(array('sev_filter' => $sev_filter, 'type_filter' => $type_filter, 'start_datetime' => $start_datetime, 'end_datetime' => $end_datetime, 'page' => $page))) . "</td>
                 <td valign='top'>$when</td>
-                <td valign='top'>$type</td>
+                <td valign='top'>" . fp_no_html_xss($type) . "</td>
                 <td valign='top'>$msg</td>
                 <td valign='top'>$severity</td>
-                <td valign='top'>$cur->user_name</td>
+                <td valign='top'>" . fp_no_html_xss($cur->user_name) . "</td>
 
               </tr>
 
