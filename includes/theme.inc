@@ -1109,7 +1109,7 @@ function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_item
              ";
   if ($image_url) {
     $rtn .= "<div class='header-profile-image'>
-                <img src='$image_url' class='student-profile-image' />
+                <img src='" . fp_no_html_xss($image_url) . "' class='student-profile-image' />
               </div> <!-- profile-image -->
               ";
   }

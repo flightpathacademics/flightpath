@@ -564,4 +564,132 @@ class CalendarTest extends FlightPathTestCase {
       }
     }
   }
+
+  /**
+   * Only an appointment can be canceled, and only by someone who is allowed to cancel it.
+   */
+  public function testCancelAppointmentAccessChecksTypeAndRecord(): void {
+    global $user;
+    $this->setAppointment(self::EVENT_CID, 'appointment', 'CAL_STUDENT', 'CAL_FACULTY');
+    $this->setAppointment(self::UNAVAIL_CID, 'engagement', 'CAL_STUDENT', 'CAL_FACULTY');
+    $user->permissions = array('access_logged_in_content', 'can_cancel_own_appointments');
+
+    $this->setCurrentUser(987665, 'CAL_STUDENT', TRUE, FALSE);
+    $this->assertTrue(calendar_access_can_cancel_appointment(self::EVENT_CID));
+    $this->assertFalse(calendar_access_can_cancel_appointment(self::UNAVAIL_CID));
+    $this->assertFalse(calendar_access_can_cancel_appointment(2147480000));
+
+    $this->setCurrentUser(987666, 'CAL_FACULTY', FALSE, TRUE);
+    $this->assertTrue(calendar_access_can_cancel_appointment(self::EVENT_CID));
+
+    $this->setCurrentUser(987667, 'CAL_OTHER', TRUE, FALSE);
+    $this->assertFalse(calendar_access_can_cancel_appointment(self::EVENT_CID));
+
+    // Not even the admin user can cancel something which is not an appointment.
+    $this->setCurrentUser(1, 'ADMIN', FALSE, TRUE);
+    $this->assertTrue(calendar_access_can_cancel_appointment(self::EVENT_CID));
+    $this->assertFalse(calendar_access_can_cancel_appointment(self::UNAVAIL_CID));
+  }
+
+  /**
+   * The cancel form keeps the appointment's id on the server, and submitting it checks access again
+   * before anything is changed or sent.
+   */
+  public function testCancelAppointmentSubmitRechecksAccess(): void {
+    global $user;
+    $this->setAppointment(self::EVENT_CID, 'appointment', 'CAL_STUDENT', 'CAL_FACULTY');
+    $GLOBALS['content_cache'][self::EVENT_CID]->published = 1;
+    $GLOBALS['content_cache'][self::EVENT_CID]->field__appointment_datetime = array('value' => '2030-10-14 15:00:00', 'display_value' => '10/14/2030');
+
+    $form = calendar_confirm_cancel_appointment_form(self::EVENT_CID);
+    $this->assertSame('value', $form['cid']['type']);
+
+    $user->permissions = array('access_logged_in_content', 'can_cancel_own_appointments');
+    $this->setCurrentUser(987667, 'CAL_OTHER', TRUE, FALSE);
+    unset($_SESSION['fp_messages']);
+    $form = array('#redirect' => array('path' => 'calendar'));
+    $form_state = array('values' => array('cid' => self::EVENT_CID, 'msg' => 'phpunit'));
+
+    calendar_confirm_cancel_appointment_form_submit($form, $form_state);
+
+    $this->assertSame(1, $GLOBALS['content_cache'][self::EVENT_CID]->published);
+    $this->assertArrayNotHasKey('query', $form['#redirect']);
+    $this->assertStringContainsString('do not have permission', json_encode($_SESSION['fp_messages'] ?? array()));
+    $this->assertStringNotContainsString('was cancelled', json_encode($_SESSION['fp_messages'] ?? array()));
+  }
+
+  /**
+   * Video meeting details become a link only for an https address, and everything is escaped.
+   */
+  public function testVideoMeetingHtmlEscapesDetails(): void {
+    $zoom = json_decode(json_encode(array(
+      'id' => 8123456789,
+      'join_url' => 'https://example.zoom.us/j/8123456789?pwd=abc&x=1',
+      'settings' => array('global_dial_in_numbers' => array(array('number' => '5551234567'))),
+    )));
+    $html = calendar_get_video_meeting_html($zoom);
+    $this->assertStringContainsString("<a href='https://example.zoom.us/j/8123456789?pwd=abc&amp;x=1'>", $html);
+    $this->assertStringContainsString('ID: 8123456789', $html);
+
+    // In a calendar invitation, which is not HTML, the address is complete again.
+    $ics = str_replace("\r\n\t", '', calendar_ics_split('DESCRIPTION:', $html));
+    $this->assertStringContainsString('pwd=abc&x=1', $ics);
+    $this->assertStringNotContainsString('&amp;', $ics);
+
+    $teams = (object) array('video_provider' => 'teams', 'joinWebUrl' => 'https://teams.example.com/l/1');
+    $html = calendar_get_video_meeting_html($teams);
+    $this->assertStringContainsString('Microsoft Teams Meeting', $html);
+    $this->assertStringContainsString("<a href='https://teams.example.com/l/1'>", $html);
+
+    foreach (array('javascript:alert(1)', "https://x/' onmouseover='alert(1)", '<script>alert(1)</script>') as $attack) {
+      foreach (array('zoom', 'teams') as $provider) {
+        $details = json_decode(json_encode(array(
+          'id' => $attack,
+          'join_url' => $attack,
+          'joinWebUrl' => $attack,
+          'settings' => array('global_dial_in_numbers' => array(array('number' => $attack))),
+        )));
+        $html = calendar_get_video_meeting_html($details, $provider);
+        $this->assertStringNotContainsString('<a ', $html);
+        $this->assertStringNotContainsString('<script', $html);
+        $this->assertStringNotContainsString("'", $html);
+      }
+    }
+
+    $this->assertSame('', calendar_get_video_meeting_html(NULL));
+    $this->assertSame('', calendar_get_video_meeting_html(array('join_url' => 'https://example.com')));
+    $this->assertStringContainsString('Zoom Meeting', calendar_get_video_meeting_html(new stdClass()));
+  }
+
+  /**
+   * The appointment form ignores video meeting details which came from the browser, and keeps the ones
+   * which were already saved.
+   */
+  public function testAppointmentFormIgnoresSubmittedVideoData(): void {
+    global $user;
+    $user->f_name = 'Test';
+    $user->l_name = 'Faculty';
+    $user->settings = array();
+    $values = array(
+      'cid' => 'new',
+      'student_id' => 'Test Student (999999999)',
+      'appointment_datetime' => '2030-10-14 15:00:00',
+      'appointment_duration_minutes' => 30,
+      'video_provider' => '',
+      'video_data' => '{"video_provider":"zoom","id":"1","join_url":"javascript:alert(1)"}',
+    );
+
+    $form_state = array('values' => $values);
+    calendar_appointment_content_form_validate(array(), $form_state);
+    $this->assertSame('', $form_state['values']['video_data']);
+    $this->assertSame('999999999', $form_state['values']['student_id']);
+
+    $this->setAppointment(self::EVENT_CID, 'appointment', '999999999', 'CAL_FACULTY');
+    $GLOBALS['content_cache'][self::EVENT_CID]->field__video_data = array('value' => '{"id":"2"}');
+    $values['cid'] = self::EVENT_CID;
+    $form_state = array('values' => $values);
+    calendar_appointment_content_form_validate(array(), $form_state);
+    $this->assertSame('{"id":"2"}', $form_state['values']['video_data']);
+    unset($_SESSION['fp_form_errors']);
+  }
 }

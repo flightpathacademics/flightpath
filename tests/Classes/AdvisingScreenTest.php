@@ -490,6 +490,71 @@ class AdvisingScreenTest extends FlightPathTestCase
     }
   }
 
+  /**
+   * Verify that values the popups were given from the URL are escaped where they are printed.
+   */
+  public function testPopupsEscapeTheirArguments()
+  {
+    global $current_student_id;
+    $hadStudent = array_key_exists("current_student_id", $GLOBALS);
+    $originalStudent = $GLOBALS["current_student_id"] ?? NULL;
+    $attack = "1'><script>alert(1)</script>";
+
+    try {
+      $current_student_id = "999999999";
+      $screen = new AdvisingScreen("", null, "not_advising");
+      $screen->student = new Student("999999999");
+
+      $html = $screen->draw_popup_group_subject_select([], $attack, $attack, $attack, $attack);
+      $this->assertStringContainsString("name='group_id' value='1&#039;&gt;&lt;script&gt;", $html);
+      $this->assertStringContainsString("name='current_student_id' value='999999999'", $html);
+      $this->assertStringNotContainsString("<script>", $html);
+
+      // A real group_id must still arrive unchanged.
+      $html = $screen->draw_popup_group_subject_select([], "123_456", "-88", 3, "456");
+      $this->assertStringContainsString("name='group_id' value='123_456'", $html);
+      $this->assertStringContainsString("name='semester_num' value='-88'", $html);
+      $this->assertStringContainsString("name='group_hours_remaining' value='3'", $html);
+      $this->assertStringContainsString("name='req_by_degree_id' value='456'", $html);
+
+      // The student in the toolbox links is the one whose access was already checked.
+      $_REQUEST["current_student_id"] = $attack;
+      $html = $screen->display_toolbox_courses();
+      $this->assertStringContainsString("current_student_id=999999999", $html);
+      $this->assertStringNotContainsString("<script>", $html);
+    }
+    finally {
+      if ($hadStudent) {
+        $GLOBALS["current_student_id"] = $originalStudent;
+      }
+      else {
+        unset($GLOBALS["current_student_id"]);
+      }
+    }
+  }
+
+
+  /**
+   * Verify that a course's grade is escaped in its description, and that a midterm grade still gets
+   * its special formatting.
+   */
+  public function testCourseDescriptionEscapesGrade()
+  {
+    $fp = $this->buildAdvisingFlightPath();
+    $screen = new AdvisingScreen("", $fp);
+    $course_id = db_result(db_query("SELECT course_id FROM courses WHERE subject_id = 'COSC' AND delete_flag = 0 LIMIT 1"));
+
+    $course = new Course($course_id);
+    $course->grade = $course->db_grade = "B<img src=x>";
+    $html = $screen->display_popup_course_description("", $course);
+    $this->assertStringContainsString("B&lt;img src=x&gt;", $html);
+    $this->assertStringNotContainsString("<img src=x>", $html);
+
+    $course = new Course($course_id);
+    $course->grade = $course->db_grade = "BMID";
+    $html = $screen->display_popup_course_description("", $course);
+    $this->assertStringContainsString("B<span class='superscript'>mid</span>", $html);
+  }
 
 }
 

@@ -829,6 +829,23 @@ function db_affected_rows($result_handler) {
 
 
 /**
+ * Escapes the characters which have a special meaning in a LIKE pattern (% and _), so that they are
+ * searched for literally.
+ *
+ * This does not make a value safe to put directly in a query.  It should still be sent as a parameter:
+ *
+ *   db_query("SELECT * FROM users WHERE f_name LIKE ?", array('%' . db_like($name) . '%'));
+ *
+ * @param string $string
+ *
+ * @return string
+ */
+function db_like($string) {
+  return addcslashes((string) $string, '\\%_');
+}
+
+
+/**
  * Returns TRUE if the table specified exists or not.
  */
 function db_table_exists($table_name) {

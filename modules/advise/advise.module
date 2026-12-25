@@ -1121,6 +1121,38 @@ function advise_display_popup_change_track() {
 
 
 /**
+ * Returns a number of hours which came from the URL.
+ *
+ * @param mixed $hours
+ *
+ * @return int|float|string
+ *   The number, or blank if we were not given one.
+ */
+function advise_clean_hours($hours) {
+  if (!is_numeric($hours)) return "";
+
+  return $hours * 1;
+}
+
+
+/**
+ * Returns a course's data string which came from the URL, with everything removed which could affect the page it is
+ * used on.
+ *
+ * See Course::to_data_string().  It is made of ids, numbers, and grades, so it never contains these characters.
+ *
+ * @param mixed $data_string
+ *
+ * @return string
+ */
+function advise_clean_data_string($data_string) {
+  if (!is_string($data_string)) return "";
+
+  return trim(preg_replace('/[<>"\'`&\\\\\x00-\x1F\x7F]/', '', $data_string));
+}
+
+
+/**
  * This popup allows the advisor to change the advising term.
  */
 function advise_display_popup_change_term() {
@@ -1131,7 +1163,7 @@ function advise_display_popup_change_term() {
 
   fp_add_js(fp_get_module_path("advise") . "/js/advise.js");
 
-  $current_term_id = $_REQUEST["advising_term_id"];
+  $current_term_id = fp_clean_id(@$_REQUEST["advising_term_id"]);
   $current_term = get_term_description($current_term_id, FALSE, $school_id);
 
 
@@ -1253,13 +1285,14 @@ function advise_display_popup_group_select() {
 
   $db = get_global_database_handler();
 
-  $blank_degree_id = trim((string) @$_GET["blank_degree_id"]);
-  $course_id = trim((string) @$_GET["course_id"]);
-  $group_id = trim((string) @$_GET["group_id"]);
-  $group_hours_remaining = trim((string) @$_GET["group_hours_remaining"]);
-  $semester_num = trim((string) @$_GET["semester_num"]);
-  $req_by_degree_id = trim((string) @$_REQUEST["req_by_degree_id"]);
-  $perform_action2 = (string) @$_REQUEST["perform_action2"];
+  // These all come from the URL, and are used in the page's HTML and Javascript.
+  $blank_degree_id = fp_clean_id(@$_GET["blank_degree_id"]);
+  $course_id = fp_clean_id(@$_GET["course_id"]);
+  $group_id = fp_clean_id(@$_GET["group_id"]);
+  $group_hours_remaining = advise_clean_hours(@$_GET["group_hours_remaining"]);
+  $semester_num = fp_clean_id(@$_GET["semester_num"]);
+  $req_by_degree_id = fp_clean_id(@$_REQUEST["req_by_degree_id"]);
+  $perform_action2 = fp_clean_id(@$_REQUEST["perform_action2"]);
 
   $school_id = db_get_school_id_for_student_id($current_student_id);
 
@@ -1352,7 +1385,11 @@ function advise_display_popup_group_select() {
     $tab_array[0]["title"] = "Description";
     $tab_array[0]["active"] = true;
     $tab_array[1]["title"] = "Select";
-    $subject = trim($_GET["selected_subject"]);
+    // This will be part of a URL.  Encoding it also makes it safe to use in Javascript.
+    $subject = "";
+    if (isset($_GET["selected_subject"]) && is_string($_GET["selected_subject"])) {
+      $subject = rawurlencode(trim($_GET["selected_subject"]));
+    }
 
     $use_course_id = $course_id;
 
@@ -1399,18 +1436,17 @@ function advise_display_popup_substitute_selected() {
 
 
 
-  $course_id = fp_trim(@$_GET["course_id"]);
-  $group_id = fp_trim(@$_GET["group_id"]);
-  $semester_num = fp_trim(@$_GET["semester_num"]);
-  $req_by_degree_id = fp_trim(@$_GET["req_by_degree_id"]);
+  // These all come from the URL, and are used in the page's HTML and Javascript.
+  $course_id = fp_clean_id(@$_GET["course_id"]);
+  $group_id = fp_clean_id(@$_GET["group_id"]);
+  $semester_num = fp_clean_id(@$_GET["semester_num"]);
+  $req_by_degree_id = fp_clean_id(@$_GET["req_by_degree_id"]);
 
-  $hours_avail = '';
-  if (isset($_GET["group_hours_remaining"])) {
-    $hours_avail = fp_trim($_GET["group_hours_remaining"]);
-  }
+  $hours_avail = advise_clean_hours(@$_GET["group_hours_remaining"]);
 
-  if (@$_GET["hours_avail"] * 1 > 0) {
-    $hours_avail = $_GET["hours_avail"] * 1;
+  $temp = advise_clean_hours(@$_GET["hours_avail"]);
+  if ($temp !== "" && $temp > 0) {
+    $hours_avail = $temp;
   }
 
 
@@ -1434,7 +1470,7 @@ function advise_display_popup_course_description() {
   fp_add_js(fp_get_module_path("advise") . "/js/advise.js");
   fp_add_css(fp_get_module_path("advise") . "/css/advise.css");
 
-  $data_string = trim($_GET["data_string"]);
+  $data_string = advise_clean_data_string(@$_GET["data_string"]);
   $course = new Course();
   if ($data_string != "")
   {

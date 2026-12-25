@@ -17,21 +17,53 @@
  */
 function student_search_ajax_autocomplete_student($output_format = "default") {
 
-  $term = $_GET['term'];  // this is what the user is starting to type.
+  $term = '';  // this is what the user is starting to type.
+  if (isset($_GET['term']) && is_string($_GET['term'])) {
+    $term = $_GET['term'];
+  }
 
-  // actually search based on this term.  make use of the studentsearch module
+  $matches = student_search_get_autocomplete_matches($term, $output_format);
 
+  header('Content-Type: application/json');
+  print json_encode($matches);
+  die;
+
+}
+
+
+/**
+ * Returns the lines to show in the student autocomplete field, for what the user has typed so far.
+ *
+ * @param string $term
+ * @param string $output_format
+ *   See student_search_ajax_autocomplete_student().
+ *
+ * @return array
+ */
+function student_search_get_autocomplete_matches($term, $output_format = "default") {
+  $matches = array();
+
+  // The route has this same check, but routes are cached in the database.  Checking here too means the
+  // permission is respected even before the menu cache has been rebuilt.
+  if (!student_search_can_use_autocomplete()) {
+    return $matches;
+  }
 
   // Use the student_search module to query based on what we've typed so far.
   $_REQUEST["search_for"] = $term;
   $form = student_search_search_form();
-  $matches = array();
 
   // Result will be in $form['adv_array']['value'];
   //watchdog('debug', pretty_print($form['adv_array']['value'], TRUE), array(), WATCHDOG_DEBUG);
   $adv_array = $form['adv_array']['value'];
+  $bool_can_search_all = student_search_can_autocomplete_any_student();
   if (is_array($adv_array)) {
     foreach ($adv_array as $cwid => $details) {
+
+      if (!$bool_can_search_all && !advise_can_access_view($cwid)) {
+        continue;
+      }
+
       $line = "";
       if ($output_format == 'cwid_pound_name') {
         // Output like:  12345 # first last
@@ -47,15 +79,44 @@ function student_search_ajax_autocomplete_student($output_format = "default") {
     }
   }
 
+  return $matches;
+}
 
 
+/**
+ * Can the current user search for any student in the autocomplete field?
+ *
+ * True for users who can see the Search tab (which finds the same students), or who can clone advising
+ * sessions between students.
+ *
+ * @return bool
+ */
+function student_search_can_autocomplete_any_student() {
+  if (user_has_permission("display_search_subtab")) return TRUE;
+  if (user_has_permission("perform_clone_advising")) return TRUE;
+
+  return FALSE;
+}
 
 
+/**
+ * Access callback for the student autocomplete field.
+ *
+ * This allows users who can search for students, and staff who can fill out a form which contains the
+ * field.  Users who cannot search for any student only get back students whose records they can see.
+ *
+ * @return bool
+ */
+function student_search_can_use_autocomplete() {
+  if (student_search_can_autocomplete_any_student()) return TRUE;
+  if (search_user_can_search_for_some_advisees()) return TRUE;
 
-  header('Content-Type: application/json');
-  print json_encode($matches);
-  die;
+  // The Student field on the appointment form.
+  if (user_has_permission("add_appointment_content")) return TRUE;
+  if (user_has_permission("edit_any_appointment_content")) return TRUE;
+  if (user_has_permission("edit_own_appointment_content")) return TRUE;
 
+  return FALSE;
 }
 
 
@@ -94,7 +155,7 @@ function student_search_menu() {
   $items['student-search/autocomplete-student/%'] = array(
     'page_callback' => 'student_search_ajax_autocomplete_student',
     'page_arguments' => array(2),
-    'access_arguments' => array('access_logged_in_content'),
+    'access_callback' => 'student_search_can_use_autocomplete',
     'type' => MENU_TYPE_CALLBACK,
   );
 
@@ -825,9 +886,10 @@ function student_search_search_form() {
                          OR f_name LIKE :like_search_for3 )
                          ";
 
-      $params[":like_search_for1"] = "%$search_for%";
-      $params[":like_search_for2"] = "%$search_for%";
-      $params[":like_search_for3"] = "%$search_for%";
+      $like_search_for = db_like($search_for);
+      $params[":like_search_for1"] = "%$like_search_for%";
+      $params[":like_search_for2"] = "%$like_search_for%";
+      $params[":like_search_for3"] = "%$like_search_for%";
 
 
       $temp = explode(" ",$search_for);
@@ -850,8 +912,8 @@ function student_search_search_form() {
         $search_action = " AND (l_name LIKE :like_ln
                            AND f_name LIKE :like_fn )
                          ";
-        $params[":like_ln"] = "%$ln%";
-        $params[":like_fn"] = "%$fn%";
+        $params[":like_ln"] = "%" . db_like($ln) . "%";
+        $params[":like_fn"] = "%" . db_like($fn) . "%";
         // Remove unneeded like_search_for index.
         unset($params[":like_search_for1"]);
         unset($params[":like_search_for2"]);
@@ -882,7 +944,7 @@ function student_search_search_form() {
                         AND (b.major_code LIKE :like_mjsearch ) ";
 
 
-      $params[":like_mjsearch"] = "%$mjsearch%";
+      $params[":like_mjsearch"] = "%" . db_like($mjsearch) . "%";
       $params[":b_school_id"] = $selected_school_id;
       //unset($params[':like_search_for']);
 

@@ -884,6 +884,16 @@ function fp_render_element($name, $element, $use_session_submission_values_for_c
 
     }
 
+    // Escape the value, so that it cannot close the textarea and add its own HTML to the page.
+    // Values saved through the "basic" filter already contain entities (ex: &amp;).  An ordinary textarea
+    // keeps those as they are, so they appear as the character the user typed.  The visual editor reads its
+    // value as HTML, so it needs to be given exactly what was saved.
+    $bool_double_encode = FALSE;
+    if ($type == 'textarea_editor' && !empty($GLOBALS['tinymce_active'])) {
+      $bool_double_encode = TRUE;
+    }
+    $value = htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', $bool_double_encode);
+
     $rtn .= "<textarea name='$name' id='element-$cssname' rows='$rows' maxlength='$maxlength' $attributes>$value</textarea>$extra_span";
   }
 

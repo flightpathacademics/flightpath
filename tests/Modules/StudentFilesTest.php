@@ -194,4 +194,30 @@ class StudentFilesTest extends FlightPathTestCase {
       if ($messagesExisted) $_SESSION['fp_messages'] = $originalMessages; else unset($_SESSION['fp_messages']);
     }
   }
+
+  /**
+   * A file is listed under the name it was uploaded with, so the name must be escaped.
+   */
+  public function testFileListEscapesOriginalFilename(): void {
+    $studentId = 'STUDENT_FILE_NAME_' . random_int(100000, 999999);
+    db_query(
+      'INSERT INTO student_files (student_id, original_filename, filename, access_type, uploaded_by_cwid, posted) VALUES (?, ?, ?, ?, ?, ?)',
+      array($studentId, "a<img src=x onerror=alert(1)>'.pdf", 'a.pdf', 'student', 'UPLOADER', time())
+    );
+    $fileId = intval(db_insert_id());
+
+    try {
+      global $user;
+      $user->permissions = array();
+      $render = array('#student_id' => $studentId);
+      student_files_content_alter($render, 'advise_history_right_column');
+      $html = $render['student_files']['value'];
+
+      $this->assertStringContainsString('a&lt;img src=x onerror=alert(1)&gt;', $html);
+      $this->assertStringNotContainsString('<img src=x', $html);
+    }
+    finally {
+      db_query('DELETE FROM student_files WHERE fid = ?', array($fileId));
+    }
+  }
 }

@@ -924,6 +924,65 @@ class RenderTest extends FlightPathTestCase
       unset($_REQUEST);
     }
   }
+
+  /**
+   * Verifies that a textarea's value cannot close the textarea and add HTML to the page.
+   */
+  public function testRenderElementEscapesTextareaValue()
+  {
+    foreach (['textarea', 'textarea_editor'] as $type) {
+      $html = fp_render_element('comment', [
+        'type' => $type,
+        'value' => "It's 5 < 6</textarea><script>alert(1)</script>",
+      ]);
+
+      $this->assertStringContainsString('5 &lt; 6&lt;/textarea&gt;&lt;script&gt;alert(1)&lt;/script&gt;</textarea>', $html);
+      $this->assertStringNotContainsString('<script>', $html);
+      $this->assertSame(1, substr_count($html, '</textarea>'));
+    }
+  }
+
+  /**
+   * Verifies that entities which are already in a saved value still appear as the character the user
+   * typed, unless the visual editor is on, which needs exactly what was saved.
+   */
+  public function testRenderElementTextareaEntities()
+  {
+    $had_tinymce = array_key_exists('tinymce_active', $GLOBALS);
+    $original_tinymce = $GLOBALS['tinymce_active'] ?? NULL;
+
+    try {
+      unset($GLOBALS['tinymce_active']);
+      $element = ['type' => 'textarea_editor', 'value' => '<p>Q&amp;A &lt;b&gt;</p>'];
+      $html = fp_render_element('body', $element);
+      $this->assertStringContainsString('&lt;p&gt;Q&amp;A &lt;b&gt;&lt;/p&gt;</textarea>', $html);
+
+      $GLOBALS['tinymce_active'] = TRUE;
+      $html = fp_render_element('body', $element);
+      $this->assertStringContainsString('&lt;p&gt;Q&amp;amp;A &amp;lt;b&amp;gt;&lt;/p&gt;</textarea>', $html);
+
+      // An ordinary textarea on the same page is not affected.
+      $html = fp_render_element('notes', ['type' => 'textarea', 'value' => 'Q&amp;A']);
+      $this->assertStringContainsString('>Q&amp;A</textarea>', $html);
+    }
+    finally {
+      if ($had_tinymce) {
+        $GLOBALS['tinymce_active'] = $original_tinymce;
+      }
+      else {
+        unset($GLOBALS['tinymce_active']);
+      }
+    }
+  }
+
+  /**
+   * Verifies that an empty textarea stays empty.
+   */
+  public function testRenderElementTextareaWithoutValue()
+  {
+    $html = fp_render_element('comment', ['type' => 'textarea', 'value' => NULL]);
+    $this->assertStringContainsString('></textarea>', $html);
+  }
 }
 
 

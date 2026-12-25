@@ -2718,19 +2718,8 @@ function engagements_get_fp_price($price, $direction, $num_segments = 1, $type =
  * @return string
  */
 function engagements_get_safe_file_extension($ext) {
-  $ext = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) $ext));
-  $ext = substr($ext, 0, 10);
-  if ($ext === '') {
-    return 'bin';
-  }
-
-  $unsafe = array('phtml', 'pht', 'phar', 'cgi', 'pl', 'py', 'sh', 'asp', 'aspx', 'jsp', 'htaccess',
-                  'html', 'htm', 'xhtml', 'shtml', 'svg', 'svgz', 'js', 'mjs', 'hta', 'swf');
-  if (strpos($ext, 'php') !== FALSE || in_array($ext, $unsafe)) {
-    return 'txt';
-  }
-
-  return $ext;
+  // The content module saves the files, so it keeps the list of what is not safe.
+  return content_get_safe_file_extension($ext);
 }
 
 
@@ -3976,6 +3965,52 @@ function engagements_get_from_phones_for_fapi($bool_return_all = TRUE, $account 
 
 
 
+/**
+ * Checks that the current user may send a message to this student.
+ *
+ * The form's fields can be changed in the browser, so this must be checked when it is submitted.
+ *
+ * @param string $engagement_type
+ *   Either "email" or "txt_msg".
+ * @param string $student_id
+ * @param string $from_number
+ *   For txt_msg, the phone line which the user selected.
+ *
+ * @return string
+ *   Why the message cannot be sent, or blank if it is allowed.
+ */
+function engagements_get_send_access_error($engagement_type, $student_id, $from_number = '')
+{
+  global $user;
+
+  $student_id = trim((string) $student_id);
+
+  if ($student_id === '' || !advise_can_access_view($student_id)) {
+    return t("Sorry, but you do not have access to this student.");
+  }
+
+  if ($engagement_type == 'email' && !user_has_permission('can_send_email_engagements')) {
+    return t("Sorry, but you do not have permission to send emails.");
+  }
+
+  if ($engagement_type == 'txt_msg') {
+    if (!user_has_permission('can_send_txt_engagements')) {
+      return t("Sorry, but you do not have permission to send text messages.");
+    }
+
+    $from_options = engagements_get_from_phones_for_fapi(FALSE, $user);
+    if (!isset($from_options[trim((string) $from_number)])) {
+      return t("Sorry, but you do not have permission to send text messages from that phone line.");
+    }
+  }
+
+  return '';
+}
+
+
+/**
+ * Validate handler for a new engagement.  See engagements_form_alter().
+ */
 function engagements_send_email_or_txt_form_validate($form, &$form_state)
 {
 
@@ -4002,9 +4037,18 @@ function engagements_send_email_or_txt_form_validate($form, &$form_state)
   $faculty_id = $values['faculty_id'];
   $msg = $values['engagement_msg'];
 
-  $from_number = trim($values['from_sms_phone']);
+  $from_number = trim((string) $values['from_sms_phone']);
 
   $db = get_global_database_handler();
+
+  // If we are really going to send something (not just log it), make sure the user is allowed to.
+  if ($manual_entry != 'Y') {
+    $access_error = engagements_get_send_access_error($engagement_type, $student_id, $from_number);
+    if ($access_error != '') {
+      form_error('engagement_msg', $access_error);
+      return;
+    }
+  }
 
   if ($engagement_type == 'email' && $manual_entry != 'Y') {
     $student_email = fp_get_student_email($student_id);
@@ -4037,6 +4081,9 @@ function engagements_send_email_or_txt_form_validate($form, &$form_state)
 
 
 
+/**
+ * Submit handler for a new engagement, which sends it to the student.  See engagements_form_alter().
+ */
 function engagements_send_email_or_txt_form_submit($form, &$form_state)
 {
 
@@ -4051,6 +4098,15 @@ function engagements_send_email_or_txt_form_submit($form, &$form_state)
 
   if ($engagement_type != 'email' && $engagement_type != 'txt_msg') {
     return;   // we are not interested, harmlessly return.
+  }
+
+  // The validate handler already checked this, but never send a message without being sure.
+  if ($manual_entry != 'Y') {
+    $access_error = engagements_get_send_access_error($engagement_type, $values['student_id'], $values['from_sms_phone']);
+    if ($access_error != '') {
+      fp_add_message($access_error, 'error');
+      return;
+    }
   }
 
   $db = get_global_database_handler();
@@ -4501,7 +4557,7 @@ function engagements_display_main()
             $file = content_get_uploaded_file($fid);
             if ($file) {
               $mime_icon = content_get_fontawesome_icon_for_mimetype($file['mimetype'], $file['ext']);
-              $attachmsg .= "<div class='attached-file'>#$c &nbsp; <a href='{$file['url']}'><i class='fa $mime_icon'></i> {$file['original_filename']}</a></div>";
+              $attachmsg .= "<div class='attached-file'>#$c &nbsp; <a href='{$file['url']}'><i class='fa $mime_icon'></i> " . fp_no_html_xss($file['original_filename']) . "</a></div>";
               $c++;
             }
           }

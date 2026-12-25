@@ -517,7 +517,7 @@ function student_files_handle_upload($student_id, $bool_goto_history_when_done =
   $allowed_extensions = csv_to_array(strtolower(variable_get("student_files_allowed_extensions", "txt,pdf,doc,docx,csv,xls,xlsx,ppt,pptx,rtf,odt,jpg,jpeg,png,gif,zip,7z")));
   if (!in_array(strtolower($r["%ext"]), $allowed_extensions)) {
     // Meaning, this extension is not allowed!
-    fp_add_message(t("Sorry, the file's type/extension (%ext) is not allowed.  Please rename or select another file, then try again.", array("%ext" => $original_filename)), "error");
+    fp_add_message(t("Sorry, the file's type/extension (%ext) is not allowed.  Please rename or select another file, then try again.", array("%ext" => fp_no_html_xss($original_filename))), "error");
     if ($bool_goto_history_when_done) {
       fp_goto("history", "current_student_id=$student_id");
     }
@@ -608,7 +608,7 @@ function student_files_handle_upload($student_id, $bool_goto_history_when_done =
                                                  $user->id, $user->cwid, $is_encrypted, time(), $access_type);
   
   // Go back to history tab.
-  fp_add_message(t("File %ofile was uploaded successfully for student %cwid.", array("%ofile" => $original_filename, "%cwid" => $student_id)));
+  fp_add_message(t("File %ofile was uploaded successfully for student %cwid.", array("%ofile" => fp_no_html_xss($original_filename), "%cwid" => $student_id)));
   if ($bool_goto_history_when_done) {
     fp_goto("history", "current_student_id=$student_id");
   }
@@ -843,7 +843,7 @@ function student_files_content_alter(&$render, $content_id) {
       $html .= "<tr class='$row_class'>
                   <td valign='top' width='50%' class='student-files-filenames'>
                     <div class='student-files-file $extra_classes'>
-                      " . l($cur["original_filename"], "student-files/handle-download/$student_id/$fid") . "</div>
+                      " . l(fp_no_html_xss($cur["original_filename"]), "student-files/handle-download/$student_id/$fid") . "</div>
                   </td>
                   <td valign='top' class='student-files-details-td'>
                     <div class='student-files-posted'>$posted</div>

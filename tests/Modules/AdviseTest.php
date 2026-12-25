@@ -1821,6 +1821,97 @@ class AdviseTest extends FlightPathTestCase {
     $this->assertArrayNotHasKey('catalog_year', $form);
     $this->assertArrayNotHasKey('submit_btn', $form);
   }
+
+  /**
+   * Ordinary values from the URL are unchanged, and anything which could affect the page is removed.
+   */
+  public function testValuesFromTheUrlAreCleaned(): void {
+    $this->assertSame(3, advise_clean_hours('3'));
+    $this->assertSame(1.5, advise_clean_hours('1.5'));
+    $this->assertSame('', advise_clean_hours(''));
+    $this->assertSame('', advise_clean_hours(NULL));
+    $this->assertSame('', advise_clean_hours('3<b>'));
+    $this->assertSame('', advise_clean_hours(array('3')));
+
+    $data_string = '937766~-1~123_456=5450264~0~0~0~B_pls_~3~202440~-1~0~~0~0~5028~~~~3~3~~~0~eligible~0~~0~~0~~~~';
+    $this->assertSame($data_string, advise_clean_data_string($data_string));
+    $this->assertSame('1~2~A', advise_clean_data_string("1~2~A\"'<>`&\\\n"));
+    $this->assertSame('', advise_clean_data_string(NULL));
+    $this->assertSame('', advise_clean_data_string(array('1')));
+  }
+
+  /**
+   * The term in the change-term popup's address cannot add HTML to the page.
+   */
+  public function testChangeTermPopupCleansTermFromUrl(): void {
+    global $current_student_id;
+    $current_student_id = 'TERM_CLEAN_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    variable_set('available_advising_term_ids', '990001');
+    $_REQUEST['advising_term_id'] = "990001<img src=x onerror='alert(1)'>";
+
+    $popup = advise_display_popup_change_term();
+
+    $this->assertStringNotContainsString('<img', $popup);
+    $this->assertStringNotContainsString("onerror='", $popup);
+  }
+
+  /**
+   * The course popups still work when their address contains characters which could affect the page's
+   * HTML or Javascript, but those characters never reach the page.
+   */
+  public function testCoursePopupsCleanValuesFromUrl(): void {
+    global $current_student_id;
+    $current_student_id = '999999999';
+    $group = db_fetch_array(db_query("SELECT * FROM degree_requirements WHERE degree_id = 5450264 AND group_id = 7060105"));
+    $this->assertNotEmpty($group, 'The sample data should contain this group');
+
+    // After cleaning, only the real ids are left.
+    $bad = "\"'><();";
+    $_GET = array(
+      'group_id' => '7060105_5450264' . $bad,
+      'semester_num' => $group['semester_num'] . $bad,
+      'req_by_degree_id' => '5450264' . $bad,
+      'group_hours_remaining' => '3' . $bad,
+      'selected_subject' => 'QNQ' . $bad,
+      'perform_action2' => 'select' . $bad,
+    );
+    $_REQUEST = $_GET + array('current_student_id' => '999999999');
+
+    $get_tabs = function () {
+      return join("\n", array_column($GLOBALS['fp_set_page_tabs'], 'on_click'));
+    };
+
+    // The list of courses in a group.
+    $html = advise_display_popup_group_select();
+    $this->assertNotEmpty($html);
+    $this->assertStringNotContainsString($bad, $html);
+    $this->assertStringContainsString('popupDescribeSelected("7060105_5450264","' . $group['semester_num'] . '","0","","req_by_degree_id=5450264&group_hours_remaining=&blank_degree_id=");', $get_tabs());
+
+    // One course in the group.  The subject becomes part of an address, so it is encoded.
+    $_GET['perform_action2'] = $_REQUEST['perform_action2'] = 'describe_course';
+    $_GET['group_hours_remaining'] = '3';
+    $html = advise_display_popup_group_select();
+    $this->assertStringNotContainsString($bad, (string) $html);
+    $this->assertStringContainsString('&selected_subject=QNQ%22%27%3E%3C%28%29%3B&group_hours_remaining=3&', $get_tabs());
+
+    // Substituting a course.
+    $course_id = db_result(db_query("SELECT course_id FROM courses WHERE subject_id = 'COSC' AND delete_flag = 0 LIMIT 1"));
+    $_GET['course_id'] = $course_id . $bad;
+    $html = advise_display_popup_substitute_selected();
+    $this->assertStringNotContainsString($bad, $html);
+    $this->assertStringContainsString('popupSaveSubstitution("' . $course_id . '","7060105_5450264","' . $group['semester_num'] . '","5450264");', $html);
+
+    // Describing a course, where the address contains all of the course's details.
+    $course = new Course($course_id);
+    $course->grade = 'QNQ';
+    $temp = explode('~', $course->to_data_string());
+    $temp[6] .= '<b>' . $bad;
+    $_GET['data_string'] = join('~', $temp);
+    $html = advise_display_popup_course_description();
+    $this->assertStringContainsString($course->subject_id, $html);
+    $this->assertStringNotContainsString('QNQ<b>', $html);
+    $this->assertStringNotContainsString($bad, $html . $get_tabs());
+  }
 }
 
 

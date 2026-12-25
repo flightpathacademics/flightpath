@@ -1049,7 +1049,7 @@ function user_user_settings_form() {
     $html .= "<div class='user-profile-markup-faculty'>";
     if ($image_url) {
       $html .= "<span class='small-profile-image'>
-                  <img src='$image_url'>
+                  <img src='" . fp_no_html_xss($image_url) . "'>
                 </span>";
     }
     $html .= "  <div class='profile-item'><strong>" . t("Email:") . "</strong> $user->email</div>
@@ -1255,6 +1255,15 @@ function user_user_settings_form_validate($form, $form_state) {
   $new_password1 = fp_trim(@$values['new_password1']);
   $new_password2 = fp_trim(@$values['new_password2']);
 
+  // If the user is changing their image, make sure it is a proper address.  (An address which was already there is
+  // left alone, so that it does not stop the user from saving their other settings.)
+  $image_url = trim((string) ($values['image_url'] ?? ''));
+  $previous_image_url = trim((string) ($user->settings['image_url'] ?? ''));
+  if ($image_url !== '' && $image_url !== $previous_image_url && !fp_is_https_url($image_url)) {
+    form_error('image_url', t("Sorry, the Image URL must be a complete address which begins with https://"));
+    return;
+  }
+
   if ($new_password1 != "" || $new_password2 != "") {
 
     if ($new_password1 !== $new_password2) {
@@ -1344,7 +1353,9 @@ function user_user_settings_form_submit($form, $form_state) {
   user_set_setting($user->id, "default_notification_method", $default_notification_method);
   user_set_setting($user->id, "advisee_alert_send_email", $advisee_alert_send_email);
   user_set_setting($user->id, "sms_opt_out__" . $phone_number, $sms_opt_out);
-  user_set_setting($user->id, "image_url", $image_url);
+  if (user_has_permission('change_own_image')) {
+    user_set_setting($user->id, "image_url", $image_url);
+  }
 
 
   fp_add_message(t("User settings saved successfully."));

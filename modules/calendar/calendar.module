@@ -421,6 +421,58 @@ function calendar_display_upcoming_appointments() {
 
 
 /**
+ * Returns the HTML which tells someone how to join an appointment's video meeting.
+ *
+ * NOTE: the "\n" characters are important, since when we txt this the tags get stripped.
+ *
+ * @param object|null $decoded
+ *   The details of the meeting.  This is the appointment's video_data field, after json_decode().
+ * @param string $video_provider
+ *   Either "zoom" or "teams".  If blank, use the one which was saved with the details.
+ *
+ * @return string
+ *   Blank if there are no details to show.
+ */
+function calendar_get_video_meeting_html($decoded, $video_provider = "") {
+
+  if (!is_object($decoded)) return "";
+
+  if ($video_provider == "") {
+    $video_provider = $decoded->video_provider ?? "zoom";
+  }
+
+  $join_url = $decoded->join_url ?? "";
+  if ($video_provider == "teams") {
+    $join_url = $decoded->joinWebUrl ?? "";
+  }
+
+  // Only turn it into a link if it is really the address of a web page.
+  $join_html = "";
+  if (is_string($join_url)) {
+    $join_html = fp_no_html_xss($join_url);
+    if (fp_is_https_url($join_url)) {
+      $join_html = "<a href='$join_html'>$join_html</a>";
+    }
+  }
+
+  if ($video_provider == "teams") {
+    return "<p><b>" . t("Microsoft Teams Meeting:") . "</b> $join_html</p>\n";
+  }
+
+  $meeting_id = $decoded->id ?? "";
+  if (!is_scalar($meeting_id)) $meeting_id = "";
+
+  $dial_in = $decoded->settings->global_dial_in_numbers[0]->number ?? "";
+  if (!is_scalar($dial_in)) $dial_in = "";
+  if (function_exists("engagements_convert_to_pretty_phone_number")) {
+    $dial_in = engagements_convert_to_pretty_phone_number($dial_in, TRUE);
+  }
+
+  return "<p><b>" . t("Zoom Meeting:") . "</b> $join_html \n<br> " . t("Be sure to download the Zoom app on your phone, tablet, or computer.") . " \n<br> " . t("To dial in instead of using video chat, you may dial:<br>\n @dial (ID: @id)", array("@dial" => fp_no_html_xss($dial_in), "@id" => fp_no_html_xss($meeting_id))) . ".</p>\n";
+}
+
+
+/**
  * Make sure the user is allowed to cancel this appointment.
  *
  * Used by the hook_menu item
@@ -428,6 +480,11 @@ function calendar_display_upcoming_appointments() {
 function calendar_access_can_cancel_appointment($cid) {
   global $user;
   $content = content_load($cid);
+
+  // Only an appointment can be canceled this way, not any other type of content.
+  if (!is_object($content) || $content->type != 'appointment') {
+    return FALSE;
+  }
 
   if (user_has_permission("can_cancel_own_appointments")) {
     if ($user->cwid == $content->field__student_id['value'] || $user->cwid == $content->field__faculty_id['value'] || $user->id == 1) {
@@ -474,8 +531,9 @@ function calendar_confirm_cancel_appointment_form($cid) {
   // Make a nice title for this appointment.
   $apt_title = t("Meeting between @ft and @st on @dt", array("@ft" => $faculty_name, "@st" => $student_name, "@dt" => $content->field__appointment_datetime['display_value']));
 
+  // This is a "value" element, so that it cannot be changed in the browser.
   $form['cid'] = array(
-    'type' => 'hidden',
+    'type' => 'value',
     'value' => $cid,
   );
 
@@ -506,7 +564,7 @@ function calendar_confirm_cancel_appointment_form($cid) {
   // If this appointment had meeting data (Zoom or Teams) then we should include some text here that explains it will be cancelled as well.
   if (isset($content->field__video_data) && isset($content->field__video_data['value']) && $content->field__video_data['value'] != "") {
     $data = json_decode($content->field__video_data['value']);
-    $video_provider = $data->video_provider;
+    $video_provider = $data->video_provider ?? "";
 
     if ($video_provider == "zoom" && module_enabled('zoomapi')) {
       $id = $disp_id = $data->id;
@@ -515,7 +573,7 @@ function calendar_confirm_cancel_appointment_form($cid) {
       }
       $form['video_msg_markup'] = array(
         'type' => 'markup',
-        'value' => t("<strong>Zoom Meeting:</strong> By cancelling this appointment, the scheduled Zoom meeting (ID: $disp_id) will also be cancelled."),
+        'value' => t("<strong>Zoom Meeting:</strong> By cancelling this appointment, the scheduled Zoom meeting (ID: @id) will also be cancelled.", array("@id" => fp_no_html_xss($disp_id))),
       );
     }
 
@@ -526,7 +584,7 @@ function calendar_confirm_cancel_appointment_form($cid) {
       }
       $form['video_msg_markup'] = array(
         'type' => 'markup',
-        'value' => t("<strong>Microsoft Teams Meeting:</strong> By cancelling this appointment, the scheduled Microsoft Teams meeting (ID: $disp_id) will also be cancelled."),
+        'value' => t("<strong>Microsoft Teams Meeting:</strong> By cancelling this appointment, the scheduled Microsoft Teams meeting (ID: @id) will also be cancelled.", array("@id" => fp_no_html_xss($disp_id))),
       );
     }
 
@@ -559,8 +617,19 @@ function calendar_confirm_cancel_appointment_form($cid) {
 } // confirm_cancel_appointment_form
 
 
+/**
+ * Submit handler for calendar_confirm_cancel_appointment_form().
+ */
 function calendar_confirm_cancel_appointment_form_submit(&$form, &$form_state) {
   global $user;
+
+  // Make sure the user is still allowed to cancel this particular appointment, before we do anything else.
+  $cid = intval($form_state['values']['cid']);
+  if (!calendar_access_can_cancel_appointment($cid)) {
+    fp_add_message(t("Sorry, you do not have permission to cancel that appointment."), "error");
+    watchdog("calendar", "Access denied while trying to cancel appointment with cid $cid.", array(), WATCHDOG_ALERT);
+    return;
+  }
 
   if ($user->is_student) {
     $user_name = fp_get_student_name($user->cwid, FALSE);
@@ -581,7 +650,6 @@ function calendar_confirm_cancel_appointment_form_submit(&$form, &$form_state) {
 
 
 
-  $cid = $form_state['values']['cid'];
   $content = content_load($cid);
 
   $reason_msg = trim(filter_markup($form_state['values']['msg'], 'plain'));
@@ -595,7 +663,7 @@ function calendar_confirm_cancel_appointment_form_submit(&$form, &$form_state) {
   // If the appointment had meeting data (eg, Zoom or Teams), make sure we send a request to delete the Zoom/Teams meeting as well.
   if (isset($content->field__video_data) && isset($content->field__video_data['value']) && $content->field__video_data['value'] != "") {
     $data = json_decode($content->field__video_data['value']);
-    $video_provider = $data->video_provider;
+    $video_provider = $data->video_provider ?? "";
 
     if ($video_provider == "zoom") {
       $id = $data->id;
@@ -1368,13 +1436,7 @@ function calendar_find_and_remind_notify_upcoming_appointments() {
     $video_info = "";
     // If there is meeting data (eg, Zoom, include URLs and phone numbers here)
     if (strlen($content->field__video_data['value']) > 0) {
-      $decoded = json_decode($content->field__video_data['value']);
-      if ($decoded) {
-        $video_info_test = @$decoded->video_info;
-        if ($video_info_test) {
-          $video_info = $video_info_test;
-        }
-      }
+      $video_info = calendar_get_video_meeting_html(json_decode($content->field__video_data['value']));
 
       $msg .= "\n" . $video_info;
 
@@ -2531,7 +2593,7 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
       $event_title = t("Zoom meeting between @stu and @fac", array("@stu" => $student_name, "@fac" => $faculty_name));
 
 
-      $video_info .= "<p><b>" . t("Zoom Meeting:") . "</b> <a href='$join_url'>" . $join_url . "</a> \n<br> " . t("Be sure to download the Zoom app on your phone, tablet, or computer.") . " \n<br> " . t("To dial in instead of using video chat, you may dial:<br>\n @dial (ID: @id)", array("@dial" => $dial_in, "@id" => $meeting_id)) . ".</p>\n";
+      $video_info .= calendar_get_video_meeting_html($decoded, "zoom");
 
       $decoded->video_info = $video_info;  // add to our json object for ease of use later.
       $decoded->video_provider = "zoom";  // declare that this is a "zoom" meeting.
@@ -2548,7 +2610,7 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
 
       $event_title = t("Microsoft Teams meeting between @stu and @fac", array("@stu" => $student_name, "@fac" => $faculty_name));
 
-      $video_info .= "<p><b>" . t("Microsoft Teams Meeting:") . "</b> <a href='$join_url'>" . $join_url . "</a></p>\n";
+      $video_info .= calendar_get_video_meeting_html($decoded, "teams");
 
       $decoded->video_info = $video_info;  // add to our json object for ease of use later.
       $decoded->video_provider = "teams";  // declare that this is a "teams" meeting.
@@ -2703,7 +2765,7 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
   $image_html = "";
   if ($image_url) {
     $image_html .= "<span class='small-circle-profile-image'>
-                  <img src='$image_url'>
+                  <img src='" . fp_no_html_xss($image_url) . "'>
                 </span>";
   }
 
@@ -3883,6 +3945,17 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
   // If we're good to go, it means we can add the new (stripped down) student_id to the form_state for saving.
   $form_state['values']['student_id'] = $student_id;
 
+  // The details of a video meeting are only ever created here on the server (see below).  The form carries them along
+  // so that they get saved, but they decide which meeting we link to and cancel later on.  So, always begin with what
+  // is already saved, and not with what the browser sent.
+  $form_state['values']['video_data'] = '';
+  if ($values['cid'] !== 'new') {
+    $saved_content = content_load($values['cid']);
+    if (is_object($saved_content) && isset($saved_content->field__video_data['value'])) {
+      $form_state['values']['video_data'] = $saved_content->field__video_data['value'];
+    }
+  }
+
 
 
   // Since we have passed validation, we can see if we should try to create a new Zoom meeting.
@@ -3980,7 +4053,7 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
       $dial_in = engagements_convert_to_pretty_phone_number($dial_in, TRUE);
     }
 
-    $video_info .= "<p><b>" . t("Zoom Meeting:") . "</b> <a href='$join_url'>" . $join_url . "</a> \n<br> " . t("Be sure to download the Zoom app on your phone, tablet, or computer.") . " \n<br> " . t("To dial in instead of using video chat, you may dial:<br>\n @dial (ID: @id)", array("@dial" => $dial_in, "@id" => $meeting_id)) . ".</p>\n";
+    $video_info .= calendar_get_video_meeting_html($decoded, "zoom");
 
     $decoded->video_info = $video_info;  // add to our json object for ease of use later.
     $decoded->video_provider = "zoom";  // declare that this is a "zoom" meeting.
@@ -4013,7 +4086,7 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
     $join_url = $decoded->joinWebUrl;
     $location = $join_url;
 
-    $video_info .= "<p><b>" . t("Microsoft Teams Meeting:") . "</b> <a href='$join_url'>" . $join_url . "</a></p>\n";
+    $video_info .= calendar_get_video_meeting_html($decoded, "teams");
 
     $decoded->video_info = $video_info;  // add to our json object for ease of use later.
     $decoded->video_provider = "teams";  // declare that this is a "teams" meeting.
@@ -4135,6 +4208,7 @@ function calendar_ics_escape($value = "") {
 function calendar_ics_split($preamble = "DESCRIPTION:", $value = "") {
   $value = trim($value);
   $value = strip_tags($value);
+  $value = str_replace("&amp;", "&", $value);  // This is not HTML, so change it back (ex: in the address of a video meeting).
   $value = preg_replace('/\n+/', ' ', $value);
   $value = preg_replace('/\s{2,}/', ' ', $value);
 
@@ -4598,26 +4672,7 @@ function calendar_content_alter(&$render, $render_id) {
         // Meaning, we have video meeting data to display!
         $video_info = '';
         // create new markup field which renders out the video links and such.
-        $decoded = json_decode($render['#content_object']->field__video_data['value']);
-
-        $meeting_id = $decoded->id;
-        $video_provider = isset($decoded->video_provider) ? $decoded->video_provider : 'zoom';
-
-        if ($video_provider == 'teams') {
-          $join_url = $decoded->joinWebUrl;
-
-          $video_info .= "<p><b>" . t("Microsoft Teams Meeting:") . "</b> <a href='$join_url'>" . $join_url . "</a></p>\n";
-        }
-        else {
-          $join_url = $decoded->join_url;
-          $dial_in = $decoded->settings->global_dial_in_numbers[0]->number;
-
-          if (function_exists("engagements_convert_to_pretty_phone_number")) {
-            $dial_in = engagements_convert_to_pretty_phone_number($dial_in, TRUE);
-          }
-
-          $video_info .= "<p><b>" . t("Zoom Meeting:") . "</b> <a href='$join_url'>" . $join_url . "</a> \n<br> " . t("Be sure to download the Zoom app on your phone, tablet, or computer.") . " \n<br> " . t("To dial in instead of using video chat, you may dial:<br>\n @dial (ID: @id)", array("@dial" => $dial_in, "@id" => $meeting_id)) . ".</p>\n";
-        }
+        $video_info .= calendar_get_video_meeting_html(json_decode($render['#content_object']->field__video_data['value']));
 
         $render['video_information'] = array(
           'type' => 'markup',

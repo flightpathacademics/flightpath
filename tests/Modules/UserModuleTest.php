@@ -517,4 +517,71 @@ class UserModuleTest extends FlightPathTestCase {
   private function variableIsStored(string $name): bool {
     return intval(db_result(db_query('SELECT COUNT(*) FROM variables WHERE name = ?', array($name)))) > 0;
   }
+
+  /**
+   * A user's image is shown to other people, so a new Image URL must be an https address.  An address
+   * which was saved earlier does not stop the user from saving their other settings.
+   */
+  public function testSettingsRequireHttpsImageUrl(): void {
+    global $user;
+
+    $has_error = function ($image_url, $saved_url = '') use ($user) {
+      unset($_SESSION['fp_form_errors']);
+      $user->settings = array('image_url' => $saved_url);
+      user_user_settings_form_validate(array(), array('values' => array('image_url' => $image_url)));
+      $rtn = !empty($_SESSION['fp_form_errors']);
+      unset($_SESSION['fp_form_errors']);
+      return $rtn;
+    };
+
+    $this->assertFalse($has_error('https://example.com/me.jpg'));
+    $this->assertFalse($has_error(''));
+    $this->assertFalse($has_error('', 'http://example.com/old.jpg'));
+    $this->assertFalse($has_error('http://example.com/old.jpg', 'http://example.com/old.jpg'));
+
+    $this->assertTrue($has_error('http://example.com/me.jpg'));
+    $this->assertTrue($has_error("https://example.com/x' onerror='alert(1)"));
+    $this->assertTrue($has_error('javascript:alert(1)'));
+  }
+
+  /**
+   * Only users with the change_own_image permission can save an Image URL, and it is escaped where it
+   * is shown.
+   */
+  public function testImageUrlNeedsPermissionAndIsEscaped(): void {
+    global $user;
+    $user_id = 918274;
+    $user = (object) array(
+      'id' => $user_id,
+      'cwid' => 'USER-IMAGE-TEST',
+      'f_name' => 'Image',
+      'l_name' => 'Test',
+      'email' => 'image@example.com',
+      'is_faculty' => TRUE,
+      'is_student' => FALSE,
+      'school_id' => 0,
+      'roles' => array(),
+      'permissions' => array('access_logged_in_content'),
+      'settings' => array(),
+    );
+    $form_state = array('values' => array('image_url' => 'https://example.com/me.jpg', 'timezone' => 'America/Chicago'));
+
+    try {
+      user_user_settings_form_submit(array(), $form_state);
+      $this->assertSame('America/Chicago', user_get_setting($user_id, 'timezone', ''));
+      $this->assertSame('none', user_get_setting($user_id, 'image_url', 'none'));
+
+      $user->permissions[] = 'change_own_image';
+      user_user_settings_form_submit(array(), $form_state);
+      $this->assertSame('https://example.com/me.jpg', user_get_setting($user_id, 'image_url', 'none'));
+
+      $user->settings['image_url'] = "x' onerror='alert(1)";
+      $html = fp_render_array(user_user_settings_form());
+      $this->assertStringContainsString("<img src='x&#039; onerror=&#039;alert(1)'>", $html);
+      $this->assertStringNotContainsString("' onerror='", $html);
+    }
+    finally {
+      db_query('DELETE FROM user_settings WHERE user_id = ?', array($user_id));
+    }
+  }
 }

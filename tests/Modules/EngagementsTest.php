@@ -358,4 +358,85 @@ class EngagementsTest extends FlightPathTestCase {
     $this->assertSame('txt', engagements_get_safe_file_extension('p.h.p'));
     $this->assertLessThanOrEqual(10, strlen(engagements_get_safe_file_extension(str_repeat('a', 50))));
   }
+
+  /**
+   * Sending a message needs access to the student, permission for that type of message, and (for a
+   * text message) permission to use that phone line.
+   */
+  public function testSendAccessChecksStudentPermissionAndPhoneLine(): void {
+    global $user;
+    variable_set('sms_from_phone', "555-111-1111 ~ Advising ~ default\n555-222-2222 ~ Housing");
+    $user->id = self::TEST_USER_ID;
+    $user->cwid = '55588992';  // In the sample data, this advisor has one advisee: 999999999.
+    $user->is_student = FALSE;
+    $permissions = array(
+      'access_logged_in_content',
+      'view_advisee_advising_session',
+      'can_send_email_engagements',
+      'can_send_txt_engagements',
+      'can_send_sms_from_5551111111',
+    );
+    $user->permissions = $permissions;
+
+    $this->assertSame('', engagements_get_send_access_error('email', '999999999'));
+    $this->assertSame('', engagements_get_send_access_error('txt_msg', '999999999', '5551111111'));
+
+    // Someone else's advisee, or no student at all.
+    $GLOBALS['current_student_id'] = '999999999';
+    foreach (array('1003210', '', '  ') as $student_id) {
+      $this->assertNotSame('', engagements_get_send_access_error('email', $student_id));
+      $this->assertNotSame('', engagements_get_send_access_error('txt_msg', $student_id, '5551111111'));
+    }
+
+    // A line this user may not use, or which does not exist.
+    foreach (array('5552222222', '5559999999', '') as $from_number) {
+      $this->assertNotSame('', engagements_get_send_access_error('txt_msg', '999999999', $from_number));
+    }
+
+    $user->permissions = array_diff($permissions, array('can_send_email_engagements'));
+    $this->assertNotSame('', engagements_get_send_access_error('email', '999999999'));
+    $user->permissions = array_diff($permissions, array('can_send_txt_engagements'));
+    $this->assertNotSame('', engagements_get_send_access_error('txt_msg', '999999999', '5551111111'));
+  }
+
+  /**
+   * The engagement form refuses to send a message the user may not send, but does not get in the way of
+   * logging something which already happened.
+   */
+  public function testSendFormChecksAccessBeforeSending(): void {
+    global $user;
+    $user->id = self::TEST_USER_ID;
+    $user->cwid = '55588992';
+    $user->is_student = FALSE;
+    $user->permissions = array('access_logged_in_content', 'view_advisee_advising_session');
+    $values = array(
+      'engagement_type' => 'email',
+      'manual_entry' => '',
+      'student_id' => '1003210',
+      'faculty_id' => '55588992',
+      'engagement_msg' => 'phpunit',
+      'from_sms_phone' => '',
+      'title' => 'phpunit',
+    );
+
+    unset($_SESSION['fp_form_errors']);
+    $form_state = array('values' => $values);
+    engagements_send_email_or_txt_form_validate(array(), $form_state);
+    $this->assertStringContainsString('do not have access', $_SESSION['fp_form_errors'][0]['msg'] ?? '');
+
+    // The submit handler stops as well.  (If it did not, it would go on to change this content.)
+    unset($_SESSION['fp_messages']);
+    $content = (object) array('cid' => 990105, 'type' => 'engagement');
+    $before = clone $content;
+    $form_state = array('values' => $values, 'content_object' => $content);
+    engagements_send_email_or_txt_form_submit(array(), $form_state);
+    $this->assertStringContainsString('do not have access', json_encode($_SESSION['fp_messages'] ?? array()));
+    $this->assertEquals($before, $content);
+
+    unset($_SESSION['fp_form_errors']);
+    $values['manual_entry'] = 'Y';
+    $form_state = array('values' => $values);
+    engagements_send_email_or_txt_form_validate(array(), $form_state);
+    $this->assertArrayNotHasKey('fp_form_errors', $_SESSION);
+  }
 }

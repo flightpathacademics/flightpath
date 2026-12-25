@@ -349,13 +349,18 @@ function get_timezone_offset($remote_tz, $origin_tz = null) {
  *
  * Check if a string is serialized
  *
+ * This never creates objects, but be careful with what you do next: a string which came from a user should
+ * not be given to unserialize() just because this returned TRUE.
+ *
  * @param string $string
  *
  * @return bool
  */
 function is_serialized_string($string)
 {
-    return ($string == 'b:0;' || @unserialize($string) !== false);
+    if (!is_string($string)) return false;
+
+    return ($string === 'b:0;' || @unserialize($string, array('allowed_classes' => FALSE)) !== false);
 }
 
 
@@ -1172,7 +1177,44 @@ nonsense.
 From:  https://paragonie.com/blog/2015/06/preventing-xss-vulnerabilities-in-php-everything-you-need-know
 */
 function fp_no_html_xss($string) {
-  return htmlentities($string, ENT_QUOTES, 'UTF-8');
+  // ENT_SUBSTITUTE means one badly encoded character (ex: in the name of an emailed file) is replaced, instead
+  // of the entire string coming back blank.
+  return htmlentities((string) $string, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+
+/**
+ * Returns an id with everything removed which does not belong in one, so that it is safe to use in a page's
+ * HTML or Javascript.
+ *
+ * Use this for ids which come from the URL.  It allows for ids which are not simply numbers.  For example, a
+ * group_id may look like 123_456, and a semester_num may be negative.
+ *
+ * @param mixed $id
+ *
+ * @return string
+ */
+function fp_clean_id($id) {
+  if (!is_scalar($id)) return '';
+
+  return preg_replace('/[^a-zA-Z0-9_.\-]/', '', (string) $id);
+}
+
+
+/**
+ * Returns TRUE if this is a complete https:// address, which is safe to use as a link or an image.
+ *
+ * @param string $url
+ *
+ * @return bool
+ */
+function fp_is_https_url($url) {
+  if (!is_string($url)) return FALSE;
+
+  // No spaces, quotes, or other characters which are not allowed in an address.
+  if (!preg_match('@^https://[^\s<>"\'\\\\`]+$@iD', $url)) return FALSE;
+
+  return ((string) parse_url($url, PHP_URL_HOST) !== '');
 }
 
 

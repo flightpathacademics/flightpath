@@ -2,6 +2,12 @@ FlightPath 7.x Changelog
 ========================
 
 2026-12-24
+  Various security hardening, and tests for it.  Clear all caches after upgrading.
+
+  New functions: db_like(), fp_clean_id(), fp_is_https_url(),
+  content_get_safe_filename(), content_get_safe_file_extension(),
+  calendar_get_video_meeting_html().
+
   Added ability to set which sites are allowed to show FlightPath within an iframe.
   
 

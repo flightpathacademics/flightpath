@@ -511,11 +511,50 @@ class ThemeTest extends FlightPathTestCase
     $this->assertStringContainsString('fsort=name&fsortdir=ASC&filter=page_type&current_student_id=10035744"', $result);
   }
 
+  /**
+   * Verify that a student's image address is escaped in the header of their record.
+   */
+  public function testStudentProfileHeaderEscapesImageUrl()
+  {
+    global $current_student_id, $student;
+    $hadStudentId = array_key_exists('current_student_id', $GLOBALS);
+    $originalStudentId = $GLOBALS['current_student_id'] ?? NULL;
+    $originalStudent = $GLOBALS['student'] ?? NULL;
+    $userId = db_get_user_id_from_cwid('999999999', 'student');
+    $originalImageUrl = user_get_setting($userId, 'image_url', '');
 
+    try {
+      user_set_setting($userId, 'image_url', "x' onerror='alert(1)");
+      $current_student_id = '999999999';
+      $student = new Student('999999999');
+      $_SESSION['fp_simple_degree_plan_cache_for_student'] = array(
+        'cwid' => '999999999',
+        'degree_id' => 5450264,
+        'combined_degree_ids_array' => array(),
+        'is_combined_dynamic_degree_plan' => FALSE,
+      );
 
+      $html = fp_render_student_profile_header();
 
-
-
-
+      $this->assertStringContainsString("<img src='x&#039; onerror=&#039;alert(1)'", $html);
+      $this->assertStringNotContainsString("' onerror='", $html);
+    }
+    finally {
+      unset($_SESSION['fp_simple_degree_plan_cache_for_student']);
+      if ($originalImageUrl === '') {
+        db_query("DELETE FROM user_settings WHERE user_id = ? AND name = 'image_url'", array($userId));
+      }
+      else {
+        user_set_setting($userId, 'image_url', $originalImageUrl);
+      }
+      $GLOBALS['student'] = $originalStudent;
+      if ($hadStudentId) {
+        $GLOBALS['current_student_id'] = $originalStudentId;
+      }
+      else {
+        unset($GLOBALS['current_student_id']);
+      }
+    }
+  }
 
 }

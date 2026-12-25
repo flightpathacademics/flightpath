@@ -1,5 +1,22 @@
 <?php
 
+/**
+ * Counts how many times it is created by unserialize().  See testIsSerializedStringNeverCreatesObjects().
+ */
+class MiscTestWakeupProbe
+{
+  public static $count = 0;
+
+  /**
+   * PHP calls this when an object is unserialized.
+   */
+  public function __wakeup()
+  {
+    self::$count++;
+  }
+}
+
+
 class MiscTest extends FlightPathTestCase
 {
   public function testFriendlyTimezone()
@@ -2133,18 +2150,78 @@ class MiscTest extends FlightPathTestCase
     $this->assertSame($default . ' https://portal.example.edu', fp_get_frame_ancestors_header('https://portal.example.edu'));
   }
 
+  /**
+   * Verifies that checking for serialized data never creates an object, and accepts any type of value.
+   */
+  public function testIsSerializedStringNeverCreatesObjects()
+  {
+    MiscTestWakeupProbe::$count = 0;
+    $serialized = serialize(new MiscTestWakeupProbe());
 
+    $this->assertTrue(is_serialized_string($serialized));
+    $this->assertSame(0, MiscTestWakeupProbe::$count);
 
+    $this->assertFalse(is_serialized_string(NULL));
+    $this->assertFalse(is_serialized_string(array('a:0:{}')));
+    $this->assertFalse(is_serialized_string(5));
+  }
 
+  /**
+   * Verifies that text with a badly encoded character is still escaped and shown, not returned blank.
+   */
+  public function testNoHtmlXssKeepsTextWithInvalidUtf8()
+  {
+    $actual = fp_no_html_xss("r\xE9sum\xE9 <b>.pdf");
 
+    $this->assertStringContainsString('sum', $actual);
+    $this->assertStringContainsString('&lt;b&gt;.pdf', $actual);
+    $this->assertSame('', fp_no_html_xss(NULL));
+  }
 
+  /**
+   * Verifies that ordinary ids are unchanged, and that nothing which could affect a page's HTML or
+   * Javascript is kept.
+   */
+  public function testCleanId()
+  {
+    foreach (array('123', '123_456', '-88', '202440', 'COSC', 'A.B-1', '0') as $id) {
+      $this->assertSame($id, fp_clean_id($id));
+    }
 
+    $this->assertSame('123', fp_clean_id(123));
+    $this->assertSame('5script', fp_clean_id('5"\'<script>();&\\ '));
+    $this->assertSame('', fp_clean_id(NULL));
+    $this->assertSame('', fp_clean_id(array('123')));
+  }
 
+  /**
+   * Verifies that only complete https addresses are accepted for links and images.
+   */
+  public function testIsHttpsUrl()
+  {
+    $this->assertTrue(fp_is_https_url('https://example.com/image.jpg'));
+    $this->assertTrue(fp_is_https_url('HTTPS://example.com/j/123?pwd=abc&x=1#top'));
 
-
-
-
-
+    $bad = array(
+      '',
+      NULL,
+      array('https://example.com'),
+      'example.com/image.jpg',
+      '//example.com/image.jpg',
+      'http://example.com/image.jpg',
+      'javascript:alert(1)',
+      'data:text/html,hello',
+      'https://',
+      "https://example.com/' onerror='alert(1)",
+      'https://example.com/"onerror="alert(1)',
+      'https://example.com/<b>',
+      "https://example.com/image.jpg\n",
+      ' https://example.com/image.jpg',
+    );
+    foreach ($bad as $url) {
+      $this->assertFalse(fp_is_https_url($url), var_export($url, TRUE));
+    }
+  }
 
 } // class
 

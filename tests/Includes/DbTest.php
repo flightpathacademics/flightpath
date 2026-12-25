@@ -238,8 +238,24 @@ class DbTest extends FlightPathTestCase
     $this->assertFalse(db_table_exists("definitely_not_a_real_table"));
   }
 
+  /**
+   * Verifies that db_like() makes the LIKE wildcards search for themselves, both as text and when
+   * MySQL uses the result.
+   */
+  public function testDbLikeEscapesWildcards()
+  {
+    $this->assertSame('smith', db_like('smith'));
+    $this->assertSame('100\\%', db_like('100%'));
+    $this->assertSame('a\\_b', db_like('a_b'));
+    $this->assertSame('a\\\\b', db_like('a\\b'));
+    $this->assertSame('', db_like(NULL));
 
-
+    foreach (array('%', '_', '\\') as $char) {
+      $like = '%' . db_like($char) . '%';
+      $this->assertSame(0, intval(db_result(db_query("SELECT 'abc' LIKE ?", array($like)))), "$char should not match other text");
+      $this->assertSame(1, intval(db_result(db_query("SELECT ? LIKE ?", array("a{$char}c", $like)))), "$char should match itself");
+    }
+  }
 
 } // class
 

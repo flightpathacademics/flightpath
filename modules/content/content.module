@@ -403,8 +403,9 @@ function content_public_files_form() {
 
     $posted = format_date(convert_time($cur->posted), "short");
 
-    $abs = base_url() . "/custom/files/content_uploads/public_uploads/$cur->filename";
-    $rel = base_path() . "/custom/files/content_uploads/public_uploads/$cur->filename";
+    $url_filename = fp_no_html_xss($cur->filename);
+    $abs = base_url() . "/custom/files/content_uploads/public_uploads/$url_filename";
+    $rel = base_path() . "/custom/files/content_uploads/public_uploads/$url_filename";
     $absolute_link = "<a href='$abs' title='Link to file' class='abs-link' target='_blank'><i class='fa fa-link'></i></a>";
 
     $del_link = fp_get_js_confirm_link("Are you sure you want to delete this file?\\n\\nThis action cannot be undone.", "window.location=\"" . fp_url("admin-tools/content/files", "del=$cur->fid") . "\";", "<i class='fa fa-remove' title='" . t("Delete?") . "'></i>", "delete-link");
@@ -412,7 +413,7 @@ function content_public_files_form() {
     $html .= "<tr class='row-$pol'>
                 <td valign='top'>$del_link</td>
                 <td valign='top'>$cur->fid</td>
-                <td valign='top'>$cur->original_filename</td>
+                <td valign='top'>" . fp_no_html_xss($cur->original_filename) . "</td>
                 <td valign='top'>$absolute_link</td>
                 <td valign='top'>$posted</td>
               </tr>
@@ -520,14 +521,15 @@ function content_unpublish_content_form($cid) {
 
   }
 
+  // This is a "value" element, so that it cannot be changed in the browser.
   $form['cid'] = array(
-    'type' => 'hidden',
+    'type' => 'value',
     'value' => $cid,
   );
 
   $form['mark_top'] = array(
     'type' => 'markup',
-    'value' => "<h2>" . t("Are you sure you wish to remove <em>$content->title</em>?") . "</h2>
+    'value' => "<h2>" . t("Are you sure you wish to remove <em>@title</em>?", array("@title" => fp_no_html_xss($content->title))) . "</h2>
                 <p>" . t("This action will cause the content to not appear in reports, and not be easily accessible. It can only be restored by an administrator.") . "</p>
                 <hr>",
 
@@ -576,8 +578,16 @@ function content_unpublish_content_form_submit(&$form, &$form_state) {
 
 
 
-  $cid = $form_state['values']['cid'];
+  $cid = intval($form_state['values']['cid']);
   $content = content_load($cid);
+
+  // Make sure the user is still allowed to do this to this particular piece of content.
+  if (!is_object($content) || !content_user_access('edit', $cid)) {
+    fp_add_message(t("Sorry, you do not have permission to remove that content."), "error");
+    watchdog('content', "Access denied while trying to remove/unpublish content with cid $cid.", array(), WATCHDOG_ALERT);
+    return;
+  }
+
   $content->published = 0;
 
   content_save($content);
@@ -1205,7 +1215,7 @@ function content_edit_content_form($type = "", $cid = "") {
               // create a markup field, including a delete option, with the filename listed.
               $url = $file['url'];
               $delete_link = "<a href='javascript:contentDeleteFile(\"$field_name\",\"$fid\");'>Delete</a>";
-              $html .= "<div class='file-field-line-$fid'><a href='$url' target='_blank'>" . $file['original_filename'] . "</a>  - $delete_link</div>";
+              $html .= "<div class='file-field-line-$fid'><a href='$url' target='_blank'>" . fp_no_html_xss($file['original_filename']) . "</a>  - $delete_link</div>";
             } // we already had a file.
           } // foreach
           if (!$bool_is_empty) {
@@ -1641,7 +1651,7 @@ function content_edit_content_form_submit(&$form, &$form_state) {
 
         // Do we have any previously uploaded files we need to include?
         if (@$form_state['values']['previous_upload_' . $fieldname] != "") {
-          $fid .= "," . $form_state['values']['previous_upload_' . $fieldname] . ",";
+          $fid .= "," . content_filter_previous_upload_fids($form_state['values']['previous_upload_' . $fieldname], $content, $fieldname) . ",";
         }
 
         $fid = ltrim($fid, ",");
@@ -1713,7 +1723,7 @@ function content_edit_content_form_submit(&$form, &$form_state) {
 
             // Do we have any previously uploaded files we need to include?
             if (@$form_state['values']['previous_upload_' . $fieldname] != "") {
-              $fid .= "," . $form_state['values']['previous_upload_' . $fieldname] . ",";
+              $fid .= "," . content_filter_previous_upload_fids($form_state['values']['previous_upload_' . $fieldname], $content, $fieldname) . ",";
             }
 
             $fid = ltrim($fid, ",");
@@ -1768,6 +1778,7 @@ function content_edit_content_form_submit(&$form, &$form_state) {
  *    "tmp_name"   (the system filepath to the file)
  *  ]
  *
+ * The name does not need to be cleaned by the caller.  See content_get_safe_filename().
  */
 function content_add_new_uploaded_file($file, $cid = 0, $bool_override_original_filename = TRUE, $attributes = CONTENT_ENCRYPTED_FILE, $bool_replace_exsting_filename = FALSE, $filename_prefix = "file__") {
   // Make sure the upload folders cannot be served or run directly.
@@ -1783,9 +1794,14 @@ function content_add_new_uploaded_file($file, $cid = 0, $bool_override_original_
     $tmp_name = sys_get_temp_dir() . "/" . $tmp_name;
   }
 
+  $bool_public_file = ($attributes === CONTENT_PUBLIC_FILE);
+
   // Figure out the extension of the original filename.
-  $temp = explode(".", $original_filename);
-  $ext = $temp[count($temp) - 1];
+  $ext = '';
+  $dot_pos = strrpos((string) $original_filename, ".");
+  if ($dot_pos !== FALSE) {
+    $ext = content_get_safe_file_extension(substr($original_filename, $dot_pos + 1), $bool_public_file);
+  }
 
   $filename = $original_filename;
   if ($bool_override_original_filename) {
@@ -1796,8 +1812,15 @@ function content_add_new_uploaded_file($file, $cid = 0, $bool_override_original_
   // it might be as low as ),
   // Windows its 260 chars.  Let's be safe and stop at 100 chars + ext.
   if (strlen($filename) > 100) {
-    $filename = substr($filename, 0, 100) . ".$ext";
+    $filename = substr($filename, 0, 100);
+    if ($ext != '') {
+      $filename .= ".$ext";
+    }
   }
+
+  // The name came from whoever sent us the file, so make sure it is safe to use on the server.  The name
+  // they gave it is still what we save as the original_filename.
+  $filename = content_get_safe_filename($filename, $bool_public_file);
 
   $extra = "";
   if ($attributes === CONTENT_PUBLIC_FILE) {
@@ -1871,6 +1894,160 @@ function content_add_new_uploaded_file($file, $cid = 0, $bool_override_original_
             VALUES (?, ?, ?, ?, ?, ?, ?)", array($cid, $original_filename, $filename, $type, $is_encrypted, time(), $attributes));
   return db_insert_id();
 
+}
+
+
+/**
+ * Returns TRUE if a file with this extension should not be saved on the server under that extension.
+ *
+ * @param string $ext
+ * @param bool $bool_public_file
+ *   Public files are linked to directly, and only certain users can upload them, with a list of allowed
+ *   extensions which is a setting.  So, for those, web page types (like svg) are left up to that setting,
+ *   and only the types which a web server might run are considered unsafe.
+ *
+ * @return bool
+ */
+function content_is_unsafe_file_extension($ext, $bool_public_file = FALSE) {
+  $ext = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) $ext));
+
+  // Things a web server might run, or read its settings from.
+  $unsafe = array('phtml', 'pht', 'phar', 'cgi', 'fcgi', 'pl', 'py', 'rb', 'sh', 'asp', 'aspx', 'ashx', 'asmx',
+                  'cer', 'jsp', 'jspx', 'cfm', 'htaccess', 'htpasswd', 'ini', 'config', 'shtml', 'shtm', 'stm');
+
+  if (!$bool_public_file) {
+    // Things a browser might open as a web page.
+    $unsafe = array_merge($unsafe, array('html', 'htm', 'xhtml', 'xht', 'svg', 'svgz', 'js', 'mjs', 'hta', 'swf'));
+  }
+
+  // Covers php, php5, phps, and so on.
+  if (strpos($ext, 'php') !== FALSE) return TRUE;
+
+  return in_array($ext, $unsafe);
+}
+
+
+/**
+ * Returns a file extension which is safe to save an uploaded (or emailed, or texted) file under.
+ *
+ * Anything a web server might run as a script, or a browser might open as a page, is changed to "txt", so
+ * a file can never be saved as (for example) a .php file.
+ *
+ * @param string $ext
+ * @param bool $bool_public_file
+ *   See content_is_unsafe_file_extension().
+ *
+ * @return string
+ */
+function content_get_safe_file_extension($ext, $bool_public_file = FALSE) {
+  $ext = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) $ext));
+  if (content_is_unsafe_file_extension($ext, $bool_public_file)) {
+    return 'txt';
+  }
+
+  $ext = substr($ext, 0, 10);
+  if ($ext === '') {
+    return 'bin';
+  }
+
+  return $ext;
+}
+
+
+/**
+ * Returns a version of the filename which is safe to save a file under.
+ *
+ * Names which are already safe are returned unchanged.
+ *
+ * @param string $filename
+ * @param bool $bool_public_file
+ *   See content_is_unsafe_file_extension().
+ *
+ * @return string
+ */
+function content_get_safe_filename($filename, $bool_public_file = FALSE) {
+
+  // We only want the name itself, without any folders.
+  $filename = str_replace("\\", "/", (string) $filename);
+  $slash_pos = strrpos($filename, "/");
+  if ($slash_pos !== FALSE) {
+    $filename = substr($filename, $slash_pos + 1);
+  }
+
+  // Remove control characters, and the characters which have a special meaning in Windows filenames.
+  $filename = preg_replace('/[\x00-\x1F\x7F:*?"<>|]/', '', $filename);
+
+  // Files beginning with a dot are often settings files, and Windows ignores a dot or space at the end.
+  $filename = ltrim($filename, ". ");
+  $filename = rtrim($filename, ". ");
+
+  if ($filename === '') {
+    return 'file';
+  }
+
+  // Some servers will run a file if ANY part of its name is a script extension (ex: name.php.jpg), so look
+  // at every part after the first one.
+  $parts = explode(".", $filename);
+  $rtn = array_shift($parts);
+  $bool_last_part_unsafe = FALSE;
+  foreach ($parts as $part) {
+    $bool_last_part_unsafe = content_is_unsafe_file_extension($part, $bool_public_file);
+    if ($bool_last_part_unsafe) {
+      $rtn .= "_" . $part;
+    }
+    else {
+      $rtn .= "." . $part;
+    }
+  }
+
+  if ($bool_last_part_unsafe) {
+    $rtn .= ".txt";
+  }
+
+  return $rtn;
+}
+
+
+/**
+ * Returns only the file ids which really are attached to this content already.
+ *
+ * The list of a field's existing files is kept in a hidden form element, because Javascript removes ids from
+ * it when the user deletes a file.  That means it can be changed to anything in the browser, so we need to
+ * make sure the user has not added files which belong to someone else.
+ *
+ * @param string $fids_csv
+ * @param object $content
+ *   The content being saved, after it has been given a cid.
+ * @param string $fieldname
+ *
+ * @return string
+ *   A CSV of file ids.
+ */
+function content_filter_previous_upload_fids($fids_csv, $content, $fieldname) {
+  $rtn = array();
+
+  // The files listed in what is saved right now.
+  $saved_fids = array();
+  if (isset($content->{'field__' . $fieldname}['value'])) {
+    $saved_fids = array_map('intval', explode(",", (string) $content->{'field__' . $fieldname}['value']));
+  }
+
+  foreach (explode(",", (string) $fids_csv) as $fid) {
+    $fid = intval($fid);
+    if ($fid <= 0 || in_array($fid, $rtn)) continue;
+
+    if (!in_array($fid, $saved_fids)) {
+      $file = content_get_uploaded_file($fid);
+      if (!$file || intval($file['cid']) !== intval($content->cid)) {
+        watchdog('content', "Ignored file $fid, which does not belong to content with cid $content->cid.", array(), WATCHDOG_ALERT);
+        continue;
+      }
+    }
+
+    $rtn[] = $fid;
+  }
+
+  return join(",", $rtn);
 }
 
 
@@ -2217,6 +2394,38 @@ function content_get_content_for_faculty_id($content_type, $faculty_id, $order_b
 
 
 /**
+ * Returns the value of a field, as it was before content_save() wrote it to the database.
+ *
+ * When content is saved, an array is serialized.  That can only happen for fields which accept more than
+ * one value.  Every other field holds plain text, which may have been typed by anyone (or sent to us in an
+ * email or text message).  So, it is returned as it is, even if it looks like serialized data.
+ *
+ * @param string|null $val
+ *   The value from the database.
+ * @param array $details
+ *   The field's definition, from hook_content_register_content_type().
+ *
+ * @return mixed
+ */
+function content_get_field_value_from_db($val, $details) {
+
+  if (empty($details['multiple'])) return $val;
+
+  // These accept more than one value, but have their own way of saving them as text.
+  if ($details['type'] == 'file' || $details['type'] == 'checkboxes') return $val;
+
+  if (is_serialized_string($val)) {
+    $arr = unserialize($val, array('allowed_classes' => FALSE));
+    if (is_array($arr)) {
+      return $arr;
+    }
+  }
+
+  return $val;
+}
+
+
+/**
  * Implementation of content's hook_content_load
  *
  * We simply wish to load from our db table.  The cid is in
@@ -2253,10 +2462,7 @@ function content_content_load(&$content) {
     if ($details['type'] != 'cfieldset') {
       $val = (string) @$fieldvals['field__' . $fieldname];
 
-      if (is_serialized_string($val)) {
-        $val = unserialize($val);
-      }
-
+      $val = content_get_field_value_from_db($val, $details);
 
       $content->{'field__' . $fieldname} = array('value' => $val, 'field' => $details);
 
@@ -2360,7 +2566,7 @@ function content_content_load(&$content) {
             $file = content_get_uploaded_file($fid);
             if ($file) {
               $url = $file['url'];
-              $display_value .= "<div class='field-file-attachment-wrapper'><a href='$url'>" . $file['original_filename'] . "</a></div>";
+              $display_value .= "<div class='field-file-attachment-wrapper'><a href='$url'>" . fp_no_html_xss($file['original_filename']) . "</a></div>";
             }
           }
         }
@@ -2377,9 +2583,7 @@ function content_content_load(&$content) {
         foreach ($details['elements'][$c] as $fieldname => $edetails) {
           $edetails['type'] = $edetails['type'] ?? '';
           $val = @$fieldvals['field__' . $fieldname];
-          if (is_serialized_string($val)) {
-            $val = unserialize($val);
-          }
+          $val = content_get_field_value_from_db($val, $edetails);
 
           $content->{'field__' . $fieldname} = array('value' => $val, 'field' => $details);
           $display_value = $val;
@@ -2436,7 +2640,7 @@ function content_content_load(&$content) {
             $file = content_get_uploaded_file($fid);
             if ($file) {
               $url = $file['url'];
-              $display_value = "<a href='$url'>" . $file['original_filename'] . "</a>";
+              $display_value = "<a href='$url'>" . fp_no_html_xss($file['original_filename']) . "</a>";
             }
           }
 

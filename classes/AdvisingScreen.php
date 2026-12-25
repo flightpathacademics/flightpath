@@ -1448,7 +1448,9 @@ function draw_menu_items($menu_array) {
     $ns = $os = $fan = $fat = "";
     $pC .= fp_render_section_title(t("All Student Courses"));
 
-    $csid = @$_REQUEST["current_student_id"];
+    // This was already cleaned, and checked to make sure the user may see this student.  See advise_init().
+    $csid = (string) @$GLOBALS["current_student_id"];
+    $url_csid = rawurlencode($csid);
     $school_id = db_get_school_id_for_student_id($csid);
     $order = @$_REQUEST["order"];
     $direction = @$_REQUEST["direction"];
@@ -1503,10 +1505,10 @@ function draw_menu_items($menu_array) {
     $pC .= "
         <table border='0' cellpadding='2' cellspacing='3'>
           <tr>
-            <th colspan='2'>" . l(t("Name") . $fan, "advise/popup-toolbox/courses", "order=name&direction=$name_direction&current_student_id=$csid", array("style" => $ns)) . "</th>
+            <th colspan='2'>" . l(t("Name") . $fan, "advise/popup-toolbox/courses", "order=name&direction=$name_direction&current_student_id=$url_csid", array("style" => $ns)) . "</th>
             <th>Hr</th>
             <th>Gr</th>
-            <th width=50>" . l(t("Term") . $fat, "advise/popup-toolbox/courses", "order=date&direction=$term_direction&current_student_id=$csid", array("style" => $os)) . "</th>
+            <th width=50>" . l(t("Term") . $fat, "advise/popup-toolbox/courses", "order=date&direction=$term_direction&current_student_id=$url_csid", array("style" => $os)) . "</th>
             <th>Attributes</th>
           </tr>
           ";
@@ -2511,7 +2513,7 @@ function draw_menu_items($menu_array) {
 
 
 
-    $db_group_requirement_id = @$_REQUEST["db_group_requirement_id"];
+    $db_group_requirement_id = fp_clean_id(@$_REQUEST["db_group_requirement_id"]);
 
 
 
@@ -2593,7 +2595,7 @@ function draw_menu_items($menu_array) {
           - " . $course->course_transfer->title . " ($hrs " . t("hrs") . ")<br>
           " . t("Institution:") . " " . $this->fix_institution_name($course->course_transfer->institution_name) . "<br>
           " . t("Term:") . " " . $course->get_term_description() . "<br>
-          <!-- Grade: " . $course->grade . "<br> -->
+          <!-- Grade: " . fp_no_html_xss($course->grade) . "<br> -->
           ";
 
       $transfer_eqv_text = $course->course_transfer->transfer_eqv_text;
@@ -2847,9 +2849,10 @@ function draw_menu_items($menu_array) {
         if (trim($grd) != trim($course->db_grade)) {
           $grd = "$course->db_grade ($grd)";
         }
-        $disp_grade = $grd;
-        if (strstr($grd, "MID")) {
-          $disp_grade = str_replace("MID", "<span class='superscript'>mid</span>", $grd);
+        // The grade may have come from the URL (see advise_display_popup_course_description()).
+        $disp_grade = fp_no_html_xss($grd);
+        if (strstr($disp_grade, "MID")) {
+          $disp_grade = str_replace("MID", "<span class='superscript'>mid</span>", $disp_grade);
         }
 
         $html .= t("The student earned a grade of <strong>@grade</strong>.", array("@grade" => $disp_grade));
@@ -5589,7 +5592,7 @@ function draw_menu_items($menu_array) {
     </div>
     <input type='hidden' name='subTransferFlag' id='subTransferFlag' value=''>
     <input type='hidden' name='subTermID' id='subTermID' value=''>
-    <input type='button' value='Save Substitution' onClick='popupSaveSubstitution(\"$course_id\",\"$group_id\",\"$semester_num\",\"$req_by_degree_id\");'>
+    <input type='button' value='Save Substitution' onClick='popupSaveSubstitution(\"" . fp_clean_id($course_id) . "\",\"" . fp_clean_id($group_id) . "\",\"" . fp_clean_id($semester_num) . "\",\"" . fp_clean_id($req_by_degree_id) . "\");'>
 
     <div class=' ' style='padding-top: 5px;'><b>" . t("Optional") . "</b> - " . t("Enter remarks:") . "
     <input type='text' name='subRemarks' id='subRemarks' value='' size='30' maxlength='254'>
@@ -6097,17 +6100,17 @@ function draw_menu_items($menu_array) {
     $pC .= "<tr><td colspan='8' class=' '>";
     $pC .= "<form action='" . fp_url("advise/popup-group-select") . "' method='GET' style='margin:0px; padding:0px;' id='theform'>
           <input type='hidden' name='window_mode' value='popup'>
-          <input type='hidden' name='group_id' value='$group_id'>";
+          <input type='hidden' name='group_id' value='" . fp_no_html_xss($group_id) . "'>";
     if (!$clean_urls) {
       // Hack so that non-clean URLs sites still work
       $pC .= "<input type='hidden' name='q' value='advise/popup-group-select'>";
     }
     $pC .= "
-          <input type='hidden' name='semester_num' value='$semester_num'>
-          <input type='hidden' name='group_hours_remaining' value='$group_hours_remaining'>
-          <input type='hidden' name='current_student_id' value='$csid'>
-          <input type='hidden' name='blank_degree_id' value='$blank_degree_id'>
-          <input type='hidden' name='req_by_degree_id' value='$req_by_degree_id'>
+          <input type='hidden' name='semester_num' value='" . fp_no_html_xss($semester_num) . "'>
+          <input type='hidden' name='group_hours_remaining' value='" . fp_no_html_xss($group_hours_remaining) . "'>
+          <input type='hidden' name='current_student_id' value='" . fp_no_html_xss($csid) . "'>
+          <input type='hidden' name='blank_degree_id' value='" . fp_no_html_xss($blank_degree_id) . "'>
+          <input type='hidden' name='req_by_degree_id' value='" . fp_no_html_xss($req_by_degree_id) . "'>
 
           " . t("Please begin by selecting a subject from the list below.") . "
           <br><br>
@@ -6134,7 +6137,7 @@ function draw_menu_items($menu_array) {
       $temp = explode(" ~~ ",$value);
       $title = trim($temp[0]);
       $subject_id = trim($temp[1]);
-      $pC .= "<option value='$subject_id'>$title ($subject_id)</option>";
+      $pC .= "<option value='" . fp_no_html_xss($subject_id) . "'>" . fp_no_html_xss("$title ($subject_id)") . "</option>";
     }
 
     $pC .= "</select>
