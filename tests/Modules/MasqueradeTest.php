@@ -80,7 +80,7 @@ class MasqueradeTest extends FlightPathTestCase {
     $text = preg_replace('/\s+/', ' ', trim(strip_tags($markup)));
 
     $this->assertStringContainsString('Test Student (999999999) - student', $text);
-    $this->assertStringContainsString('masquerade?user_id=661', $markup);
+    $this->assertStringContainsString('masquerade?uid=661', $markup);
     $this->assertArrayNotHasKey('masquerade_lookup_users', $_SESSION);
   }
 

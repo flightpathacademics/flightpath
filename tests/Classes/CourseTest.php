@@ -147,7 +147,7 @@ class CourseTest extends FlightPathTestCase
     $course->bool_specified_repeat = true;
     $course->grade = "A+";
     $course->set_hours_awarded(101, 3);
-    $course->term_id = 202610;
+    $course->term_code = 202610;
     $course->advised_hours = 3;
     $course->bool_added_course = true;
     $course->db_advised_courses_id = 555;
@@ -181,7 +181,7 @@ class CourseTest extends FlightPathTestCase
     $this->assertTrue($restored->bool_specified_repeat); // specified-repeat flag should survive serialization
     $this->assertSame("A+", $restored->grade); // grade should survive serialization
     $this->assertSame(3.0, $restored->get_hours_awarded(101)); // degree-specific hours should survive serialization
-    $this->assertSame(202610, (int) $restored->term_id); // term ID should survive serialization
+    $this->assertSame(202610, (int) $restored->term_code); // the term code should survive serialization
     $this->assertSame(3.0, $restored->advised_hours); // advised hours should survive serialization
     $this->assertTrue($restored->bool_added_course); // added-course flag should survive serialization
     $this->assertSame(555, (int) $restored->db_advised_courses_id); // database advised-course ID should survive serialization

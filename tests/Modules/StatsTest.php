@@ -83,31 +83,31 @@ class StatsTest extends FlightPathTestCase {
     }
   }
   /**
-   * Ensures analytics counts honor action, user-type, mobile, and distinct-user
+   * Ensures analytics counts honor action, user-type, and distinct-user
    * filters so the use-summary reports do not conflate different audiences.
    */
-  public function testLogCountAppliesActionAudienceMobileAndDistinctFilters(): void {
+  public function testLogCountAppliesActionAudienceAndDistinctFilters(): void {
     $typeOne = 'stats_test_one_' . substr(sha1(uniqid('', TRUE)), 0, 12);
     $typeTwo = 'stats_test_two_' . substr(sha1(uniqid('', TRUE)), 0, 12);
     $timestamp = strtotime('2030-06-15 12:00:00');
     $logIds = array();
     try {
       foreach (array(
-        array(901, $typeOne, 1, 0, 0),
-        array(901, $typeOne, 1, 0, 1),
-        array(902, $typeTwo, 1, 0, 1),
-        array(903, $typeOne, 0, 1, 0),
+        array(901, $typeOne, 1, 0),
+        array(901, $typeOne, 1, 0),
+        array(902, $typeTwo, 1, 0),
+        array(903, $typeOne, 0, 1),
       ) as $record) {
         db_query(
-          'INSERT INTO watchdog (user_id, type, is_student, is_faculty, is_mobile, timestamp) VALUES (?, ?, ?, ?, ?, ?)',
-          array($record[0], $record[1], $record[2], $record[3], $record[4], $timestamp)
+          'INSERT INTO watchdog (uid, type, is_student, is_faculty, timestamp) VALUES (?, ?, ?, ?, ?)',
+          array($record[0], $record[1], $record[2], $record[3], $timestamp)
         );
         $logIds[] = intval(db_insert_id());
       }
 
       $this->assertSame(2, stats_get_log_count($typeOne, NULL, FALSE, '2030-06-01', '2030-07-01', TRUE));
       $this->assertSame(1, stats_get_log_count($typeOne, NULL, TRUE, '2030-06-01', '2030-07-01', TRUE));
-      $this->assertSame(2, stats_get_log_count('', array($typeOne, $typeTwo), FALSE, '2030-06-01', '2030-07-01', TRUE, TRUE));
+      $this->assertSame(2, stats_get_log_count('', array($typeOne, $typeTwo), TRUE, '2030-06-01', '2030-07-01', TRUE));
       $this->assertSame(1, stats_get_log_count($typeOne, NULL, FALSE, '2030-06-01', '2030-07-01', FALSE));
     }
     finally {
@@ -190,7 +190,7 @@ class StatsTest extends FlightPathTestCase {
     $_REQUEST = array('student_cwid' => '999999999');
     $this->assertStringContainsString('local courses', stats_report_student_course_list());
 
-    $user->id = 990077;
+    $user->uid = 990077;
     $user->cwid = 'PHPUNIT_NOBODY';
     $user->is_student = FALSE;
     $user->is_faculty = TRUE;

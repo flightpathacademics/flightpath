@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - flightpath-8.x
+      - flightpath-8.x-dev
   pull_request:
     branches:
       - flightpath-8.x
+      - flightpath-8.x-dev
 
 permissions:
   contents: read

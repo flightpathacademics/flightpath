@@ -235,17 +235,17 @@ class SystemModuleTest extends FlightPathTestCase {
     db_query('INSERT INTO roles (name) VALUES (?)', array('System Test Role'));
     $roleId = intval(db_insert_id());
     db_query('INSERT INTO users (user_name, cwid) VALUES (?, ?)', array('system_role_' . $roleId, 'SYSTEM_ROLE_' . $roleId));
-    $userId = intval(db_insert_id());
-    db_query('INSERT INTO user_roles (user_id, rid) VALUES (?, ?)', array($userId, $roleId));
+    $uid = intval(db_insert_id());
+    db_query('INSERT INTO user_roles (uid, rid) VALUES (?, ?)', array($uid, $roleId));
     try {
-      $roles = system_get_roles_for_user($userId);
+      $roles = system_get_roles_for_user($uid);
       $this->assertSame('System Test Role', $roles[$roleId]);
       $this->assertSame('authenticated user', $roles[2]);
       $this->assertSame('anonymous user', system_get_roles_for_user(2147483647)[1]);
     }
     finally {
-      db_query('DELETE FROM user_roles WHERE user_id = ? AND rid = ?', array($userId, $roleId));
-      db_query('DELETE FROM users WHERE user_id = ?', array($userId));
+      db_query('DELETE FROM user_roles WHERE uid = ? AND rid = ?', array($uid, $roleId));
+      db_query('DELETE FROM users WHERE uid = ?', array($uid));
       db_query('DELETE FROM roles WHERE rid = ?', array($roleId));
     }
   }
@@ -254,32 +254,32 @@ class SystemModuleTest extends FlightPathTestCase {
    * broadly authorized staff, assigned advisors, or the student themselves.
    */
   public function testStudentAccessPermissionMatrix(): void {
-    global $user, $current_student_id;
+    global $user, $current_student_cwid;
     if (!function_exists('advise_get_advisees')) require_once __DIR__ . '/../../modules/advise/advise.module';
-    $hadCurrentStudent = array_key_exists('current_student_id', $GLOBALS);
-    $originalCurrentStudent = $GLOBALS['current_student_id'] ?? NULL;
-    $studentId = 'SYSTEM_ACCESS_STUDENT';
-    $facultyId = 'SYSTEM_ACCESS_FACULTY';
-    db_query('INSERT INTO advisor_student (faculty_id, student_id) VALUES (?, ?)', array($facultyId, $studentId));
+    $hadCurrentStudent = array_key_exists('current_student_cwid', $GLOBALS);
+    $originalCurrentStudent = $GLOBALS['current_student_cwid'] ?? NULL;
+    $studentCwid = 'SYSTEM_ACCESS_STUDENT';
+    $facultyCwid = 'SYSTEM_ACCESS_FACULTY';
+    db_query('INSERT INTO advisor_student (faculty_cwid, student_cwid) VALUES (?, ?)', array($facultyCwid, $studentCwid));
     try {
-      $user->id = 2; $user->cwid = 'SYSTEM_ACCESS_OTHER'; $user->permissions = array();
-      $this->assertFalse(system_can_access_student($studentId));
+      $user->uid = 2; $user->cwid = 'SYSTEM_ACCESS_OTHER'; $user->permissions = array();
+      $this->assertFalse(system_can_access_student($studentCwid));
       $user->permissions = array('access_logged_in_content');
-      $this->assertFalse(system_can_access_student($studentId));
+      $this->assertFalse(system_can_access_student($studentCwid));
       $user->permissions[] = 'view_any_advising_session';
-      $this->assertTrue(system_can_access_student($studentId));
-      $user->cwid = $facultyId; $user->permissions = array('access_logged_in_content', 'view_advisee_advising_session');
-      $this->assertTrue(system_can_access_student($studentId));
-      $user->cwid = $studentId; $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
-      $this->assertTrue(system_can_access_student($studentId));
-      $user->id = 1; $user->permissions = array('access_logged_in_content');
-      $this->assertTrue(system_can_access_student($studentId));
-      $current_student_id = '';
+      $this->assertTrue(system_can_access_student($studentCwid));
+      $user->cwid = $facultyCwid; $user->permissions = array('access_logged_in_content', 'view_advisee_advising_session');
+      $this->assertTrue(system_can_access_student($studentCwid));
+      $user->cwid = $studentCwid; $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
+      $this->assertTrue(system_can_access_student($studentCwid));
+      $user->uid = 1; $user->permissions = array('access_logged_in_content');
+      $this->assertTrue(system_can_access_student($studentCwid));
+      $current_student_cwid = '';
       $this->assertFalse(system_can_access_student());
     }
     finally {
-      db_query('DELETE FROM advisor_student WHERE faculty_id = ? AND student_id = ?', array($facultyId, $studentId));
-      if ($hadCurrentStudent) $GLOBALS['current_student_id'] = $originalCurrentStudent; else unset($GLOBALS['current_student_id']);
+      db_query('DELETE FROM advisor_student WHERE faculty_cwid = ? AND student_cwid = ?', array($facultyCwid, $studentCwid));
+      if ($hadCurrentStudent) $GLOBALS['current_student_cwid'] = $originalCurrentStudent; else unset($GLOBALS['current_student_cwid']);
     }
   }
   /**
@@ -459,7 +459,7 @@ class SystemModuleTest extends FlightPathTestCase {
     $sessionExisted = array_key_exists('mfa__form_state_db_row', $_SESSION);
     $originalSession = $_SESSION['mfa__form_state_db_row'] ?? NULL;
     try {
-      $_SESSION['mfa__form_state_db_row'] = array('user_id' => 998001, 'email' => 'student@example.edu');
+      $_SESSION['mfa__form_state_db_row'] = array('uid' => 998001, 'email' => 'student@example.edu');
       $form = system_mfa_login_form();
 
       $this->assertStringContainsString('stude' . str_repeat('*', strlen('student@example.edu') - 5), strip_tags($form['mark_top_msg']['value']));
@@ -479,10 +479,10 @@ class SystemModuleTest extends FlightPathTestCase {
    * keeps only its keyed hash, and records a field error for a mismatch.
    */
   public function testMfaLoginValidationAcceptsMatchingCodeAndRejectsMismatch(): void {
-    $userId = random_int(800000000, 899999999);
+    $uid = random_int(800000000, 899999999);
     $saved = $this->preserveSessionKeys(array('mfa__form_state_db_row', 'mfa__code', 'fp_form_errors', 'fp_messages'));
     try {
-      $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
+      $_SESSION['mfa__form_state_db_row'] = array('uid' => $uid, 'email' => 'student@example.edu');
       $_SESSION['fp_form_errors'] = array();
       $_SESSION['fp_messages'] = array();
       $code = system_mfa_create_code();
@@ -507,7 +507,7 @@ class SystemModuleTest extends FlightPathTestCase {
       $this->assertTrue(form_has_errors());
     }
     finally {
-      variable_delete('user_flood_event_mfa_code_' . $userId);
+      variable_delete('user_flood_event_mfa_code_' . $uid);
       $this->restoreSessionKeys($saved);
     }
   }
@@ -518,11 +518,11 @@ class SystemModuleTest extends FlightPathTestCase {
    * deleted code.
    */
   public function testMfaValidationFailsClosedWithoutAnUnexpiredCode(): void {
-    $userId = random_int(800000000, 899999999);
+    $uid = random_int(800000000, 899999999);
     $saved = $this->preserveSessionKeys(array('mfa__form_state_db_row', 'mfa__code', 'fp_form_errors', 'fp_messages'));
     try {
       foreach (array('0', '00', '', '123456') as $entry) {
-        $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
+        $_SESSION['mfa__form_state_db_row'] = array('uid' => $uid, 'email' => 'student@example.edu');
         unset($_SESSION['mfa__code']);
         $_SESSION['fp_form_errors'] = array();
 
@@ -532,7 +532,7 @@ class SystemModuleTest extends FlightPathTestCase {
       }
 
       // An expired code fails even when it is entered correctly, and the login in progress ends.
-      $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
+      $_SESSION['mfa__form_state_db_row'] = array('uid' => $uid, 'email' => 'student@example.edu');
       $code = system_mfa_create_code();
       $_SESSION['mfa__code']['expires'] = time() - 1;
       $_SESSION['fp_form_errors'] = array();
@@ -558,10 +558,10 @@ class SystemModuleTest extends FlightPathTestCase {
    * even the correct code is refused until the user logs in again.
    */
   public function testMfaValidationCancelsLoginAfterFiveIncorrectCodes(): void {
-    $userId = random_int(800000000, 899999999);
+    $uid = random_int(800000000, 899999999);
     $saved = $this->preserveSessionKeys(array('mfa__form_state_db_row', 'mfa__code', 'fp_form_errors', 'fp_messages'));
     try {
-      $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
+      $_SESSION['mfa__form_state_db_row'] = array('uid' => $uid, 'email' => 'student@example.edu');
       $code = system_mfa_create_code();
       $wrong = ($code === '123456') ? '654321' : '123456';
 
@@ -578,13 +578,13 @@ class SystemModuleTest extends FlightPathTestCase {
       $this->assertArrayNotHasKey('mfa__code', $_SESSION);
       $this->assertArrayNotHasKey('mfa__form_state_db_row', $_SESSION);
 
-      $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
+      $_SESSION['mfa__form_state_db_row'] = array('uid' => $uid, 'email' => 'student@example.edu');
       $_SESSION['fp_form_errors'] = array();
       system_mfa_login_form_validate(array(), array('values' => array('mfa_code' => $code)));
       $this->assertTrue(form_has_errors());
     }
     finally {
-      variable_delete('user_flood_event_mfa_code_' . $userId);
+      variable_delete('user_flood_event_mfa_code_' . $uid);
       $this->restoreSessionKeys($saved);
     }
   }
@@ -597,42 +597,42 @@ class SystemModuleTest extends FlightPathTestCase {
   public function testMfaRememberedDeviceRequiresTokenForSameUserAndPassword(): void {
     $userName = 'mfa_device_' . substr(sha1(uniqid('', TRUE)), 0, 12);
     db_query('INSERT INTO users (user_name, cwid, password) VALUES (?, ?, ?)', array($userName, strtoupper($userName), user_hash_password('first password', 7)));
-    $userId = intval(db_insert_id());
+    $uid = intval(db_insert_id());
     db_query('INSERT INTO users (user_name, cwid, password) VALUES (?, ?, ?)', array($userName . '_b', strtoupper($userName) . '_B', user_hash_password('other password', 7)));
     $otherId = intval(db_insert_id());
-    $cookieName = system_mfa_device_cookie_name($userId);
+    $cookieName = system_mfa_device_cookie_name($uid);
     $cookieExisted = array_key_exists($cookieName, $_COOKIE);
     $originalCookie = $_COOKIE[$cookieName] ?? NULL;
     try {
-      $this->assertSame('flightpath_mfa_remember__' . $userId, $cookieName);
+      $this->assertSame('flightpath_mfa_remember__' . $uid, $cookieName);
 
-      $token = system_mfa_create_device_token($userId, 60);
+      $token = system_mfa_create_device_token($uid, 60);
       $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $token);
 
       unset($_COOKIE[$cookieName]);
-      $this->assertFalse(system_mfa_device_is_remembered($userId));
+      $this->assertFalse(system_mfa_device_is_remembered($uid));
 
       $_COOKIE[$cookieName] = $token;
-      $this->assertTrue(system_mfa_device_is_remembered($userId));
+      $this->assertTrue(system_mfa_device_is_remembered($uid));
 
       $_COOKIE[$cookieName] = 'yes';
-      $this->assertFalse(system_mfa_device_is_remembered($userId));
+      $this->assertFalse(system_mfa_device_is_remembered($uid));
 
       $_COOKIE[$cookieName] = system_mfa_create_device_token($otherId, 60);
-      $this->assertFalse(system_mfa_device_is_remembered($userId));
+      $this->assertFalse(system_mfa_device_is_remembered($uid));
 
-      $_COOKIE[$cookieName] = system_mfa_create_device_token($userId, -1);
-      $this->assertFalse(system_mfa_device_is_remembered($userId));
+      $_COOKIE[$cookieName] = system_mfa_create_device_token($uid, -1);
+      $this->assertFalse(system_mfa_device_is_remembered($uid));
 
       // A password change forgets every device remembered before it.
       $_COOKIE[$cookieName] = $token;
-      db_query('UPDATE users SET password = ? WHERE user_id = ?', array(user_hash_password('second password', 7), $userId));
-      $this->assertFalse(system_mfa_device_is_remembered($userId));
+      db_query('UPDATE users SET password = ? WHERE uid = ?', array(user_hash_password('second password', 7), $uid));
+      $this->assertFalse(system_mfa_device_is_remembered($uid));
     }
     finally {
       if ($cookieExisted) $_COOKIE[$cookieName] = $originalCookie; else unset($_COOKIE[$cookieName]);
-      db_query('DELETE FROM user_tokens WHERE user_id IN (?, ?)', array($userId, $otherId));
-      db_query('DELETE FROM users WHERE user_id IN (?, ?)', array($userId, $otherId));
+      db_query('DELETE FROM user_tokens WHERE uid IN (?, ?)', array($uid, $otherId));
+      db_query('DELETE FROM users WHERE uid IN (?, ?)', array($uid, $otherId));
     }
   }
 
@@ -647,7 +647,7 @@ class SystemModuleTest extends FlightPathTestCase {
     }
     $userName = 'flood_login_' . substr(sha1(uniqid('', TRUE)), 0, 12);
     db_query('INSERT INTO users (user_name, cwid, password, is_faculty) VALUES (?, ?, ?, 1)', array($userName, strtoupper($userName), user_hash_password('Right password 1!', 7)));
-    $userId = intval(db_insert_id());
+    $uid = intval(db_insert_id());
     $saved = $this->preserveSessionKeys(array('fp_form_errors', 'fp_messages'));
 
     try {
@@ -662,7 +662,7 @@ class SystemModuleTest extends FlightPathTestCase {
       $state = array('values' => array('user' => $userName, 'password' => 'wrong'));
       system_login_form_validate(array(), $state);
       $this->assertStringContainsString('too many failed login attempts', $_SESSION['fp_form_errors'][0]['msg']);
-      $this->assertFalse(user_flood_login_begin($userId));
+      $this->assertFalse(user_flood_login_begin($uid));
 
       // While blocked, even the right password is refused.
       $_SESSION['fp_form_errors'] = array();
@@ -673,24 +673,24 @@ class SystemModuleTest extends FlightPathTestCase {
 
       // Once the block is lifted (as a password reset does), the right password passes, and
       // forgets the failures before it.
-      user_flood_clear($userId);
+      user_flood_clear($uid);
       $_SESSION['fp_form_errors'] = array();
       $state = array('values' => array('user' => $userName, 'password' => 'wrong'));
       system_login_form_validate(array(), $state);
-      $this->assertSame(1, intval(db_result(db_query('SELECT COUNT(*) FROM variables WHERE name = ?', array(user_flood_failures_variable_name($userId))))));
+      $this->assertSame(1, intval(db_result(db_query('SELECT COUNT(*) FROM variables WHERE name = ?', array(user_flood_failures_variable_name($uid))))));
 
       $_SESSION['fp_form_errors'] = array();
       $state = array('values' => array('user' => $userName, 'password' => 'Right password 1!'));
       system_login_form_validate(array(), $state);
       $this->assertFalse(form_has_errors());
       $this->assertTrue($state['passed_authentication']);
-      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM variables WHERE name = ?', array(user_flood_failures_variable_name($userId))))));
+      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM variables WHERE name = ?', array(user_flood_failures_variable_name($uid))))));
     }
     finally {
       $this->restoreSessionKeys($saved);
-      variable_delete(user_flood_block_variable_name($userId));
-      variable_delete(user_flood_failures_variable_name($userId));
-      db_query('DELETE FROM users WHERE user_id = ?', array($userId));
+      variable_delete(user_flood_block_variable_name($uid));
+      variable_delete(user_flood_failures_variable_name($uid));
+      db_query('DELETE FROM users WHERE uid = ?', array($uid));
     }
   }
 
@@ -1074,7 +1074,7 @@ class SystemModuleTest extends FlightPathTestCase {
     }
     $userName = 'whitelist_' . substr(sha1(uniqid('', TRUE)), 0, 12);
     db_query('INSERT INTO users (user_name, cwid, email, password, is_faculty) VALUES (?, ?, ?, ?, 1)', array($userName, strtoupper($userName), '', user_hash_password('Right password 1!', 7)));
-    $userId = intval(db_insert_id());
+    $uid = intval(db_insert_id());
     $saved = $this->preserveSessionKeys(array('fp_form_errors', 'fp_messages'));
     $savedList = $GLOBALS['fp_system_settings']['user_whitelist'] ?? NULL;
 
@@ -1090,7 +1090,7 @@ class SystemModuleTest extends FlightPathTestCase {
     finally {
       $this->restoreSessionKeys($saved);
       $GLOBALS['fp_system_settings']['user_whitelist'] = $savedList;
-      db_query('DELETE FROM users WHERE user_id = ?', array($userId));
+      db_query('DELETE FROM users WHERE uid = ?', array($uid));
     }
   }
 
@@ -1099,11 +1099,11 @@ class SystemModuleTest extends FlightPathTestCase {
    * the account's codes are counted across logins, until the right one is entered.
    */
   public function testMfaCodesAreLimitedAcrossLogins(): void {
-    $userId = random_int(800000000, 899999999);
+    $uid = random_int(800000000, 899999999);
     $saved = $this->preserveSessionKeys(array('mfa__form_state_db_row', 'mfa__code', 'fp_form_errors', 'fp_messages'));
-    $enterCode = function ($right) use ($userId) {
+    $enterCode = function ($right) use ($uid) {
       // Each try is a new login, so the count kept in the session starts over.
-      $_SESSION['mfa__form_state_db_row'] = array('user_id' => $userId, 'email' => 'student@example.edu');
+      $_SESSION['mfa__form_state_db_row'] = array('uid' => $uid, 'email' => 'student@example.edu');
       $_SESSION['fp_form_errors'] = array();
       $code = system_mfa_create_code();
       if (!$right) {
@@ -1121,7 +1121,7 @@ class SystemModuleTest extends FlightPathTestCase {
         $this->assertFalse($enterCode(FALSE));
       }
       $this->assertTrue($enterCode(TRUE));
-      $this->assertTrue(user_flood_allow_event($userId, 'mfa_code', 1, USER_FLOOD_MFA_WINDOW, FALSE));
+      $this->assertTrue(user_flood_allow_event($uid, 'mfa_code', 1, USER_FLOOD_MFA_WINDOW, FALSE));
 
       // After too many wrong codes, even the right one is refused, and the login ends.
       for ($t = 0; $t < USER_FLOOD_MFA_MAX_CODES; $t++) {
@@ -1133,11 +1133,11 @@ class SystemModuleTest extends FlightPathTestCase {
       $this->assertArrayNotHasKey('mfa__code', $_SESSION);
       $this->assertArrayNotHasKey('mfa__form_state_db_row', $_SESSION);
 
-      variable_delete('user_flood_event_mfa_code_' . $userId);
+      variable_delete('user_flood_event_mfa_code_' . $uid);
       $this->assertTrue($enterCode(TRUE));
     }
     finally {
-      variable_delete('user_flood_event_mfa_code_' . $userId);
+      variable_delete('user_flood_event_mfa_code_' . $uid);
       $this->restoreSessionKeys($saved);
     }
   }

@@ -939,29 +939,32 @@ class DegreePlan extends stdClass
     if ($this->bool_use_draft) {
       $cache_name = 'degreeplan_cache_draft';
     }
-    if (isset($GLOBALS[$cache_name][$this->degree_id])) {
-      $this->array_semester_titles = $GLOBALS[$cache_name][$this->degree_id]['array_semester_titles'];
-      $this->bool_has_tracks = $GLOBALS[$cache_name][$this->degree_id]['bool_has_tracks'];
-      $this->catalog_year = $GLOBALS[$cache_name][$this->degree_id]['catalog_year'];
-      $this->db_advising_weight = $GLOBALS[$cache_name][$this->degree_id]['db_advising_weight'];
-      $this->db_allow_dynamic = $GLOBALS[$cache_name][$this->degree_id]['db_allow_dynamic'];
-      $this->db_exclude = $GLOBALS[$cache_name][$this->degree_id]['db_exclude'];
-      $this->db_override_degree_hours = $GLOBALS[$cache_name][$this->degree_id]['db_override_degree_hours'];
-      $this->degree_class = $GLOBALS[$cache_name][$this->degree_id]['degree_class'];
-      $this->degree_level = $GLOBALS[$cache_name][$this->degree_id]['degree_level'];
-      $this->school_id = $GLOBALS[$cache_name][$this->degree_id]['school_id'];
+    // Using NULL as an array key is deprecated as of PHP 8.5.  It has always meant the same as a blank key.
+    $cache_key = $this->degree_id ?? '';
+
+    if (isset($GLOBALS[$cache_name][$cache_key])) {
+      $this->array_semester_titles = $GLOBALS[$cache_name][$cache_key]['array_semester_titles'];
+      $this->bool_has_tracks = $GLOBALS[$cache_name][$cache_key]['bool_has_tracks'];
+      $this->catalog_year = $GLOBALS[$cache_name][$cache_key]['catalog_year'];
+      $this->db_advising_weight = $GLOBALS[$cache_name][$cache_key]['db_advising_weight'];
+      $this->db_allow_dynamic = $GLOBALS[$cache_name][$cache_key]['db_allow_dynamic'];
+      $this->db_exclude = $GLOBALS[$cache_name][$cache_key]['db_exclude'];
+      $this->db_override_degree_hours = $GLOBALS[$cache_name][$cache_key]['db_override_degree_hours'];
+      $this->degree_class = $GLOBALS[$cache_name][$cache_key]['degree_class'];
+      $this->degree_level = $GLOBALS[$cache_name][$cache_key]['degree_level'];
+      $this->school_id = $GLOBALS[$cache_name][$cache_key]['school_id'];
 
       if ($this->degree_level == "") {
         $this->degree_level = "UG";  // undergrad by default
       }
 
-      $this->degree_type = $GLOBALS[$cache_name][$this->degree_id]['degree_type'];
-      $this->major_code = $GLOBALS[$cache_name][$this->degree_id]['major_code'];
-      $this->public_notes_array = $GLOBALS[$cache_name][$this->degree_id]['public_notes_array'];
-      $this->title = $GLOBALS[$cache_name][$this->degree_id]['title'];
-      $this->track_code = $GLOBALS[$cache_name][$this->degree_id]['track_code'];
-      $this->track_description = $GLOBALS[$cache_name][$this->degree_id]['track_description'];
-      $this->track_title = $GLOBALS[$cache_name][$this->degree_id]['track_title'];
+      $this->degree_type = $GLOBALS[$cache_name][$cache_key]['degree_type'];
+      $this->major_code = $GLOBALS[$cache_name][$cache_key]['major_code'];
+      $this->public_notes_array = $GLOBALS[$cache_name][$cache_key]['public_notes_array'];
+      $this->title = $GLOBALS[$cache_name][$cache_key]['title'];
+      $this->track_code = $GLOBALS[$cache_name][$cache_key]['track_code'];
+      $this->track_description = $GLOBALS[$cache_name][$cache_key]['track_description'];
+      $this->track_title = $GLOBALS[$cache_name][$cache_key]['track_title'];
       return;
     }
 
@@ -1049,7 +1052,7 @@ class DegreePlan extends stdClass
 
 
     // Add to our GLOBALS cache for this degree's descriptive data.
-    $GLOBALS[$cache_name][$this->degree_id] = array(
+    $GLOBALS[$cache_name][$cache_key] = array(
       'array_semester_titles' => $this->array_semester_titles,
       'bool_has_tracks' => $this->bool_has_tracks,
       'catalog_year' => $this->catalog_year,

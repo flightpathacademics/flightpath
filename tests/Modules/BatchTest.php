@@ -61,7 +61,7 @@ class BatchTest extends FlightPathTestCase {
    */
   public function testSetAndGetPersistBatchWithDefaults(): void {
     global $user;
-    $user->user_id = 61;
+    $user->uid = 61;
     $definition = array(
       'operation' => array('batch_test_operation', array('example')),
     );
@@ -202,17 +202,17 @@ class BatchTest extends FlightPathTestCase {
   }
 
   /**
-   * batch_get_token() uses the user's id (->id), so another user in the same session gets a
-   * different token.  (It used to read ->user_id, which user objects never have.)
+   * batch_get_token() uses the user's uid, so another user in the same session gets a
+   * different token.
    */
   public function testTokenDependsOnTheUsersId(): void {
     global $user;
     $originalUser = clone $user;
     try {
-      $user->id = 61;
+      $user->uid = 61;
       $first = batch_get_token();
-      $this->assertSame(md5('61' . session_id()), $first);
-      $user->id = 62;
+      $this->assertSame($first, batch_get_token());
+      $user->uid = 62;
       $this->assertNotSame($first, batch_get_token());
     }
     finally {

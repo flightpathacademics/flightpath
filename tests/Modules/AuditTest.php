@@ -8,15 +8,15 @@ require_once __DIR__ . '/../bootstrap.php';
 class AuditTest extends FlightPathTestCase {
 
   const SCHOOL_ID = 987;
-  const TEST_STUDENT_ID = 'TEST-AUDIT-918273';
+  const TEST_STUDENT_CWID = 'TEST-AUDIT-918273';
 
-  const OTHER_STUDENT_ID = 'TEST-AUDIT-OTHER-564738';
+  const OTHER_STUDENT_CWID = 'TEST-AUDIT-OTHER-564738';
 
   protected function tearDown(): void {
     variable_set("audit_approval_types~~school_" . self::SCHOOL_ID, "");
     variable_set("school_override__audit_approval_types~~school_" . self::SCHOOL_ID, "");
-    db_query('DELETE FROM audit_approvals WHERE student_id IN (?, ?)', array(self::TEST_STUDENT_ID, self::OTHER_STUDENT_ID));
-    db_query('DELETE FROM advising_comments WHERE student_id IN (?, ?)', array(self::TEST_STUDENT_ID, self::OTHER_STUDENT_ID));
+    db_query('DELETE FROM audit_approvals WHERE student_cwid IN (?, ?)', array(self::TEST_STUDENT_CWID, self::OTHER_STUDENT_CWID));
+    db_query('DELETE FROM advising_comments WHERE student_cwid IN (?, ?)', array(self::TEST_STUDENT_CWID, self::OTHER_STUDENT_CWID));
     unset($_SESSION['fp_form_errors']);
     unset($GLOBALS['fp_set_title']);
     parent::tearDown();
@@ -30,7 +30,7 @@ class AuditTest extends FlightPathTestCase {
    */
   private function becomeFaculty(array $permissions): void {
     global $user;
-    $user->id = 987656;
+    $user->uid = 987656;
     $user->cwid = 'TEST-AUDIT-FACULTY';
     $user->is_student = FALSE;
     $user->is_faculty = TRUE;
@@ -43,7 +43,7 @@ class AuditTest extends FlightPathTestCase {
    * @return string
    */
   private function getDefinedApprovalType(): string {
-    $types = audit_get_approval_types(db_get_school_id_for_student_id(self::TEST_STUDENT_ID));
+    $types = audit_get_approval_types(db_get_school_id_for_student_cwid(self::TEST_STUDENT_CWID));
     $this->assertNotEmpty($types);
 
     return (string) array_key_first($types);
@@ -52,12 +52,12 @@ class AuditTest extends FlightPathTestCase {
   /**
    * Counts the audit comments saved for a student.
    *
-   * @param string $student_id
+   * @param string $student_cwid
    *
    * @return int
    */
-  private function countAuditComments(string $student_id): int {
-    return intval(db_result(db_query("SELECT COUNT(*) FROM advising_comments WHERE student_id = ? AND access_type = 'audit private'", array($student_id))));
+  private function countAuditComments(string $student_cwid): int {
+    return intval(db_result(db_query("SELECT COUNT(*) FROM advising_comments WHERE student_cwid = ? AND access_type = 'audit private'", array($student_cwid))));
   }
 
   /**
@@ -65,23 +65,23 @@ class AuditTest extends FlightPathTestCase {
    * "value" elements, so form_basic_validate() refuses a submission which
    * changes either of them.
    */
-  public function testCommentFormRefusesChangedStudentOrFacultyId(): void {
-    $form = audit_comment_form(self::TEST_STUDENT_ID, 'FAC-RENDERED');
+  public function testCommentFormRefusesChangedStudentOrFacultyCwid(): void {
+    $form = audit_comment_form(self::TEST_STUDENT_CWID, 'FAC-RENDERED');
 
-    $this->assertSame('value', $form['student_id']['type']);
-    $this->assertSame('value', $form['faculty_id']['type']);
+    $this->assertSame('value', $form['student_cwid']['type']);
+    $this->assertSame('value', $form['faculty_cwid']['type']);
 
     // Unchanged values pass.
     unset($_SESSION['fp_form_errors']);
-    form_basic_validate($form, array('values' => array('student_id' => self::TEST_STUDENT_ID, 'faculty_id' => 'FAC-RENDERED', 'comment' => 'x')));
+    form_basic_validate($form, array('values' => array('student_cwid' => self::TEST_STUDENT_CWID, 'faculty_cwid' => 'FAC-RENDERED', 'comment' => 'x')));
     $this->assertFalse(form_has_errors());
 
     // A changed student id, or a changed faculty id, is refused.
-    form_basic_validate($form, array('values' => array('student_id' => self::OTHER_STUDENT_ID, 'faculty_id' => 'FAC-RENDERED', 'comment' => 'x')));
+    form_basic_validate($form, array('values' => array('student_cwid' => self::OTHER_STUDENT_CWID, 'faculty_cwid' => 'FAC-RENDERED', 'comment' => 'x')));
     $this->assertTrue(form_has_errors());
 
     unset($_SESSION['fp_form_errors']);
-    form_basic_validate($form, array('values' => array('student_id' => self::TEST_STUDENT_ID, 'faculty_id' => 'FAC-SOMEONE-ELSE', 'comment' => 'x')));
+    form_basic_validate($form, array('values' => array('student_cwid' => self::TEST_STUDENT_CWID, 'faculty_cwid' => 'FAC-SOMEONE-ELSE', 'comment' => 'x')));
     $this->assertTrue(form_has_errors());
   }
 
@@ -93,23 +93,23 @@ class AuditTest extends FlightPathTestCase {
   public function testCommentSubmitUsesRenderedIdsAndChecksAccess(): void {
     $this->becomeFaculty(array('view_student_audits', 'view_any_advising_session'));
 
-    $form = audit_comment_form(self::TEST_STUDENT_ID, 'FAC-RENDERED');
+    $form = audit_comment_form(self::TEST_STUDENT_CWID, 'FAC-RENDERED');
     $form_state = array('values' => array(
-      'student_id' => ' ' . self::OTHER_STUDENT_ID,
-      'faculty_id' => 'FAC-SOMEONE-ELSE',
+      'student_cwid' => ' ' . self::OTHER_STUDENT_CWID,
+      'faculty_cwid' => 'FAC-SOMEONE-ELSE',
       'comment' => 'A PHPUnit audit comment',
     ));
 
     audit_comment_form_submit($form, $form_state);
 
-    $this->assertSame(1, $this->countAuditComments(self::TEST_STUDENT_ID));
-    $this->assertSame(0, $this->countAuditComments(self::OTHER_STUDENT_ID));
-    $this->assertSame('FAC-RENDERED', (string) db_result(db_query("SELECT faculty_id FROM advising_comments WHERE student_id = ?", array(self::TEST_STUDENT_ID))));
+    $this->assertSame(1, $this->countAuditComments(self::TEST_STUDENT_CWID));
+    $this->assertSame(0, $this->countAuditComments(self::OTHER_STUDENT_CWID));
+    $this->assertSame('FAC-RENDERED', (string) db_result(db_query("SELECT faculty_cwid FROM advising_comments WHERE student_cwid = ?", array(self::TEST_STUDENT_CWID))));
 
     // Without access to the student's audit, nothing is saved.
     $this->becomeFaculty(array('view_any_advising_session'));
     $this->assertFalse(audit_comment_form_submit($form, $form_state));
-    $this->assertSame(1, $this->countAuditComments(self::TEST_STUDENT_ID));
+    $this->assertSame(1, $this->countAuditComments(self::TEST_STUDENT_CWID));
   }
 
   /**
@@ -123,7 +123,7 @@ class AuditTest extends FlightPathTestCase {
 
     $submit = function ($approval_type, $approval_value) {
       return audit_hidden_approval_form_submit(array(), array('values' => array(
-        'approval_student_id' => self::TEST_STUDENT_ID,
+        'approval_student_cwid' => self::TEST_STUDENT_CWID,
         'approval_type' => $approval_type,
         'approval_value' => $approval_value,
         'approval_comment' => '',
@@ -133,15 +133,15 @@ class AuditTest extends FlightPathTestCase {
     $this->assertFalse($submit($type, '<script>alert(1)</script>'));
     $this->assertFalse($submit('<b>not_a_type</b>', 'complete'));
     $this->assertFalse($submit($type, array('complete')));
-    $this->assertFalse(audit_get_approval_record(self::TEST_STUDENT_ID, $type));
-    $this->assertSame(0, $this->countAuditComments(self::TEST_STUDENT_ID));
+    $this->assertFalse(audit_get_approval_record(self::TEST_STUDENT_CWID, $type));
+    $this->assertSame(0, $this->countAuditComments(self::TEST_STUDENT_CWID));
 
     // A defined type with a real option is saved, along with its automated comment.
     $submit($type, 'complete');
-    $record = audit_get_approval_record(self::TEST_STUDENT_ID, $type);
+    $record = audit_get_approval_record(self::TEST_STUDENT_CWID, $type);
     $this->assertSame('complete', $record['approval_value']);
-    $this->assertSame('TEST-AUDIT-FACULTY', $record['faculty_id']);
-    $this->assertSame(1, $this->countAuditComments(self::TEST_STUDENT_ID));
+    $this->assertSame('TEST-AUDIT-FACULTY', $record['faculty_cwid']);
+    $this->assertSame(1, $this->countAuditComments(self::TEST_STUDENT_CWID));
   }
 
   /**
@@ -153,16 +153,16 @@ class AuditTest extends FlightPathTestCase {
     $type = $this->getDefinedApprovalType();
 
     $this->becomeFaculty(array('view_student_audits', 'view_any_advising_session'));
-    $this->assertFalse(audit_can_edit_approval($type, self::TEST_STUDENT_ID));
+    $this->assertFalse(audit_can_edit_approval($type, self::TEST_STUDENT_CWID));
 
     $this->becomeFaculty(array('edit_audit_approvals'));
-    $this->assertFalse(audit_can_edit_approval($type, self::TEST_STUDENT_ID));
+    $this->assertFalse(audit_can_edit_approval($type, self::TEST_STUDENT_CWID));
 
     $this->becomeFaculty(array('edit_audit_approvals', 'view_student_audits', 'view_any_advising_session'));
-    $this->assertTrue(audit_can_edit_approval($type, self::TEST_STUDENT_ID));
-    $this->assertFalse(audit_can_edit_approval('<img src=x>', self::TEST_STUDENT_ID));
+    $this->assertTrue(audit_can_edit_approval($type, self::TEST_STUDENT_CWID));
+    $this->assertFalse(audit_can_edit_approval('<img src=x>', self::TEST_STUDENT_CWID));
     $this->assertFalse(audit_can_edit_approval($type, ''));
-    $this->assertFalse(audit_can_edit_approval('', self::TEST_STUDENT_ID));
+    $this->assertFalse(audit_can_edit_approval('', self::TEST_STUDENT_CWID));
   }
 
   /**
@@ -223,20 +223,20 @@ class AuditTest extends FlightPathTestCase {
    */
   public function testApprovalRecordReturnsOnlyMatchingStudentAndType(): void {
     db_query(
-      'INSERT INTO audit_approvals (student_id, uid, faculty_id, approval_type, approval_value, posted) VALUES (?, ?, ?, ?, ?, ?)',
-      array(self::TEST_STUDENT_ID, 1, 'FAC-1', 'coursework', 'complete', time())
+      'INSERT INTO audit_approvals (student_cwid, uid, faculty_cwid, approval_type, approval_value, posted) VALUES (?, ?, ?, ?, ?, ?)',
+      array(self::TEST_STUDENT_CWID, 1, 'FAC-1', 'coursework', 'complete', time())
     );
     db_query(
-      'INSERT INTO audit_approvals (student_id, uid, faculty_id, approval_type, approval_value, posted) VALUES (?, ?, ?, ?, ?, ?)',
-      array(self::TEST_STUDENT_ID, 1, 'FAC-1', 'major_gpa', 'in_progress', time())
+      'INSERT INTO audit_approvals (student_cwid, uid, faculty_cwid, approval_type, approval_value, posted) VALUES (?, ?, ?, ?, ?, ?)',
+      array(self::TEST_STUDENT_CWID, 1, 'FAC-1', 'major_gpa', 'in_progress', time())
     );
 
-    $record = audit_get_approval_record(self::TEST_STUDENT_ID, 'coursework');
+    $record = audit_get_approval_record(self::TEST_STUDENT_CWID, 'coursework');
 
-    $this->assertSame(self::TEST_STUDENT_ID, $record['student_id']);
+    $this->assertSame(self::TEST_STUDENT_CWID, $record['student_cwid']);
     $this->assertSame('coursework', $record['approval_type']);
     $this->assertSame('complete', $record['approval_value']);
-    $this->assertFalse(audit_get_approval_record(self::TEST_STUDENT_ID, 'graduation_gpa'));
+    $this->assertFalse(audit_get_approval_record(self::TEST_STUDENT_CWID, 'graduation_gpa'));
   }
 
   /**

@@ -91,7 +91,7 @@ class CourseSearchTest extends FlightPathTestCase {
    */
   public function testSettingsFormUsesStoredAvailabilityConfiguration(): void {
     $names = array(
-      'course_search_avail_term_id_suffix_order',
+      'course_search_avail_term_code_suffix_order',
       'course_search_avail_term_headers',
       'course_search_avail_term_mobile_headers',
     );
@@ -100,12 +100,12 @@ class CourseSearchTest extends FlightPathTestCase {
       $original[$name] = array('exists' => variable_exists($name), 'value' => variable_get($name, NULL));
     }
     try {
-      variable_set('course_search_avail_term_id_suffix_order', '60, 80');
+      variable_set('course_search_avail_term_code_suffix_order', '60, 80');
       variable_set('course_search_avail_term_headers', 'Spring, Fall');
       variable_set('course_search_avail_term_mobile_headers', 'Spr, Fall');
       $form = course_search_settings_form();
 
-      $this->assertSame('60, 80', $form['course_search_avail_term_id_suffix_order']['value']);
+      $this->assertSame('60, 80', $form['course_search_avail_term_code_suffix_order']['value']);
       $this->assertSame('Spring, Fall', $form['course_search_avail_term_headers']['value']);
       $this->assertSame('Spr, Fall', $form['course_search_avail_term_mobile_headers']['value']);
     }

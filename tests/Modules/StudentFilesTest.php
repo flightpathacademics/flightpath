@@ -67,8 +67,8 @@ class StudentFilesTest extends FlightPathTestCase {
     $form = student_files_little_upload_form('991234567');
 
     $this->assertSame('multipart/form-data', $form['#attributes']['enctype']);
-    $this->assertSame('991234567', $form['student_id']['value']);
-    $this->assertSame('991234567', $form['current_student_id']['value']);
+    $this->assertSame('991234567', $form['student_cwid']['value']);
+    $this->assertSame('991234567', $form['current_student_cwid']['value']);
     $this->assertSame('faculty', $form['access_type']['value']);
     $this->assertSame('Upload', $form['submit_btn']['value']);
   }
@@ -94,27 +94,27 @@ class StudentFilesTest extends FlightPathTestCase {
    */
   public function testDownloadAccessDistinguishesAdminStudentAndFacultyFiles(): void {
     global $user;
-    $studentId = 'STUDENT_FILE_ACCESS_' . random_int(100000, 999999);
+    $studentCwid = 'STUDENT_FILE_ACCESS_' . random_int(100000, 999999);
     $originalUser = $user;
     $fileIds = array();
     try {
       foreach (array('student', 'faculty') as $accessType) {
         db_query(
-          'INSERT INTO student_files (student_id, original_filename, filename, access_type, uploaded_by_cwid, posted) VALUES (?, ?, ?, ?, ?, ?)',
-          array($studentId, $accessType . '.pdf', $accessType . '.pdf', $accessType, 'UPLOADER', time())
+          'INSERT INTO student_files (student_cwid, original_filename, filename, access_type, uploaded_by_cwid, posted) VALUES (?, ?, ?, ?, ?, ?)',
+          array($studentCwid, $accessType . '.pdf', $accessType . '.pdf', $accessType, 'UPLOADER', time())
         );
         $fileIds[$accessType] = intval(db_insert_id());
       }
 
-      $user = (object) array('id' => 1, 'cwid' => 'ADMIN', 'is_student' => FALSE, 'permissions' => array());
-      $this->assertTrue(student_files_user_may_download_student_file($studentId, $fileIds['faculty']));
+      $user = (object) array('uid' => 1, 'cwid' => 'ADMIN', 'is_student' => FALSE, 'permissions' => array());
+      $this->assertTrue(student_files_user_may_download_student_file($studentCwid, $fileIds['faculty']));
 
-      $user = (object) array('id' => 62, 'cwid' => $studentId, 'is_student' => TRUE, 'permissions' => array());
-      $this->assertTrue(student_files_user_may_download_student_file($studentId, $fileIds['student']));
-      $this->assertFalse(student_files_user_may_download_student_file($studentId, $fileIds['faculty']));
+      $user = (object) array('uid' => 62, 'cwid' => $studentCwid, 'is_student' => TRUE, 'permissions' => array());
+      $this->assertTrue(student_files_user_may_download_student_file($studentCwid, $fileIds['student']));
+      $this->assertFalse(student_files_user_may_download_student_file($studentCwid, $fileIds['faculty']));
 
-      $user = (object) array('id' => 63, 'cwid' => 'OTHER_STUDENT', 'is_student' => TRUE, 'permissions' => array());
-      $this->assertFalse(student_files_user_may_download_student_file($studentId, $fileIds['student']));
+      $user = (object) array('uid' => 63, 'cwid' => 'OTHER_STUDENT', 'is_student' => TRUE, 'permissions' => array());
+      $this->assertFalse(student_files_user_may_download_student_file($studentCwid, $fileIds['student']));
     }
     finally {
       foreach ($fileIds as $fileId) {
@@ -130,25 +130,25 @@ class StudentFilesTest extends FlightPathTestCase {
    */
   public function testDeleteAccessHonorsAdministrativeAndUploaderPermissions(): void {
     global $user;
-    $studentId = 'STUDENT_FILE_DELETE_' . random_int(100000, 999999);
+    $studentCwid = 'STUDENT_FILE_DELETE_' . random_int(100000, 999999);
     $originalUser = $user;
     db_query(
-      'INSERT INTO student_files (student_id, original_filename, filename, access_type, uploaded_by_cwid, posted) VALUES (?, ?, ?, ?, ?, ?)',
-      array($studentId, 'delete.pdf', 'delete.pdf', 'faculty', 'ORIGINAL_UPLOADER', time())
+      'INSERT INTO student_files (student_cwid, original_filename, filename, access_type, uploaded_by_cwid, posted) VALUES (?, ?, ?, ?, ?, ?)',
+      array($studentCwid, 'delete.pdf', 'delete.pdf', 'faculty', 'ORIGINAL_UPLOADER', time())
     );
     $fileId = intval(db_insert_id());
     try {
-      $user = (object) array('id' => 1, 'cwid' => 'ADMIN', 'permissions' => array());
-      $this->assertTrue(student_files_user_may_delete_student_file($studentId, $fileId));
+      $user = (object) array('uid' => 1, 'cwid' => 'ADMIN', 'permissions' => array());
+      $this->assertTrue(student_files_user_may_delete_student_file($studentCwid, $fileId));
 
-      $user = (object) array('id' => 62, 'cwid' => 'MANAGER', 'permissions' => array('delete_any_student_files'));
-      $this->assertTrue(student_files_user_may_delete_student_file($studentId, $fileId));
+      $user = (object) array('uid' => 62, 'cwid' => 'MANAGER', 'permissions' => array('delete_any_student_files'));
+      $this->assertTrue(student_files_user_may_delete_student_file($studentCwid, $fileId));
 
-      $user = (object) array('id' => 63, 'cwid' => 'ORIGINAL_UPLOADER', 'permissions' => array('delete_own_student_files'));
-      $this->assertTrue(student_files_user_may_delete_student_file($studentId, $fileId));
+      $user = (object) array('uid' => 63, 'cwid' => 'ORIGINAL_UPLOADER', 'permissions' => array('delete_own_student_files'));
+      $this->assertTrue(student_files_user_may_delete_student_file($studentCwid, $fileId));
 
-      $user = (object) array('id' => 64, 'cwid' => 'OTHER_UPLOADER', 'permissions' => array('delete_own_student_files'));
-      $this->assertFalse(student_files_user_may_delete_student_file($studentId, $fileId));
+      $user = (object) array('uid' => 64, 'cwid' => 'OTHER_UPLOADER', 'permissions' => array('delete_own_student_files'));
+      $this->assertFalse(student_files_user_may_delete_student_file($studentCwid, $fileId));
     }
     finally {
       db_query('DELETE FROM student_files WHERE fid = ?', array($fileId));
@@ -200,17 +200,17 @@ class StudentFilesTest extends FlightPathTestCase {
    * A file is listed under the name it was uploaded with, so the name must be escaped.
    */
   public function testFileListEscapesOriginalFilename(): void {
-    $studentId = 'STUDENT_FILE_NAME_' . random_int(100000, 999999);
+    $studentCwid = 'STUDENT_FILE_NAME_' . random_int(100000, 999999);
     db_query(
-      'INSERT INTO student_files (student_id, original_filename, filename, access_type, uploaded_by_cwid, posted) VALUES (?, ?, ?, ?, ?, ?)',
-      array($studentId, "a<img src=x onerror=alert(1)>'.pdf", 'a.pdf', 'student', 'UPLOADER', time())
+      'INSERT INTO student_files (student_cwid, original_filename, filename, access_type, uploaded_by_cwid, posted) VALUES (?, ?, ?, ?, ?, ?)',
+      array($studentCwid, "a<img src=x onerror=alert(1)>'.pdf", 'a.pdf', 'student', 'UPLOADER', time())
     );
     $fileId = intval(db_insert_id());
 
     try {
       global $user;
       $user->permissions = array();
-      $render = array('#student_id' => $studentId);
+      $render = array('#student_cwid' => $studentCwid);
       student_files_content_alter($render, 'advise_history_right_column');
       $html = $render['student_files']['value'];
 
@@ -241,9 +241,9 @@ class StudentFilesTest extends FlightPathTestCase {
     $folders = array('PHPUNIT991' => 'PHPUNIT991', 'PHPUNIT-12_b.3' => 'PHPUNIT-12_b.3', '../PHPUNIT_outside' => 'PHPUNIT_outside', '../../PHPUNIT_public' => 'PHPUNIT_public');
 
     try {
-      foreach ($folders as $studentId => $folder) {
+      foreach ($folders as $studentCwid => $folder) {
         file_put_contents($tmp, 'test');
-        student_files_handle_upload($studentId, FALSE, $upload);
+        student_files_handle_upload($studentCwid, FALSE, $upload);
         $this->assertFileExists($root . '/files/' . $folder . '/.._.._a.txt');
       }
       $this->assertFileDoesNotExist($root . '/a.txt');
@@ -251,10 +251,10 @@ class StudentFilesTest extends FlightPathTestCase {
 
       // When nothing safe is left of the CWID, the file is not saved at all.
       $before = scandir($root . '/files');
-      foreach (array('..', '../..', '....//', '.', '', NULL, array('1')) as $studentId) {
+      foreach (array('..', '../..', '....//', '.', '', NULL, array('1')) as $studentCwid) {
         file_put_contents($tmp, 'test');
         $_SESSION['fp_messages'] = array();
-        student_files_handle_upload($studentId, FALSE, $upload);
+        student_files_handle_upload($studentCwid, FALSE, $upload);
         $this->assertStringContainsString('student could not be found', json_encode($_SESSION['fp_messages']));
       }
       $this->assertSame($before, scandir($root . '/files'));
@@ -264,8 +264,8 @@ class StudentFilesTest extends FlightPathTestCase {
         $GLOBALS['fp_system_settings'][$name] = $value;
       }
       $_SESSION['fp_messages'] = array();
-      foreach ($folders as $studentId => $folder) {
-        db_query('DELETE FROM student_files WHERE student_id = ?', array($studentId));
+      foreach ($folders as $studentCwid => $folder) {
+        db_query('DELETE FROM student_files WHERE student_cwid = ?', array($studentCwid));
       }
       $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
       foreach ($files as $file) {
@@ -280,7 +280,7 @@ class StudentFilesTest extends FlightPathTestCase {
    */
   public function testUploadNeedsAccessToTheStudent(): void {
     global $user;
-    $user->id = 990077;
+    $user->uid = 990077;
     $user->cwid = 'PHPUNIT_NOBODY';
     $user->is_student = FALSE;
     $user->is_faculty = TRUE;
@@ -289,7 +289,7 @@ class StudentFilesTest extends FlightPathTestCase {
     $saved_post = $_POST;
     // No file was selected.  So, someone who is allowed to upload gets a message about that instead.
     $_FILES['student_file_upload_file'] = array('name' => array(''), 'type' => array(''), 'tmp_name' => array(''), 'error' => array(4), 'size' => array(0));
-    $form_state = array('values' => array('student_id' => '999999999', 'access_type' => 'public'));
+    $form_state = array('values' => array('student_cwid' => '999999999', 'access_type' => 'public'));
     $before = intval(db_result(db_query('SELECT COUNT(*) FROM student_files')));
 
     try {
@@ -314,6 +314,6 @@ class StudentFilesTest extends FlightPathTestCase {
     }
 
     $form = student_files_little_upload_form('999999999');
-    $this->assertSame('value', $form['student_id']['type']);
+    $this->assertSame('value', $form['student_cwid']['type']);
   }
 }

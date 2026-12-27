@@ -14,7 +14,7 @@ require_once(__DIR__ . "/../modules/system/system.install");
 
 global $user;
 $user = new stdClass();
-$user->id = 1;
+$user->uid = 1;
 $user->cwid = 1;
 $user->name = 'admin';
 
@@ -34,7 +34,7 @@ foreach ($tables as $table) {
 system_install();
 
 $new_pass = user_hash_password("password");
-db_query("INSERT INTO users (user_id, user_name, cwid, password, email, is_faculty, f_name, l_name)
+db_query("INSERT INTO users (uid, user_name, cwid, password, email, is_faculty, f_name, l_name)
           VALUES ('1', ?, ?, ?, ?, '1', 'Admin', 'User')",
     $user->name, $user->cwid, $new_pass, "test@example.com");
 
@@ -74,9 +74,9 @@ variable_set('clean_urls', TRUE);
 variable_set('current_catalog_year', 2020);
 variable_set('current_draft_catalog_year', 2020);
 variable_set('earliest_catalog_year', 2020);
-variable_set('term_id_structure', "[Y4]60, Spring, Spring of [Y4], Spr '[Y2], [Y]\n[Y4]40, Fall, Fall of [Y4-1], Fall '[Y2-1], [Y-1]");
-variable_set('available_advising_term_ids', "202060,202140");
-variable_set('advising_term_id', "202140");
+variable_set('term_code_structure', "[Y4]60, Spring, Spring of [Y4], Spr '[Y2], [Y]\n[Y4]40, Fall, Fall of [Y4-1], Fall '[Y2-1], [Y-1]");
+variable_set('available_advising_term_codes', "202060,202140");
+variable_set('advising_term_code', "202140");
 
 
 

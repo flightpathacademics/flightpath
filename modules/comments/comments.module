@@ -359,7 +359,7 @@ function comments_get_most_recent_advising_summary($student_cwid, $faculty_cwid)
   if (!$most_recent_session) return FALSE;
 
   $sessions = array();
-  $token = trim($most_recent_session["advising_session_token"]);
+  $token = trim($most_recent_session["advising_session_token"] ?? "");
   if ($token != "") {
     $res = db_query("SELECT * FROM advising_sessions
                       WHERE student_cwid = ?

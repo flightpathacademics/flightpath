@@ -11,7 +11,7 @@ class EngagementsTest extends FlightPathTestCase {
   private mixed $originalDisabledTabs;
   private array $smsVariables = array();
   private array $smsHistoryIds = array();
-  private const TEST_USER_ID = 918273;
+  private const TEST_UID = 918273;
 
   protected function setUp(): void {
     parent::setUp();
@@ -48,7 +48,7 @@ class EngagementsTest extends FlightPathTestCase {
       }
     }
 
-    db_query('DELETE FROM user_settings WHERE user_id = ?', array(self::TEST_USER_ID));
+    db_query('DELETE FROM user_settings WHERE uid = ?', array(self::TEST_UID));
     foreach ($this->smsHistoryIds as $messageId) {
       db_query('DELETE FROM sms_history WHERE mid = ?', array($messageId));
     }
@@ -162,11 +162,11 @@ class EngagementsTest extends FlightPathTestCase {
   public function testSmsReceiptPreferencesUseConfiguredPhoneLines(): void {
     variable_set('sms_from_phone', '555-111-1111 ~ Advising ~ default');
     variable_set('sms_mass_phone', '555-333-3333 ~ Outreach ~ default');
-    user_set_setting(self::TEST_USER_ID, 'notify_sms_receipt__5551111111', '5551111111');
-    user_set_setting(self::TEST_USER_ID, 'notify_sms_receipt__5553333333', '5553333333');
-    user_set_setting(self::TEST_USER_ID, 'notify_sms_receipt__5559999999', '5559999999');
+    user_set_setting(self::TEST_UID, 'notify_sms_receipt__5551111111', '5551111111');
+    user_set_setting(self::TEST_UID, 'notify_sms_receipt__5553333333', '5553333333');
+    user_set_setting(self::TEST_UID, 'notify_sms_receipt__5559999999', '5559999999');
 
-    $selected = engagements_get_user_notify_sms_receipt_values(self::TEST_USER_ID);
+    $selected = engagements_get_user_notify_sms_receipt_values(self::TEST_UID);
 
     $this->assertSame(array(
       '5551111111' => 5551111111,
@@ -257,23 +257,23 @@ class EngagementsTest extends FlightPathTestCase {
    */
   public function testSmsReceiptRecipientLookupUsesExactPhoneSetting(): void {
     $phoneNumber = '5557778888';
-    $firstUserId = 918273;
-    $secondUserId = 918274;
+    $firstUid = 918273;
+    $secondUid = 918274;
     try {
-      user_set_setting($firstUserId, 'notify_sms_receipt__' . $phoneNumber, $phoneNumber);
-      user_set_setting($secondUserId, 'notify_sms_receipt__' . $phoneNumber, $phoneNumber);
-      user_set_setting($secondUserId, 'notify_sms_receipt__5557779999', '5557779999');
+      user_set_setting($firstUid, 'notify_sms_receipt__' . $phoneNumber, $phoneNumber);
+      user_set_setting($secondUid, 'notify_sms_receipt__' . $phoneNumber, $phoneNumber);
+      user_set_setting($secondUid, 'notify_sms_receipt__5557779999', '5557779999');
 
       $recipients = engagements_get_users_to_be_notified_for_sms_on_number($phoneNumber);
       ksort($recipients);
 
       $this->assertSame(array(
-        $firstUserId => $firstUserId,
-        $secondUserId => $secondUserId,
+        $firstUid => $firstUid,
+        $secondUid => $secondUid,
       ), $recipients);
     }
     finally {
-      db_query('DELETE FROM user_settings WHERE user_id IN (?, ?)', array($firstUserId, $secondUserId));
+      db_query('DELETE FROM user_settings WHERE uid IN (?, ?)', array($firstUid, $secondUid));
     }
   }
   /**
@@ -366,7 +366,7 @@ class EngagementsTest extends FlightPathTestCase {
   public function testSendAccessChecksStudentPermissionAndPhoneLine(): void {
     global $user;
     variable_set('sms_from_phone', "555-111-1111 ~ Advising ~ default\n555-222-2222 ~ Housing");
-    $user->id = self::TEST_USER_ID;
+    $user->uid = self::TEST_UID;
     $user->cwid = '55588992';  // In the sample data, this advisor has one advisee: 999999999.
     $user->is_student = FALSE;
     $permissions = array(
@@ -382,10 +382,10 @@ class EngagementsTest extends FlightPathTestCase {
     $this->assertSame('', engagements_get_send_access_error('txt_msg', '999999999', '5551111111'));
 
     // Someone else's advisee, or no student at all.
-    $GLOBALS['current_student_id'] = '999999999';
-    foreach (array('1003210', '', '  ') as $student_id) {
-      $this->assertNotSame('', engagements_get_send_access_error('email', $student_id));
-      $this->assertNotSame('', engagements_get_send_access_error('txt_msg', $student_id, '5551111111'));
+    $GLOBALS['current_student_cwid'] = '999999999';
+    foreach (array('1003210', '', '  ') as $student_cwid) {
+      $this->assertNotSame('', engagements_get_send_access_error('email', $student_cwid));
+      $this->assertNotSame('', engagements_get_send_access_error('txt_msg', $student_cwid, '5551111111'));
     }
 
     // A line this user may not use, or which does not exist.
@@ -405,15 +405,15 @@ class EngagementsTest extends FlightPathTestCase {
    */
   public function testSendFormChecksAccessBeforeSending(): void {
     global $user;
-    $user->id = self::TEST_USER_ID;
+    $user->uid = self::TEST_UID;
     $user->cwid = '55588992';
     $user->is_student = FALSE;
     $user->permissions = array('access_logged_in_content', 'view_advisee_advising_session');
     $values = array(
       'engagement_type' => 'email',
       'manual_entry' => '',
-      'student_id' => '1003210',
-      'faculty_id' => '55588992',
+      'student_cwid' => '1003210',
+      'faculty_cwid' => '55588992',
       'engagement_msg' => 'phpunit',
       'from_sms_phone' => '',
       'title' => 'phpunit',
@@ -484,18 +484,18 @@ class EngagementsTest extends FlightPathTestCase {
    */
   public function testUnusualSendersDoNotMatchBlankPhoneNumbers(): void {
     $number = '+15555550199';
-    db_query("INSERT INTO user_attributes (user_id, name, value) VALUES (?, 'mobile_phone', '')", array(self::TEST_USER_ID));
-    db_query("INSERT INTO user_attributes (user_id, name, value) VALUES (?, 'mobile_phone', ?)", array(self::TEST_USER_ID + 1, $number));
+    db_query("INSERT INTO user_attributes (uid, name, value) VALUES (?, 'mobile_phone', '')", array(self::TEST_UID));
+    db_query("INSERT INTO user_attributes (uid, name, value) VALUES (?, 'mobile_phone', ?)", array(self::TEST_UID + 1, $number));
 
     try {
       $this->assertFalse(engagements_convert_to_valid_phone_number('BANK-ALERT'));
       foreach (array(FALSE, NULL, '', ' ', engagements_convert_to_valid_phone_number('BANK-ALERT')) as $sender) {
-        $this->assertSame(0, engagements_get_user_id_for_mobile_phone($sender));
+        $this->assertSame(0, engagements_get_uid_for_mobile_phone($sender));
       }
-      $this->assertSame(self::TEST_USER_ID + 1, engagements_get_user_id_for_mobile_phone($number));
+      $this->assertSame(self::TEST_UID + 1, engagements_get_uid_for_mobile_phone($number));
     }
     finally {
-      db_query('DELETE FROM user_attributes WHERE user_id IN (?, ?)', array(self::TEST_USER_ID, self::TEST_USER_ID + 1));
+      db_query('DELETE FROM user_attributes WHERE uid IN (?, ?)', array(self::TEST_UID, self::TEST_UID + 1));
     }
   }
 }

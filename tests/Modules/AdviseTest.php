@@ -14,8 +14,8 @@ class AdviseTest extends FlightPathTestCase {
   private array $degreeRowIds = array();
   private array $studentCourseIds = array();
   private array $degreeTrackIds = array();
-  private array $studentIds = array();
-  private array $userIds = array();
+  private array $studentCwids = array();
+  private array $uids = array();
   private bool $maxSelectionsExisted;
   private mixed $originalMaxSelections;
   private bool $advisingGlobalExisted;
@@ -42,8 +42,8 @@ class AdviseTest extends FlightPathTestCase {
     $this->originalMaxSelections = variable_get('max_allowed_selections_in_what_if', 5);
     $this->advisingGlobalExisted = array_key_exists('fp_advising', $GLOBALS);
     $this->originalAdvisingGlobal = $GLOBALS['fp_advising'] ?? NULL;
-    $this->currentStudentGlobalExisted = array_key_exists('current_student_id', $GLOBALS);
-    $this->originalCurrentStudentGlobal = $GLOBALS['current_student_id'] ?? NULL;
+    $this->currentStudentGlobalExisted = array_key_exists('current_student_cwid', $GLOBALS);
+    $this->originalCurrentStudentGlobal = $GLOBALS['current_student_cwid'] ?? NULL;
     $this->jsSettingsExisted = array_key_exists('fp_extra_js_settings', $GLOBALS);
     $this->originalJsSettings = $GLOBALS['fp_extra_js_settings'] ?? NULL;
     $this->screenGlobalExisted = array_key_exists('screen', $GLOBALS);
@@ -56,8 +56,8 @@ class AdviseTest extends FlightPathTestCase {
       'what_if_catalog_year_mode',
       'advise_last_run_delete_flag_removal',
       'delete_flagged_data_from_db',
-      'available_advising_term_ids',
-      'advising_term_id',
+      'available_advising_term_codes',
+      'advising_term_code',
       'show_level_3_on_what_if_selection',
     ) as $name) {
       $this->originalAdviseVariables[$name] = array(
@@ -98,17 +98,17 @@ class AdviseTest extends FlightPathTestCase {
 
     foreach ($this->advisorAssignments as $assignment) {
       db_query(
-        'DELETE FROM advisor_student WHERE faculty_id = ? AND student_id = ?',
-        array($assignment['faculty_id'], $assignment['student_id'])
+        'DELETE FROM advisor_student WHERE faculty_cwid = ? AND student_cwid = ?',
+        array($assignment['faculty_cwid'], $assignment['student_cwid'])
       );
     }
 
-    foreach ($this->userIds as $userId) {
-      db_query('DELETE FROM users WHERE user_id = ?', array($userId));
+    foreach ($this->uids as $uid) {
+      db_query('DELETE FROM users WHERE uid = ?', array($uid));
     }
 
-    foreach ($this->studentIds as $studentId) {
-      db_query('DELETE FROM students WHERE cwid = ?', array($studentId));
+    foreach ($this->studentCwids as $studentCwid) {
+      db_query('DELETE FROM students WHERE cwid = ?', array($studentCwid));
     }
 
     if ($this->maxSelectionsExisted) {
@@ -133,7 +133,7 @@ class AdviseTest extends FlightPathTestCase {
       }
     }
 
-    unset($_SESSION['current_student_id']);
+    unset($_SESSION['current_student_cwid']);
     unset($_SESSION['fp_draft_mode']);
     unset($_SESSION['fp_form_errors']);
 
@@ -145,10 +145,10 @@ class AdviseTest extends FlightPathTestCase {
     }
 
     if ($this->currentStudentGlobalExisted) {
-      $GLOBALS['current_student_id'] = $this->originalCurrentStudentGlobal;
+      $GLOBALS['current_student_cwid'] = $this->originalCurrentStudentGlobal;
     }
     else {
-      unset($GLOBALS['current_student_id']);
+      unset($GLOBALS['current_student_cwid']);
     }
 
     if ($this->jsSettingsExisted) {
@@ -172,8 +172,8 @@ class AdviseTest extends FlightPathTestCase {
       unset($GLOBALS['degreeplan_cache']);
     }
 
-    foreach ($this->studentIds as $studentId) {
-      unset($GLOBALS['db_get_student_catalog_year'][$studentId]);
+    foreach ($this->studentCwids as $studentCwid) {
+      unset($GLOBALS['db_get_student_catalog_year'][$studentCwid]);
     }
 
     parent::tearDown();
@@ -185,9 +185,9 @@ class AdviseTest extends FlightPathTestCase {
    */
   private function insertAdvisingSession(array $overrides = array()): int {
     $values = array_merge(array(
-      'student_id' => 'ADVISE_TEST_STUDENT',
-      'faculty_id' => 'ADVISE_TEST_FACULTY',
-      'term_id' => '202410',
+      'student_cwid' => 'ADVISE_TEST_STUDENT',
+      'faculty_cwid' => 'ADVISE_TEST_FACULTY',
+      'term_code' => '202410',
       'degree_id' => 0,
       'major_code_csv' => 'TEST',
       'catalog_year' => 2024,
@@ -202,14 +202,14 @@ class AdviseTest extends FlightPathTestCase {
 
     db_query(
       'INSERT INTO advising_sessions
-       (student_id, faculty_id, term_id, degree_id, major_code_csv,
+       (student_cwid, faculty_cwid, term_code, degree_id, major_code_csv,
         catalog_year, posted, is_whatif, is_draft, is_empty,
         advising_session_token, delete_flag, most_recent_session)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       array(
-        $values['student_id'],
-        $values['faculty_id'],
-        $values['term_id'],
+        $values['student_cwid'],
+        $values['faculty_cwid'],
+        $values['term_code'],
         $values['degree_id'],
         $values['major_code_csv'],
         $values['catalog_year'],
@@ -243,14 +243,14 @@ class AdviseTest extends FlightPathTestCase {
     $faculty = 'PHPUNIT_SUM_FAC_' . uniqid();
 
     try {
-      $ownId = $this->insertAdvisingSession(array('student_id' => $own));
-      $adviseeId = $this->insertAdvisingSession(array('student_id' => $advisee));
-      $otherId = $this->insertAdvisingSession(array('student_id' => $other));
-      db_query('INSERT INTO advisor_student (faculty_id, student_id) VALUES (?, ?)', array($faculty, $advisee));
-      $this->advisorAssignments[] = array('faculty_id' => $faculty, 'student_id' => $advisee);
+      $ownId = $this->insertAdvisingSession(array('student_cwid' => $own));
+      $adviseeId = $this->insertAdvisingSession(array('student_cwid' => $advisee));
+      $otherId = $this->insertAdvisingSession(array('student_cwid' => $other));
+      db_query('INSERT INTO advisor_student (faculty_cwid, student_cwid) VALUES (?, ?)', array($faculty, $advisee));
+      $this->advisorAssignments[] = array('faculty_cwid' => $faculty, 'student_cwid' => $advisee);
 
       // A student with view_own_advising_session.
-      $user->id = 987655;
+      $user->uid = 987655;
       $user->cwid = $own;
       $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
 
@@ -289,19 +289,19 @@ class AdviseTest extends FlightPathTestCase {
   /**
    * Creates the linked user and student rows required by advised-course counts.
    */
-  private function insertStudentAccount(string $studentId, bool $isActive = TRUE, int $catalogYear = 2024): void {
+  private function insertStudentAccount(string $studentCwid, bool $isActive = TRUE, int $catalogYear = 2024): void {
     db_query(
       'INSERT INTO students (cwid, catalog_year, is_active) VALUES (?, ?, ?)',
-      array($studentId, $catalogYear, $isActive ? 1 : 0)
+      array($studentCwid, $catalogYear, $isActive ? 1 : 0)
     );
-    $this->studentIds[] = $studentId;
+    $this->studentCwids[] = $studentCwid;
 
     db_query(
       'INSERT INTO users (user_name, is_student, cwid, f_name, l_name)
        VALUES (?, ?, ?, ?, ?)',
-      array('user_' . $studentId, 1, $studentId, 'Test', 'Student')
+      array('user_' . $studentCwid, 1, $studentCwid, 'Test', 'Student')
     );
-    $this->userIds[] = intval(db_insert_id());
+    $this->uids[] = intval(db_insert_id());
   }
 
   /**
@@ -369,10 +369,10 @@ class AdviseTest extends FlightPathTestCase {
   /**
    * Creates a student-course row used by enrollment-count tests.
    */
-  private function insertStudentCourse(string $studentId, int $courseId, string $termId): void {
+  private function insertStudentCourse(string $studentCwid, int $courseId, string $termCode): void {
     db_query(
-      'INSERT INTO student_courses (student_id, term_id, course_id) VALUES (?, ?, ?)',
-      array($studentId, $termId, $courseId)
+      'INSERT INTO student_courses (student_cwid, term_code, course_id) VALUES (?, ?, ?)',
+      array($studentCwid, $termCode, $courseId)
     );
     $this->studentCourseIds[] = intval(db_insert_id());
   }
@@ -455,7 +455,7 @@ class AdviseTest extends FlightPathTestCase {
     $originalModules = $GLOBALS['fp_system_settings']['modules'];
 
     try {
-      $user->id = 987654;
+      $user->uid = 987654;
       $user->cwid = 'PHPUNIT-SEL-STUDENT';
       $user->permissions = array('access_logged_in_content', 'can_advise_students');
       $this->assertTrue(advise_user_can_make_advising_selections('PHPUNIT-SEL-STUDENT'));
@@ -470,8 +470,8 @@ class AdviseTest extends FlightPathTestCase {
       $this->assertTrue(advise_user_can_make_advising_selections('PHPUNIT-SEL-STUDENT'));
       $this->assertFalse(advise_user_can_make_advising_selections('PHPUNIT-SEL-OTHER'));
 
-      // A blank student_id means the current student.
-      $GLOBALS['current_student_id'] = 'PHPUNIT-SEL-STUDENT';
+      // A blank student_cwid means the current student.
+      $GLOBALS['current_student_cwid'] = 'PHPUNIT-SEL-STUDENT';
       $this->assertTrue(advise_user_can_make_advising_selections());
     }
     finally {
@@ -529,20 +529,20 @@ class AdviseTest extends FlightPathTestCase {
   public function testSessionsForTokenExcludeDraftAndEmptyRowsAndOrderTerms(): void {
     $token = 'advise-test-token-' . uniqid('', TRUE);
     $olderId = $this->insertAdvisingSession(array(
-      'term_id' => '202410',
+      'term_code' => '202410',
       'advising_session_token' => $token,
     ));
     $newerId = $this->insertAdvisingSession(array(
-      'term_id' => '202430',
+      'term_code' => '202430',
       'advising_session_token' => $token,
     ));
     $this->insertAdvisingSession(array(
-      'term_id' => '202440',
+      'term_code' => '202440',
       'is_draft' => 1,
       'advising_session_token' => $token,
     ));
     $this->insertAdvisingSession(array(
-      'term_id' => '202450',
+      'term_code' => '202450',
       'is_empty' => 1,
       'advising_session_token' => $token,
     ));
@@ -568,8 +568,8 @@ class AdviseTest extends FlightPathTestCase {
    */
   public function testSessionLookupReturnsRequestedLifecycleState(): void {
     $advisingSessionId = $this->insertAdvisingSession(array(
-      'student_id' => 'ADVISE_LOOKUP_STUDENT',
-      'term_id' => '202520',
+      'student_cwid' => 'ADVISE_LOOKUP_STUDENT',
+      'term_code' => '202520',
       'degree_id' => 321,
       'catalog_year' => 2025,
       'is_whatif' => 1,
@@ -580,8 +580,8 @@ class AdviseTest extends FlightPathTestCase {
     $session = advise_get_advising_session_from_advising_session_id($advisingSessionId);
 
     $this->assertSame($advisingSessionId, intval($session['advising_session_id']));
-    $this->assertSame('ADVISE_LOOKUP_STUDENT', $session['student_id']);
-    $this->assertSame('202520', $session['term_id']);
+    $this->assertSame('ADVISE_LOOKUP_STUDENT', $session['student_cwid']);
+    $this->assertSame('202520', $session['term_code']);
     $this->assertSame(321, intval($session['degree_id']));
     $this->assertSame(2025, intval($session['catalog_year']));
     $this->assertSame(1, intval($session['is_whatif']));
@@ -594,25 +594,25 @@ class AdviseTest extends FlightPathTestCase {
    * required by advisee-limited access checks and advisor displays.
    */
   public function testAdvisorAssignmentsAreReturnedInBothDirections(): void {
-    $facultyId = 'ATF_' . uniqid();
-    $studentIds = array(
+    $facultyCwid = 'ATF_' . uniqid();
+    $studentCwids = array(
       'ATS_A_' . uniqid(),
       'ATS_B_' . uniqid(),
     );
 
-    foreach ($studentIds as $studentId) {
+    foreach ($studentCwids as $studentCwid) {
       db_query(
-        'INSERT INTO advisor_student (faculty_id, student_id) VALUES (?, ?)',
-        array($facultyId, $studentId)
+        'INSERT INTO advisor_student (faculty_cwid, student_cwid) VALUES (?, ?)',
+        array($facultyCwid, $studentCwid)
       );
       $this->advisorAssignments[] = array(
-        'faculty_id' => $facultyId,
-        'student_id' => $studentId,
+        'faculty_cwid' => $facultyCwid,
+        'student_cwid' => $studentCwid,
       );
     }
 
-    $this->assertEqualsCanonicalizing($studentIds, advise_get_advisees($facultyId));
-    $this->assertSame(array($facultyId), advise_get_advisors_for_student($studentIds[0]));
+    $this->assertEqualsCanonicalizing($studentCwids, advise_get_advisees($facultyCwid));
+    $this->assertSame(array($facultyCwid), advise_get_advisors_for_student($studentCwids[0]));
   }
 
   /**
@@ -621,42 +621,42 @@ class AdviseTest extends FlightPathTestCase {
    * their own plan.
    */
   public function testViewAccessPermissionMatrix(): void {
-    global $user, $current_student_id;
-    $studentId = 'ADVISE_ACCESS_STUDENT';
+    global $user, $current_student_cwid;
+    $studentCwid = 'ADVISE_ACCESS_STUDENT';
 
-    $user->id = 2;
+    $user->uid = 2;
     $user->cwid = 'OTHER_STUDENT';
     $user->permissions = array();
-    $this->assertFalse(advise_can_access_view($studentId));
+    $this->assertFalse(advise_can_access_view($studentCwid));
 
     $user->permissions = array('access_logged_in_content');
-    $this->assertFalse(advise_can_access_view($studentId));
+    $this->assertFalse(advise_can_access_view($studentCwid));
 
     $user->permissions[] = 'view_any_advising_session';
-    $this->assertTrue(advise_can_access_view($studentId));
+    $this->assertTrue(advise_can_access_view($studentCwid));
 
-    $facultyId = 'AVA_' . uniqid();
-    $user->cwid = $facultyId;
+    $facultyCwid = 'AVA_' . uniqid();
+    $user->cwid = $facultyCwid;
     $user->permissions = array('access_logged_in_content', 'view_advisee_advising_session');
     db_query(
-      'INSERT INTO advisor_student (faculty_id, student_id) VALUES (?, ?)',
-      array($facultyId, $studentId)
+      'INSERT INTO advisor_student (faculty_cwid, student_cwid) VALUES (?, ?)',
+      array($facultyCwid, $studentCwid)
     );
     $this->advisorAssignments[] = array(
-      'faculty_id' => $facultyId,
-      'student_id' => $studentId,
+      'faculty_cwid' => $facultyCwid,
+      'student_cwid' => $studentCwid,
     );
-    $this->assertTrue(advise_can_access_view($studentId));
+    $this->assertTrue(advise_can_access_view($studentCwid));
 
     $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
-    $user->cwid = $studentId;
-    $this->assertTrue(advise_can_access_view($studentId));
+    $user->cwid = $studentCwid;
+    $this->assertTrue(advise_can_access_view($studentCwid));
 
-    $user->id = 1;
+    $user->uid = 1;
     $user->permissions = array('access_logged_in_content');
-    $this->assertTrue(advise_can_access_view($studentId));
+    $this->assertTrue(advise_can_access_view($studentCwid));
 
-    $current_student_id = '';
+    $current_student_cwid = '';
     $this->assertFalse(advise_can_access_view(''));
   }
 
@@ -666,28 +666,28 @@ class AdviseTest extends FlightPathTestCase {
    */
   public function testAdvisedCourseCountAppliesSessionAndStudentLifecycleFilters(): void {
     $courseId = random_int(900000000, 999999999);
-    $termId = '202610';
+    $termCode = '202610';
     $scenarios = array(
       array('prefix' => 'ADC_OK_', 'active' => TRUE, 'overrides' => array()),
       array('prefix' => 'ADC_DRAFT_', 'active' => TRUE, 'overrides' => array('is_draft' => 1)),
       array('prefix' => 'ADC_DELETE_', 'active' => TRUE, 'overrides' => array('delete_flag' => 1)),
       array('prefix' => 'ADC_OLD_', 'active' => TRUE, 'overrides' => array('most_recent_session' => 0)),
       array('prefix' => 'ADC_INACTIVE_', 'active' => FALSE, 'overrides' => array()),
-      array('prefix' => 'ADC_TERM_', 'active' => TRUE, 'overrides' => array('term_id' => '202620')),
+      array('prefix' => 'ADC_TERM_', 'active' => TRUE, 'overrides' => array('term_code' => '202620')),
     );
 
     foreach ($scenarios as $scenario) {
-      $studentId = $scenario['prefix'] . uniqid();
-      $this->insertStudentAccount($studentId, $scenario['active']);
+      $studentCwid = $scenario['prefix'] . uniqid();
+      $this->insertStudentAccount($studentCwid, $scenario['active']);
       $sessionId = $this->insertAdvisingSession(array_merge(array(
-        'student_id' => $studentId,
-        'term_id' => $termId,
-        'advising_session_token' => 'count-' . $studentId,
+        'student_cwid' => $studentCwid,
+        'term_code' => $termCode,
+        'advising_session_token' => 'count-' . $studentCwid,
       ), $scenario['overrides']));
       $this->insertAdvisedCourse($sessionId, $courseId);
     }
 
-    $this->assertSame(1, advise_get_count_of_advised_course_for_term($courseId, $termId));
+    $this->assertSame(1, advise_get_count_of_advised_course_for_term($courseId, $termCode));
   }
 
   /**
@@ -696,18 +696,18 @@ class AdviseTest extends FlightPathTestCase {
    */
   public function testAdvisedCourseCountIsUniquePerStudent(): void {
     $courseId = random_int(900000000, 999999999);
-    $termId = '202610';
-    $studentId = 'ADC_DUPLICATE_' . uniqid();
-    $this->insertStudentAccount($studentId);
+    $termCode = '202610';
+    $studentCwid = 'ADC_DUPLICATE_' . uniqid();
+    $this->insertStudentAccount($studentCwid);
     $sessionId = $this->insertAdvisingSession(array(
-      'student_id' => $studentId,
-      'term_id' => $termId,
-      'advising_session_token' => 'count-duplicate-' . $studentId,
+      'student_cwid' => $studentCwid,
+      'term_code' => $termCode,
+      'advising_session_token' => 'count-duplicate-' . $studentCwid,
     ));
     $this->insertAdvisedCourse($sessionId, $courseId);
     $this->insertAdvisedCourse($sessionId, $courseId);
 
-    $this->assertSame(1, advise_get_count_of_advised_course_for_term($courseId, $termId));
+    $this->assertSame(1, advise_get_count_of_advised_course_for_term($courseId, $termCode));
   }
 
   /**
@@ -717,19 +717,19 @@ class AdviseTest extends FlightPathTestCase {
   public function testEnrolledCourseCountUsesDistinctStudentsTermAndActiveCourseRows(): void {
     $courseId = random_int(800000000, 899999999);
     $deletedCourseId = $courseId - 1;
-    $termId = '202610';
+    $termCode = '202610';
     $this->insertCourseRow($courseId);
     $this->insertCourseRow($courseId);
     $this->insertCourseRow($deletedCourseId, TRUE);
 
-    $this->insertStudentCourse('ENROLL_STUDENT_A', $courseId, $termId);
-    $this->insertStudentCourse('ENROLL_STUDENT_A', $courseId, $termId);
-    $this->insertStudentCourse('ENROLL_STUDENT_B', $courseId, $termId);
+    $this->insertStudentCourse('ENROLL_STUDENT_A', $courseId, $termCode);
+    $this->insertStudentCourse('ENROLL_STUDENT_A', $courseId, $termCode);
+    $this->insertStudentCourse('ENROLL_STUDENT_B', $courseId, $termCode);
     $this->insertStudentCourse('ENROLL_OTHER_TERM', $courseId, '202620');
-    $this->insertStudentCourse('ENROLL_DELETED', $deletedCourseId, $termId);
+    $this->insertStudentCourse('ENROLL_DELETED', $deletedCourseId, $termCode);
 
-    $this->assertSame(2, advise_get_count_of_enrolled_course_for_term($courseId, $termId));
-    $this->assertSame(0, advise_get_count_of_enrolled_course_for_term($deletedCourseId, $termId));
+    $this->assertSame(2, advise_get_count_of_enrolled_course_for_term($courseId, $termCode));
+    $this->assertSame(0, advise_get_count_of_enrolled_course_for_term($deletedCourseId, $termCode));
   }
 
   /**
@@ -789,19 +789,19 @@ class AdviseTest extends FlightPathTestCase {
   public function testCronPurgesEnabledFlaggedAdvisingData(): void {
     $marker = 'AC' . substr(sha1(uniqid('', TRUE)), 0, 16);
     $deletedSessionId = $this->insertAdvisingSession(array(
-      'student_id' => $marker,
+      'student_cwid' => $marker,
       'advising_session_token' => 'cleanup-deleted-' . $marker,
       'delete_flag' => 1,
     ));
     $activeSessionId = $this->insertAdvisingSession(array(
-      'student_id' => $marker,
+      'student_cwid' => $marker,
       'advising_session_token' => 'cleanup-active-' . $marker,
       'delete_flag' => 0,
     ));
     $this->insertAdvisedCourse($deletedSessionId, 998001);
-    db_query('INSERT INTO student_substitutions (student_id, delete_flag) VALUES (?, ?)', array($marker, 1));
-    db_query('INSERT INTO student_unassign_group (student_id, delete_flag) VALUES (?, ?)', array($marker, 1));
-    db_query('INSERT INTO student_unassign_transfer_eqv (student_id, delete_flag) VALUES (?, ?)', array($marker, 1));
+    db_query('INSERT INTO student_substitutions (student_cwid, delete_flag) VALUES (?, ?)', array($marker, 1));
+    db_query('INSERT INTO student_unassign_group (student_cwid, delete_flag) VALUES (?, ?)', array($marker, 1));
+    db_query('INSERT INTO student_unassign_transfer_eqv (student_cwid, delete_flag) VALUES (?, ?)', array($marker, 1));
 
     try {
       variable_set('advise_last_run_delete_flag_removal', 0);
@@ -817,14 +817,14 @@ class AdviseTest extends FlightPathTestCase {
       $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM advising_sessions WHERE advising_session_id = ?', array($deletedSessionId)))));
       $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM advised_courses WHERE advising_session_id = ?', array($deletedSessionId)))));
       $this->assertSame(1, intval(db_result(db_query('SELECT COUNT(*) FROM advising_sessions WHERE advising_session_id = ?', array($activeSessionId)))));
-      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM student_substitutions WHERE student_id = ?', array($marker)))));
-      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM student_unassign_group WHERE student_id = ?', array($marker)))));
-      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM student_unassign_transfer_eqv WHERE student_id = ?', array($marker)))));
+      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM student_substitutions WHERE student_cwid = ?', array($marker)))));
+      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM student_unassign_group WHERE student_cwid = ?', array($marker)))));
+      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM student_unassign_transfer_eqv WHERE student_cwid = ?', array($marker)))));
     }
     finally {
-      db_query('DELETE FROM student_substitutions WHERE student_id = ?', array($marker));
-      db_query('DELETE FROM student_unassign_group WHERE student_id = ?', array($marker));
-      db_query('DELETE FROM student_unassign_transfer_eqv WHERE student_id = ?', array($marker));
+      db_query('DELETE FROM student_substitutions WHERE student_cwid = ?', array($marker));
+      db_query('DELETE FROM student_unassign_group WHERE student_cwid = ?', array($marker));
+      db_query('DELETE FROM student_unassign_transfer_eqv WHERE student_cwid = ?', array($marker));
     }
   }
 
@@ -833,21 +833,21 @@ class AdviseTest extends FlightPathTestCase {
    * retains the JavaScript action that applies the selected advising term.
    */
   public function testChangeTermPopupListsConfiguredTermsAndMarksCurrentTerm(): void {
-    global $current_student_id;
-    $currentStudentId = 'TERM_POPUP_' . substr(sha1(uniqid('', TRUE)), 0, 12);
-    $current_student_id = $currentStudentId;
-    $currentTermId = '990001';
-    $nextTermId = '990002';
-    variable_set('available_advising_term_ids', $currentTermId . ',' . $nextTermId);
-    $_REQUEST['advising_term_id'] = $currentTermId;
+    global $current_student_cwid;
+    $currentStudentCwid = 'TERM_POPUP_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    $current_student_cwid = $currentStudentCwid;
+    $currentTermCode = '990001';
+    $nextTermCode = '990002';
+    variable_set('available_advising_term_codes', $currentTermCode . ',' . $nextTermCode);
+    $_REQUEST['advising_term_code'] = $currentTermCode;
 
     $popup = advise_display_popup_change_term();
 
     $visibleText = strip_tags($popup);
-    $this->assertStringContainsString($currentTermId, $visibleText);
-    $this->assertStringContainsString($nextTermId, $visibleText);
+    $this->assertStringContainsString($currentTermCode, $visibleText);
+    $this->assertStringContainsString($nextTermCode, $visibleText);
     $this->assertStringContainsString("class='current-term'", $popup);
-    $expectedAction = 'parent.fpCloseSmallIframeDialog("");parent.changeTerm("' . $nextTermId . '");';
+    $expectedAction = 'parent.fpCloseSmallIframeDialog("");parent.changeTerm("' . $nextTermCode . '");';
     $this->assertStringContainsString(base64_encode($expectedAction), $popup);
   }
 
@@ -856,17 +856,17 @@ class AdviseTest extends FlightPathTestCase {
    * unsafe punctuation is excluded from the JavaScript confirmation action.
    */
   public function testChangeTermPopupSanitizesAppendedParentCallback(): void {
-    global $current_student_id;
-    $current_student_id = 'TERM_APPEND_' . substr(sha1(uniqid('', TRUE)), 0, 12);
-    $termId = '990003';
+    global $current_student_cwid;
+    $current_student_cwid = 'TERM_APPEND_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    $termCode = '990003';
     $appendValue = 'Custom-Callback() <bad>';
-    variable_set('available_advising_term_ids', $termId);
-    $_REQUEST['advising_term_id'] = $termId;
+    variable_set('available_advising_term_codes', $termCode);
+    $_REQUEST['advising_term_code'] = $termCode;
     $_REQUEST['append_parent_function'] = $appendValue;
 
     $popup = advise_display_popup_change_term();
 
-    $expectedAction = 'parent.fpCloseSmallIframeDialog("");parent.changeTerm' . fp_get_machine_readable($appendValue) . '("' . $termId . '");';
+    $expectedAction = 'parent.fpCloseSmallIframeDialog("");parent.changeTerm' . fp_get_machine_readable($appendValue) . '("' . $termCode . '");';
     $this->assertStringContainsString(base64_encode($expectedAction), $popup);
     $this->assertStringNotContainsString($appendValue, $popup);
   }
@@ -877,29 +877,29 @@ class AdviseTest extends FlightPathTestCase {
    */
   public function testAdvisingSessionAccessCallbackChecksRecordOwnership(): void {
     global $user;
-    $studentId = 'ASA_STUDENT_' . uniqid();
-    $sessionId = $this->insertAdvisingSession(array('student_id' => $studentId));
+    $studentCwid = 'ASA_STUDENT_' . uniqid();
+    $sessionId = $this->insertAdvisingSession(array('student_cwid' => $studentCwid));
     $_REQUEST['advising_session_id'] = $sessionId;
 
-    $user->id = 2;
+    $user->uid = 2;
     $user->cwid = 'ASA_OTHER';
     $user->permissions = array();
     $this->assertFalse(advise_user_can_view_advising_session_access_callback());
 
     $user->permissions = array('view_own_advising_session');
-    $user->cwid = $studentId;
+    $user->cwid = $studentCwid;
     $this->assertTrue(advise_user_can_view_advising_session_access_callback());
 
-    $facultyId = 'ASA_FAC_' . uniqid();
-    $user->cwid = $facultyId;
+    $facultyCwid = 'ASA_FAC_' . uniqid();
+    $user->cwid = $facultyCwid;
     $user->permissions = array('view_advisee_advising_session');
     db_query(
-      'INSERT INTO advisor_student (faculty_id, student_id) VALUES (?, ?)',
-      array($facultyId, $studentId)
+      'INSERT INTO advisor_student (faculty_cwid, student_cwid) VALUES (?, ?)',
+      array($facultyCwid, $studentCwid)
     );
     $this->advisorAssignments[] = array(
-      'faculty_id' => $facultyId,
-      'student_id' => $studentId,
+      'faculty_cwid' => $facultyCwid,
+      'student_cwid' => $studentCwid,
     );
     $this->assertTrue(advise_user_can_view_advising_session_access_callback());
 
@@ -915,23 +915,23 @@ class AdviseTest extends FlightPathTestCase {
    * logged-in student's identity in every request and session location.
    */
   public function testInitFallsBackToLoggedInStudentWhenAccessIsDenied(): void {
-    global $user, $current_student_id;
-    $user->id = 2;
+    global $user, $current_student_cwid;
+    $user->uid = 2;
     $user->cwid = 'INIT_OWN_STUDENT';
     $user->is_student = 1;
     $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
-    $_REQUEST['current_student_id'] = 'INIT_OTHER_STUDENT';
-    $_GET['current_student_id'] = 'INIT_OTHER_STUDENT';
-    $_POST['current_student_id'] = 'INIT_OTHER_STUDENT';
+    $_REQUEST['current_student_cwid'] = 'INIT_OTHER_STUDENT';
+    $_GET['current_student_cwid'] = 'INIT_OTHER_STUDENT';
+    $_POST['current_student_cwid'] = 'INIT_OTHER_STUDENT';
 
     advise_init();
 
-    $this->assertSame('INIT_OWN_STUDENT', $current_student_id);
-    $this->assertSame('INIT_OWN_STUDENT', $_REQUEST['current_student_id']);
-    $this->assertSame('INIT_OWN_STUDENT', $_GET['current_student_id']);
-    $this->assertSame('INIT_OWN_STUDENT', $_POST['current_student_id']);
-    $this->assertSame('INIT_OWN_STUDENT', $_SESSION['current_student_id']);
-    $this->assertSame('INIT_OWN_STUDENT', $_REQUEST['advising_student_id']);
+    $this->assertSame('INIT_OWN_STUDENT', $current_student_cwid);
+    $this->assertSame('INIT_OWN_STUDENT', $_REQUEST['current_student_cwid']);
+    $this->assertSame('INIT_OWN_STUDENT', $_GET['current_student_cwid']);
+    $this->assertSame('INIT_OWN_STUDENT', $_POST['current_student_cwid']);
+    $this->assertSame('INIT_OWN_STUDENT', $_SESSION['current_student_cwid']);
+    $this->assertSame('INIT_OWN_STUDENT', $_REQUEST['advising_student_cwid']);
     $this->assertSame('yes', $_REQUEST['advising_load_active']);
   }
 
@@ -940,24 +940,24 @@ class AdviseTest extends FlightPathTestCase {
    * request, session, or advising globals after access enforcement runs.
    */
   public function testInitClearsUnauthorizedStudentForNonStudentUser(): void {
-    global $user, $current_student_id;
-    $user->id = 2;
+    global $user, $current_student_cwid;
+    $user->uid = 2;
     $user->cwid = 'INIT_UNAUTHORIZED_STAFF';
     $user->is_student = 0;
     $user->permissions = array('access_logged_in_content');
-    $_REQUEST['current_student_id'] = 'INIT_PROTECTED_STUDENT';
-    $_GET['current_student_id'] = 'INIT_PROTECTED_STUDENT';
-    $_POST['current_student_id'] = 'INIT_PROTECTED_STUDENT';
+    $_REQUEST['current_student_cwid'] = 'INIT_PROTECTED_STUDENT';
+    $_GET['current_student_cwid'] = 'INIT_PROTECTED_STUDENT';
+    $_POST['current_student_cwid'] = 'INIT_PROTECTED_STUDENT';
 
     advise_init();
 
-    $this->assertSame('', $current_student_id);
-    $this->assertSame('', $_REQUEST['current_student_id']);
-    $this->assertSame('', $_GET['current_student_id']);
-    $this->assertSame('', $_POST['current_student_id']);
-    $this->assertSame('', $_SESSION['current_student_id']);
-    $this->assertSame('', $_REQUEST['advising_student_id']);
-    $this->assertSame('', $GLOBALS['fp_advising']['advising_student_id']);
+    $this->assertSame('', $current_student_cwid);
+    $this->assertSame('', $_REQUEST['current_student_cwid']);
+    $this->assertSame('', $_GET['current_student_cwid']);
+    $this->assertSame('', $_POST['current_student_cwid']);
+    $this->assertSame('', $_SESSION['current_student_cwid']);
+    $this->assertSame('', $_REQUEST['advising_student_cwid']);
+    $this->assertSame('', $GLOBALS['fp_advising']['advising_student_cwid']);
     $this->assertSame('yes', $_REQUEST['advising_load_active']);
   }
 
@@ -966,17 +966,17 @@ class AdviseTest extends FlightPathTestCase {
    * current user has permission to view any advising session.
    */
   public function testInitPreservesRequestedStudentWhenAccessIsAllowed(): void {
-    global $user, $current_student_id;
-    $user->id = 2;
+    global $user, $current_student_cwid;
+    $user->uid = 2;
     $user->cwid = 'INIT_ADVISOR';
     $user->is_student = 0;
     $user->permissions = array('access_logged_in_content', 'view_any_advising_session');
-    $_REQUEST['current_student_id'] = 'INIT_ALLOWED_STUDENT';
+    $_REQUEST['current_student_cwid'] = 'INIT_ALLOWED_STUDENT';
 
     advise_init();
 
-    $this->assertSame('INIT_ALLOWED_STUDENT', $current_student_id);
-    $this->assertSame('INIT_ALLOWED_STUDENT', $_REQUEST['current_student_id']);
+    $this->assertSame('INIT_ALLOWED_STUDENT', $current_student_cwid);
+    $this->assertSame('INIT_ALLOWED_STUDENT', $_REQUEST['current_student_cwid']);
     $this->assertArrayNotHasKey('advising_load_active', $_REQUEST);
   }
 
@@ -985,16 +985,16 @@ class AdviseTest extends FlightPathTestCase {
    * session keys while draft mode controls the degree-data source.
    */
   public function testAdvisingVariablesUseRequestValuesAndStudentScopedSessionKeys(): void {
-    $studentId = 'VARS_REQUEST_STUDENT';
+    $studentCwid = 'VARS_REQUEST_STUDENT';
     $_SESSION['fp_draft_mode'] = 'yes';
     $_REQUEST = array(
-      'current_student_id' => $studentId,
-      'advising_student_id' => $studentId,
+      'current_student_cwid' => $studentCwid,
+      'advising_student_cwid' => $studentCwid,
       'advising_load_active' => 'yes',
       'advising_what_if' => 'yes',
       'advising_major_code' => 'MATH',
       'advising_track_degree_ids' => '101,102',
-      'advising_term_id' => '202610',
+      'advising_term_code' => '202610',
       'what_if_major_code' => 'PHYS',
       'what_if_catalog_year' => '2025',
       'what_if_track_degree_ids' => '201,202',
@@ -1005,16 +1005,16 @@ class AdviseTest extends FlightPathTestCase {
 
     advise_init_advising_variables();
 
-    $this->assertSame($studentId, $GLOBALS['fp_advising']['current_student_id']);
+    $this->assertSame($studentCwid, $GLOBALS['fp_advising']['current_student_cwid']);
     $this->assertSame('MATH', $GLOBALS['fp_advising']['advising_major_code']);
-    $this->assertSame('202610', $GLOBALS['fp_advising']['advising_term_id']);
+    $this->assertSame('202610', $GLOBALS['fp_advising']['advising_term_code']);
     $this->assertSame('yes', $GLOBALS['fp_advising']['advising_what_if']);
     $this->assertSame('PHYS', $GLOBALS['fp_advising']['what_if_major_code']);
     $this->assertSame('no', $GLOBALS['fp_advising']['load_from_cache']);
     $this->assertSame('type', $GLOBALS['fp_advising']['advising_view']);
     $this->assertTrue($GLOBALS['fp_advising']['bool_use_draft']);
-    $this->assertSame('202610', $_SESSION['advising_term_id' . $studentId]);
-    $this->assertSame('PHYS', $_SESSION['what_if_major_code' . $studentId]);
+    $this->assertSame('202610', $_SESSION['advising_term_code' . $studentCwid]);
+    $this->assertSame('PHYS', $_SESSION['what_if_major_code' . $studentCwid]);
   }
 
   /**
@@ -1022,24 +1022,24 @@ class AdviseTest extends FlightPathTestCase {
    * session state without loading a different student's advising choices.
    */
   public function testAdvisingVariablesFallBackToStudentScopedSessionValues(): void {
-    $studentId = 'VARS_SESSION_STUDENT';
-    $_SESSION['advising_student_id' . $studentId] = $studentId;
-    $_SESSION['advising_major_code' . $studentId] = 'BIOL';
-    $_SESSION['advising_track_degree_ids' . $studentId] = '301';
-    $_SESSION['advising_term_id' . $studentId] = '202620';
-    $_SESSION['advising_what_if' . $studentId] = 'yes';
-    $_SESSION['what_if_major_code' . $studentId] = 'CHEM';
-    $_SESSION['what_if_catalog_year' . $studentId] = '2024';
-    $_SESSION['what_if_track_degree_ids' . $studentId] = '401';
-    $_SESSION['advising_view' . $studentId] = 'year';
-    $_REQUEST = array('current_student_id' => $studentId);
+    $studentCwid = 'VARS_SESSION_STUDENT';
+    $_SESSION['advising_student_cwid' . $studentCwid] = $studentCwid;
+    $_SESSION['advising_major_code' . $studentCwid] = 'BIOL';
+    $_SESSION['advising_track_degree_ids' . $studentCwid] = '301';
+    $_SESSION['advising_term_code' . $studentCwid] = '202620';
+    $_SESSION['advising_what_if' . $studentCwid] = 'yes';
+    $_SESSION['what_if_major_code' . $studentCwid] = 'CHEM';
+    $_SESSION['what_if_catalog_year' . $studentCwid] = '2024';
+    $_SESSION['what_if_track_degree_ids' . $studentCwid] = '401';
+    $_SESSION['advising_view' . $studentCwid] = 'year';
+    $_REQUEST = array('current_student_cwid' => $studentCwid);
 
     advise_init_advising_variables();
 
-    $this->assertSame($studentId, $GLOBALS['fp_advising']['advising_student_id']);
+    $this->assertSame($studentCwid, $GLOBALS['fp_advising']['advising_student_cwid']);
     $this->assertSame('BIOL', $GLOBALS['fp_advising']['advising_major_code']);
     $this->assertSame('301', $GLOBALS['fp_advising']['advising_track_degree_ids']);
-    $this->assertSame('202620', $GLOBALS['fp_advising']['advising_term_id']);
+    $this->assertSame('202620', $GLOBALS['fp_advising']['advising_term_code']);
     $this->assertSame('yes', $GLOBALS['fp_advising']['advising_what_if']);
     $this->assertSame('CHEM', $GLOBALS['fp_advising']['what_if_major_code']);
     $this->assertSame('2024', $GLOBALS['fp_advising']['what_if_catalog_year']);
@@ -1054,13 +1054,13 @@ class AdviseTest extends FlightPathTestCase {
    * retaining the student's submitted values in their namespaced session keys.
    */
   public function testAdvisingVariablesCanIgnoreWhatIfState(): void {
-    $studentId = 'VARS_IGNORE_STUDENT';
+    $studentCwid = 'VARS_IGNORE_STUDENT';
     $_REQUEST = array(
-      'current_student_id' => $studentId,
-      'advising_student_id' => $studentId,
+      'current_student_cwid' => $studentCwid,
+      'advising_student_cwid' => $studentCwid,
       'advising_major_code' => 'MATH',
       'advising_track_degree_ids' => '101',
-      'advising_term_id' => '202610',
+      'advising_term_code' => '202610',
       'advising_what_if' => 'yes',
       'what_if_major_code' => 'PHYS',
       'what_if_catalog_year' => '2025',
@@ -1073,8 +1073,8 @@ class AdviseTest extends FlightPathTestCase {
     $this->assertSame('', $GLOBALS['fp_advising']['what_if_major_code']);
     $this->assertSame('', $GLOBALS['fp_advising']['what_if_catalog_year']);
     $this->assertSame('', $GLOBALS['fp_advising']['what_if_track_degree_ids']);
-    $this->assertSame('yes', $_SESSION['advising_what_if' . $studentId]);
-    $this->assertSame('PHYS', $_SESSION['what_if_major_code' . $studentId]);
+    $this->assertSame('yes', $_SESSION['advising_what_if' . $studentCwid]);
+    $this->assertSame('PHYS', $_SESSION['what_if_major_code' . $studentCwid]);
   }
 
   /**
@@ -1086,24 +1086,24 @@ class AdviseTest extends FlightPathTestCase {
   public function testStudentCannotChooseDegreesOrTracksEvenForTheSession(): void {
     global $user;
 
-    $studentId = '999999999';
+    $studentCwid = '999999999';
     $originalUser = $user;
 
     try {
       $user = (object) array(
-        'id' => 987658,
-        'cwid' => $studentId,
+        'uid' => 987658,
+        'cwid' => $studentCwid,
         'name' => 'phpunit_track_student',
         'is_student' => TRUE,
         'is_faculty' => FALSE,
         'permissions' => array('access_logged_in_content'),
       );
 
-      $_SESSION['advising_major_code' . $studentId] = 'BIOL';
-      $_SESSION['advising_track_degree_ids' . $studentId] = '301';
-      $_SESSION['advising_update_student_settings_flag' . $studentId] = '1';
+      $_SESSION['advising_major_code' . $studentCwid] = 'BIOL';
+      $_SESSION['advising_track_degree_ids' . $studentCwid] = '301';
+      $_SESSION['advising_update_student_settings_flag' . $studentCwid] = '1';
       $_REQUEST = array(
-        'current_student_id' => $studentId,
+        'current_student_cwid' => $studentCwid,
         'advising_major_code' => 'ENGL',
         'advising_track_degree_ids' => '742224',
         'advising_update_student_settings_flag' => '1',
@@ -1116,15 +1116,15 @@ class AdviseTest extends FlightPathTestCase {
       $this->assertSame('COSC', $GLOBALS['fp_advising']['advising_major_code']);
       $this->assertSame('', $GLOBALS['fp_advising']['advising_track_degree_ids']);
       $this->assertSame('', $GLOBALS['fp_advising']['advising_update_student_settings_flag']);
-      $this->assertSame('COSC', $_SESSION['advising_major_code' . $studentId]);
-      $this->assertSame('', $_SESSION['advising_track_degree_ids' . $studentId]);
+      $this->assertSame('COSC', $_SESSION['advising_major_code' . $studentCwid]);
+      $this->assertSame('', $_SESSION['advising_track_degree_ids' . $studentCwid]);
       $this->assertSame('PHYS', $GLOBALS['fp_advising']['what_if_major_code']);
       $this->assertSame('201', $GLOBALS['fp_advising']['what_if_track_degree_ids']);
 
       // An advisor viewing the same student may still preview other tracks.
       $user = $originalUser;
       $_REQUEST = array(
-        'current_student_id' => $studentId,
+        'current_student_cwid' => $studentCwid,
         'advising_major_code' => 'ENGL',
         'advising_track_degree_ids' => '742224',
       );
@@ -1136,7 +1136,7 @@ class AdviseTest extends FlightPathTestCase {
     }
     finally {
       $user = $originalUser;
-      unset($_SESSION['advising_major_code' . $studentId], $_SESSION['advising_track_degree_ids' . $studentId], $_SESSION['advising_update_student_settings_flag' . $studentId]);
+      unset($_SESSION['advising_major_code' . $studentCwid], $_SESSION['advising_track_degree_ids' . $studentCwid], $_SESSION['advising_update_student_settings_flag' . $studentCwid]);
     }
   }
 
@@ -1145,11 +1145,11 @@ class AdviseTest extends FlightPathTestCase {
    * default and persists it in the current student's scoped session state.
    */
   public function testAdvisingVariablesUseConfiguredDefaultTerm(): void {
-    $studentId = 'VARS_DEFAULT_TERM_' . substr(sha1(uniqid('', TRUE)), 0, 10);
-    variable_set('advising_term_id', '990401');
+    $studentCwid = 'VARS_DEFAULT_TERM_' . substr(sha1(uniqid('', TRUE)), 0, 10);
+    variable_set('advising_term_code', '990401');
     $_REQUEST = array(
-      'current_student_id' => $studentId,
-      'advising_student_id' => $studentId,
+      'current_student_cwid' => $studentCwid,
+      'advising_student_cwid' => $studentCwid,
       'advising_major_code' => 'HIST',
       'advising_track_degree_ids' => '501',
       'advising_what_if' => 'no',
@@ -1160,8 +1160,8 @@ class AdviseTest extends FlightPathTestCase {
 
     advise_init_advising_variables();
 
-    $this->assertSame('990401', $GLOBALS['fp_advising']['advising_term_id']);
-    $this->assertSame('990401', $_SESSION['advising_term_id' . $studentId]);
+    $this->assertSame('990401', $GLOBALS['fp_advising']['advising_term_code']);
+    $this->assertSame('990401', $_SESSION['advising_term_code' . $studentCwid]);
     $this->assertSame('', $GLOBALS['fp_advising']['advising_load_active']);
     $this->assertSame('yes', $GLOBALS['fp_advising']['load_from_cache']);
   }
@@ -1173,7 +1173,7 @@ class AdviseTest extends FlightPathTestCase {
   public function testWhatIfValidationRequiresTopLevelDegree(): void {
     $formState = array('values' => array(
       'catalog_year' => 2024,
-      'current_student_id' => 'WHATIF_STUDENT',
+      'current_student_cwid' => 'WHATIF_STUDENT',
     ));
 
     advise_what_if_selection_form_validate(array(), $formState);
@@ -1194,7 +1194,7 @@ class AdviseTest extends FlightPathTestCase {
     $fieldName = 'L3__sel__concentration__for__MATH__xx';
     $formState = array('values' => array(
       'catalog_year' => 2024,
-      'current_student_id' => 'WHATIF_STUDENT',
+      'current_student_cwid' => 'WHATIF_STUDENT',
       'select_level_1_degrees' => array('MATH' => 'MATH'),
       $fieldName => array(),
       'L3__ops__concentration__for__MATH__xx' => '1~2',
@@ -1218,7 +1218,7 @@ class AdviseTest extends FlightPathTestCase {
     variable_set('max_allowed_selections_in_what_if', 2);
     $formState = array('values' => array(
       'catalog_year' => 2024,
-      'current_student_id' => 'WHATIF_STUDENT',
+      'current_student_cwid' => 'WHATIF_STUDENT',
       'select_level_1_degrees' => array('MATH' => 'MATH'),
       'L3__sel__concentration__for__MATH__xx' => array(
         'MATH|_DATA' => 'MATH|_DATA',
@@ -1245,7 +1245,7 @@ class AdviseTest extends FlightPathTestCase {
     variable_set('max_allowed_selections_in_what_if', 3);
     $formState = array('values' => array(
       'catalog_year' => 2024,
-      'current_student_id' => 'WHATIF_STUDENT',
+      'current_student_cwid' => 'WHATIF_STUDENT',
       'select_level_1_degrees' => array('MATH' => 'MATH'),
       'L3__sel__concentration__for__MATH__xx' => 'MATH|_DATA',
       'L3__ops__concentration__for__MATH__xx' => '1~1',
@@ -1264,7 +1264,7 @@ class AdviseTest extends FlightPathTestCase {
     variable_set('max_allowed_selections_in_what_if', 5);
     $formState = array('values' => array(
       'catalog_year' => 2024,
-      'current_student_id' => 'WHATIF_STUDENT',
+      'current_student_cwid' => 'WHATIF_STUDENT',
       'select_level_1_degrees' => array('MATH' => 'MATH'),
       'L3__sel__concentration__for__MATH__xx' => array(
         'MATH|_DATA' => 'MATH|_DATA',
@@ -1291,16 +1291,16 @@ class AdviseTest extends FlightPathTestCase {
   }
 
   /**
-   * Ensures the legacy advising_student_id request can establish student context
-   * when current_student_id is absent, preserving older advising links.
+   * Ensures the legacy advising_student_cwid request can establish student context
+   * when current_student_cwid is absent, preserving older advising links.
    */
-  public function testAdvisingVariablesFallBackToRequestedAdvisingStudentId(): void {
-    $studentId = 'VARS_LEGACY_STUDENT';
+  public function testAdvisingVariablesFallBackToRequestedAdvisingStudentCwid(): void {
+    $studentCwid = 'VARS_LEGACY_STUDENT';
     $_REQUEST = array(
-      'advising_student_id' => $studentId,
+      'advising_student_cwid' => $studentCwid,
       'advising_major_code' => 'HIST',
       'advising_track_degree_ids' => '501',
-      'advising_term_id' => '202630',
+      'advising_term_code' => '202630',
       'advising_what_if' => 'no',
       'what_if_major_code' => 'none',
       'what_if_catalog_year' => '2025',
@@ -1309,10 +1309,10 @@ class AdviseTest extends FlightPathTestCase {
 
     advise_init_advising_variables();
 
-    $this->assertSame($studentId, $GLOBALS['fp_advising']['current_student_id']);
-    $this->assertSame($studentId, $GLOBALS['fp_advising']['advising_student_id']);
-    $this->assertSame('HIST', $_SESSION['advising_major_code' . $studentId]);
-    $this->assertSame('202630', $_SESSION['advising_term_id' . $studentId]);
+    $this->assertSame($studentCwid, $GLOBALS['fp_advising']['current_student_cwid']);
+    $this->assertSame($studentCwid, $GLOBALS['fp_advising']['advising_student_cwid']);
+    $this->assertSame('HIST', $_SESSION['advising_major_code' . $studentCwid]);
+    $this->assertSame('202630', $_SESSION['advising_term_code' . $studentCwid]);
   }
 
   /**
@@ -1320,13 +1320,13 @@ class AdviseTest extends FlightPathTestCase {
    * before advising state is consumed by degree-plan loaders.
    */
   public function testAdvisingVariablesNormalizeNoneSelections(): void {
-    $studentId = 'VARS_NONE_STUDENT';
+    $studentCwid = 'VARS_NONE_STUDENT';
     $_REQUEST = array(
-      'current_student_id' => $studentId,
-      'advising_student_id' => $studentId,
+      'current_student_cwid' => $studentCwid,
+      'advising_student_cwid' => $studentCwid,
       'advising_major_code' => 'HIST',
       'advising_track_degree_ids' => 'none',
-      'advising_term_id' => '202630',
+      'advising_term_code' => '202630',
       'advising_what_if' => 'yes',
       'what_if_major_code' => 'none',
       'what_if_catalog_year' => '2025',
@@ -1338,9 +1338,9 @@ class AdviseTest extends FlightPathTestCase {
     $this->assertSame('', $GLOBALS['fp_advising']['advising_track_degree_ids']);
     $this->assertSame('', $GLOBALS['fp_advising']['what_if_major_code']);
     $this->assertSame('', $GLOBALS['fp_advising']['what_if_track_degree_ids']);
-    $this->assertSame('', $_SESSION['advising_track_degree_ids' . $studentId]);
-    $this->assertSame('', $_SESSION['what_if_major_code' . $studentId]);
-    $this->assertSame('', $_SESSION['what_if_track_degree_ids' . $studentId]);
+    $this->assertSame('', $_SESSION['advising_track_degree_ids' . $studentCwid]);
+    $this->assertSame('', $_SESSION['what_if_major_code' . $studentCwid]);
+    $this->assertSame('', $_SESSION['what_if_track_degree_ids' . $studentCwid]);
   }
 
   /**
@@ -1363,7 +1363,7 @@ class AdviseTest extends FlightPathTestCase {
     $fieldName = 'L3__sel__concentration__for__MATH__xx';
     $formState = array('values' => array(
       'catalog_year' => 2024,
-      'current_student_id' => 'WHATIF_STUDENT',
+      'current_student_cwid' => 'WHATIF_STUDENT',
       'select_level_1_degrees' => array('MATH' => 'MATH'),
       $fieldName => array(
         'MATH|_ONE' => 'MATH|_ONE',
@@ -1391,7 +1391,7 @@ class AdviseTest extends FlightPathTestCase {
     variable_set('max_allowed_selections_in_what_if', 5);
     $formState = array('values' => array(
       'catalog_year' => 2024,
-      'current_student_id' => 'WHATIF_STUDENT',
+      'current_student_cwid' => 'WHATIF_STUDENT',
       'select_level_1_degrees' => array('MATH' => 'MATH'),
       'L3__sel__concentration__for__BIOL__xx' => array(),
       'L3__ops__concentration__for__BIOL__xx' => '2~2',
@@ -1410,7 +1410,7 @@ class AdviseTest extends FlightPathTestCase {
     variable_set('max_allowed_selections_in_what_if', 5);
     $formState = array('values' => array(
       'catalog_year' => 2024,
-      'current_student_id' => 'WHATIF_STUDENT',
+      'current_student_cwid' => 'WHATIF_STUDENT',
       'select_level_1_degrees' => array('MATH' => 'MATH'),
       'L3__sel__concentration__for__MATH__xx' => array(
         'MATH|_DATA' => 'MATH|_DATA',
@@ -1437,7 +1437,7 @@ class AdviseTest extends FlightPathTestCase {
     $GLOBALS['fp_advising']['bool_use_draft'] = FALSE;
     $formState = array('values' => array(
       'catalog_year' => 2024,
-      'current_student_id' => 'WHATIF_STUDENT',
+      'current_student_cwid' => 'WHATIF_STUDENT',
       'select_level_1_degrees' => array(
         $dynamicCode => $dynamicCode,
         $staticCode => $staticCode,
@@ -1463,14 +1463,14 @@ class AdviseTest extends FlightPathTestCase {
    * saved advising sessions nor visible advising comments.
    */
   public function testHistoryDisplaysEmptyStatesForStudentWithoutHistory(): void {
-    global $current_student_id;
+    global $current_student_cwid;
     if (!function_exists('comments_get_comments')) {
       require_once __DIR__ . '/../../modules/comments/comments.module';
     }
     if (!function_exists('advise_display_history')) {
       require_once __DIR__ . '/../../modules/advise/advise.history.inc';
     }
-    $current_student_id = 'HISTORY_EMPTY_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    $current_student_cwid = 'HISTORY_EMPTY_' . substr(sha1(uniqid('', TRUE)), 0, 12);
 
     $history = advise_display_history();
 
@@ -1485,38 +1485,38 @@ class AdviseTest extends FlightPathTestCase {
    * see only completed advising records that remain part of their history.
    */
   public function testHistoryExcludesDraftEmptyAndDeletedSessions(): void {
-    global $current_student_id;
+    global $current_student_cwid;
     if (!function_exists('comments_get_comments')) {
       require_once __DIR__ . '/../../modules/comments/comments.module';
     }
     if (!function_exists('advise_display_history')) {
       require_once __DIR__ . '/../../modules/advise/advise.history.inc';
     }
-    $current_student_id = 'HISTORY_FILTER_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    $current_student_cwid = 'HISTORY_FILTER_' . substr(sha1(uniqid('', TRUE)), 0, 12);
     $activeTerm = '990101';
     $draftTerm = '990102';
     $emptyTerm = '990103';
     $deletedTerm = '990104';
     $this->insertAdvisingSession(array(
-      'student_id' => $current_student_id,
-      'term_id' => $activeTerm,
+      'student_cwid' => $current_student_cwid,
+      'term_code' => $activeTerm,
       'advising_session_token' => 'history-active-' . uniqid(),
     ));
     $this->insertAdvisingSession(array(
-      'student_id' => $current_student_id,
-      'term_id' => $draftTerm,
+      'student_cwid' => $current_student_cwid,
+      'term_code' => $draftTerm,
       'is_draft' => 1,
       'advising_session_token' => 'history-draft-' . uniqid(),
     ));
     $this->insertAdvisingSession(array(
-      'student_id' => $current_student_id,
-      'term_id' => $emptyTerm,
+      'student_cwid' => $current_student_cwid,
+      'term_code' => $emptyTerm,
       'is_empty' => 1,
       'advising_session_token' => 'history-empty-' . uniqid(),
     ));
     $this->insertAdvisingSession(array(
-      'student_id' => $current_student_id,
-      'term_id' => $deletedTerm,
+      'student_cwid' => $current_student_cwid,
+      'term_code' => $deletedTerm,
       'delete_flag' => 1,
       'advising_session_token' => 'history-deleted-' . uniqid(),
     ));
@@ -1539,15 +1539,15 @@ class AdviseTest extends FlightPathTestCase {
     if (!function_exists('advise_get_just_saved_session_ids')) {
       require_once __DIR__ . '/../../modules/advise/advise.history.inc';
     }
-    $studentId = 'JUST_SAVED_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    $studentCwid = 'JUST_SAVED_' . substr(sha1(uniqid('', TRUE)), 0, 12);
     $own = $this->insertAdvisingSession(array(
-      'student_id' => $studentId,
-      'term_id' => '990201',
+      'student_cwid' => $studentCwid,
+      'term_code' => '990201',
       'advising_session_token' => 'just-saved-' . uniqid(),
     ));
     $other = $this->insertAdvisingSession(array(
-      'student_id' => $studentId . '_OTHER',
-      'term_id' => '990202',
+      'student_cwid' => $studentCwid . '_OTHER',
+      'term_code' => '990202',
       'advising_session_token' => 'just-saved-other-' . uniqid(),
     ));
 
@@ -1560,11 +1560,11 @@ class AdviseTest extends FlightPathTestCase {
         '990205' => 'abc',
         '990206' => 2147480000,
       ));
-      $this->assertSame(array('990201' => $own), advise_get_just_saved_session_ids($studentId));
+      $this->assertSame(array('990201' => $own), advise_get_just_saved_session_ids($studentCwid));
 
       // Ids may arrive as strings.
       $_REQUEST['adv_id_array_json'] = json_encode(array('990201' => (string) $own));
-      $this->assertSame(array('990201' => $own), advise_get_just_saved_session_ids($studentId));
+      $this->assertSame(array('990201' => $own), advise_get_just_saved_session_ids($studentCwid));
 
       // Anything which is not a JSON list of ids is ignored.
       $bad = array(
@@ -1576,11 +1576,11 @@ class AdviseTest extends FlightPathTestCase {
       );
       foreach ($bad as $value) {
         $_REQUEST['adv_id_array_json'] = $value;
-        $this->assertSame(array(), advise_get_just_saved_session_ids($studentId));
+        $this->assertSame(array(), advise_get_just_saved_session_ids($studentCwid));
       }
 
       unset($_REQUEST['adv_id_array_json']);
-      $this->assertSame(array(), advise_get_just_saved_session_ids($studentId));
+      $this->assertSame(array(), advise_get_just_saved_session_ids($studentCwid));
     }
     finally {
       unset($_REQUEST['adv_id_array_json']);
@@ -1592,25 +1592,25 @@ class AdviseTest extends FlightPathTestCase {
    * combined-summary link while still listing each individual advised term.
    */
   public function testHistoryGroupsMultiTermAdvisingSessions(): void {
-    global $current_student_id;
+    global $current_student_cwid;
     if (!function_exists('comments_get_comments')) {
       require_once __DIR__ . '/../../modules/comments/comments.module';
     }
     if (!function_exists('advise_display_history')) {
       require_once __DIR__ . '/../../modules/advise/advise.history.inc';
     }
-    $current_student_id = 'HISTORY_GROUP_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    $current_student_cwid = 'HISTORY_GROUP_' . substr(sha1(uniqid('', TRUE)), 0, 12);
     $token = 'history-group-' . uniqid();
     $earlierTerm = '990201';
     $laterTerm = '990202';
     $this->insertAdvisingSession(array(
-      'student_id' => $current_student_id,
-      'term_id' => $earlierTerm,
+      'student_cwid' => $current_student_cwid,
+      'term_code' => $earlierTerm,
       'advising_session_token' => $token,
     ));
     $this->insertAdvisingSession(array(
-      'student_id' => $current_student_id,
-      'term_id' => $laterTerm,
+      'student_cwid' => $current_student_cwid,
+      'term_code' => $laterTerm,
       'advising_session_token' => $token,
     ));
 
@@ -1631,15 +1631,15 @@ class AdviseTest extends FlightPathTestCase {
     if (!function_exists('advise_popup_display_summary')) {
       require_once __DIR__ . '/../../modules/advise/advise.history.inc';
     }
-    $studentId = 'SUMMARY_STUDENT_' . substr(sha1(uniqid('', TRUE)), 0, 10);
+    $studentCwid = 'SUMMARY_STUDENT_' . substr(sha1(uniqid('', TRUE)), 0, 10);
     $majorCode = 'SUMMARY' . substr(sha1(uniqid('', TRUE)), 0, 10);
     $degreeId = $this->insertDegreeRow($majorCode, TRUE);
-    $this->insertStudentAccount($studentId);
+    $this->insertStudentAccount($studentCwid);
     $sessionId = $this->insertAdvisingSession(array(
-      'student_id' => $studentId,
+      'student_cwid' => $studentCwid,
       'degree_id' => $degreeId,
       'major_code_csv' => $majorCode,
-      'term_id' => '990301',
+      'term_code' => '990301',
       'advising_session_token' => 'summary-' . uniqid(),
     ));
 
@@ -1649,7 +1649,7 @@ class AdviseTest extends FlightPathTestCase {
     $this->assertStringContainsString('Alternate Courses', strip_tags($html));
     $this->assertStringContainsString("class='summary-advised-courses'", $html);
     $this->assertStringContainsString('Advising Summary for', $plainText);
-    $this->assertStringContainsString($studentId, $plainText);
+    $this->assertStringContainsString($studentCwid, $plainText);
     $this->assertStringContainsString('Total advised hours: 0', $plainText);
   }
 
@@ -1661,24 +1661,24 @@ class AdviseTest extends FlightPathTestCase {
     if (!function_exists('advise_popup_display_summary')) {
       require_once __DIR__ . '/../../modules/advise/advise.history.inc';
     }
-    $studentId = 'SUMMARY_GROUP_' . substr(sha1(uniqid('', TRUE)), 0, 10);
+    $studentCwid = 'SUMMARY_GROUP_' . substr(sha1(uniqid('', TRUE)), 0, 10);
     $majorCode = 'SUMMARYGROUP' . substr(sha1(uniqid('', TRUE)), 0, 10);
     $degreeId = $this->insertDegreeRow($majorCode, TRUE);
-    $this->insertStudentAccount($studentId);
+    $this->insertStudentAccount($studentCwid);
     $firstTerm = '990302';
     $secondTerm = '990303';
     $firstSessionId = $this->insertAdvisingSession(array(
-      'student_id' => $studentId,
+      'student_cwid' => $studentCwid,
       'degree_id' => $degreeId,
       'major_code_csv' => $majorCode,
-      'term_id' => $firstTerm,
+      'term_code' => $firstTerm,
       'advising_session_token' => 'summary-group-' . uniqid(),
     ));
     $secondSessionId = $this->insertAdvisingSession(array(
-      'student_id' => $studentId,
+      'student_cwid' => $studentCwid,
       'degree_id' => $degreeId,
       'major_code_csv' => $majorCode,
-      'term_id' => $secondTerm,
+      'term_code' => $secondTerm,
       'advising_session_token' => 'summary-group-' . uniqid(),
     ));
 
@@ -1701,14 +1701,14 @@ class AdviseTest extends FlightPathTestCase {
    * them when callers explicitly request a mixed undergraduate/graduate list.
    */
   public function testWhatIfSelectionFormCanIncludeGraduateDegrees(): void {
-    global $current_student_id, $screen;
+    global $current_student_cwid, $screen;
     $undergradCode = 'WIFUG' . substr(sha1(uniqid('', TRUE)), 0, 10);
     $graduateCode = 'WIFGR' . substr(sha1(uniqid('', TRUE)), 0, 10);
     $levelOneClasses = fp_get_degree_classifications()['levels'][1];
     $degreeClass = array_key_first($levelOneClasses);
     $this->insertDegreeRow($undergradCode, TRUE, $degreeClass);
     $this->insertDegreeRow($graduateCode, TRUE, $degreeClass, 'GR');
-    $current_student_id = 'WIF_GRAD_STUDENT';
+    $current_student_cwid = 'WIF_GRAD_STUDENT';
     $screen = NULL;
     variable_set('current_catalog_year', 2024);
     variable_set('earliest_catalog_year', 2020);
@@ -1730,7 +1730,7 @@ class AdviseTest extends FlightPathTestCase {
    * tracks appear in What If forms without removing the parent degree choice.
    */
   public function testWhatIfSelectionFormHonorsLevelThreeVisibilitySetting(): void {
-    global $current_student_id, $screen;
+    global $current_student_cwid, $screen;
     $majorCode = 'WIFTRACK' . substr(sha1(uniqid('', TRUE)), 0, 10);
     $trackCode = 'DATA';
     $trackMajorCode = $majorCode . '|_' . $trackCode;
@@ -1740,7 +1740,7 @@ class AdviseTest extends FlightPathTestCase {
     $this->insertDegreeRow($majorCode, TRUE, $levelOneClass);
     $this->insertDegreeRow($trackMajorCode, TRUE, $levelThreeClass);
     $this->insertDegreeTrack($majorCode, $trackCode);
-    $current_student_id = 'WIF_TRACK_STUDENT';
+    $current_student_cwid = 'WIF_TRACK_STUDENT';
     $screen = NULL;
     variable_set('current_catalog_year', 2024);
     variable_set('earliest_catalog_year', 2020);
@@ -1765,11 +1765,11 @@ class AdviseTest extends FlightPathTestCase {
   public function testInitDefaultsMissingDraftModeToDisabled(): void {
     global $user;
     unset($_SESSION['fp_draft_mode']);
-    $user->id = 2;
+    $user->uid = 2;
     $user->cwid = 'INIT_DEFAULT_DRAFT';
     $user->is_student = 0;
     $user->permissions = array();
-    $_REQUEST['current_student_id'] = 'INIT_DEFAULT_TARGET';
+    $_REQUEST['current_student_cwid'] = 'INIT_DEFAULT_TARGET';
 
     advise_init();
 
@@ -1781,11 +1781,11 @@ class AdviseTest extends FlightPathTestCase {
    * selected catalog year, giving students a usable starting selection.
    */
   public function testWhatIfSelectionFormListsCatalogYearMajorOptions(): void {
-    global $current_student_id, $screen;
+    global $current_student_cwid, $screen;
     $majorCode = 'WIFFORM' . substr(sha1(uniqid('', TRUE)), 0, 10);
     $levelOneClasses = fp_get_degree_classifications()['levels'][1];
     $this->insertDegreeRow($majorCode, TRUE, array_key_first($levelOneClasses));
-    $current_student_id = 'WIF_FORM_STUDENT';
+    $current_student_cwid = 'WIF_FORM_STUDENT';
     $screen = NULL;
     variable_set('current_catalog_year', 2024);
     variable_set('earliest_catalog_year', 2020);
@@ -1805,10 +1805,10 @@ class AdviseTest extends FlightPathTestCase {
    * catalog year is newer than the configured current catalog.
    */
   public function testWhatIfSelectionFormRejectsUnavailableStudentCatalogYear(): void {
-    global $current_student_id, $screen;
-    $current_student_id = 'WIF_YEAR_' . uniqid();
+    global $current_student_cwid, $screen;
+    $current_student_cwid = 'WIF_YEAR_' . uniqid();
     $screen = NULL;
-    $this->insertStudentAccount($current_student_id, TRUE, 2025);
+    $this->insertStudentAccount($current_student_cwid, TRUE, 2025);
     variable_set('current_catalog_year', 2024);
     variable_set('earliest_catalog_year', 2020);
     variable_set('what_if_catalog_year_mode', 'student');
@@ -1844,10 +1844,10 @@ class AdviseTest extends FlightPathTestCase {
    * The term in the change-term popup's address cannot add HTML to the page.
    */
   public function testChangeTermPopupCleansTermFromUrl(): void {
-    global $current_student_id;
-    $current_student_id = 'TERM_CLEAN_' . substr(sha1(uniqid('', TRUE)), 0, 12);
-    variable_set('available_advising_term_ids', '990001');
-    $_REQUEST['advising_term_id'] = "990001<img src=x onerror='alert(1)'>";
+    global $current_student_cwid;
+    $current_student_cwid = 'TERM_CLEAN_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    variable_set('available_advising_term_codes', '990001');
+    $_REQUEST['advising_term_code'] = "990001<img src=x onerror='alert(1)'>";
 
     $popup = advise_display_popup_change_term();
 
@@ -1860,8 +1860,8 @@ class AdviseTest extends FlightPathTestCase {
    * HTML or Javascript, but those characters never reach the page.
    */
   public function testCoursePopupsCleanValuesFromUrl(): void {
-    global $current_student_id;
-    $current_student_id = '999999999';
+    global $current_student_cwid;
+    $current_student_cwid = '999999999';
     $group = db_fetch_array(db_query("SELECT * FROM degree_requirements WHERE degree_id = 5450264 AND group_id = 7060105"));
     $this->assertNotEmpty($group, 'The sample data should contain this group');
 
@@ -1875,7 +1875,7 @@ class AdviseTest extends FlightPathTestCase {
       'selected_subject' => 'QNQ' . $bad,
       'perform_action2' => 'select' . $bad,
     );
-    $_REQUEST = $_GET + array('current_student_id' => '999999999');
+    $_REQUEST = $_GET + array('current_student_cwid' => '999999999');
 
     $get_tabs = function () {
       return join("\n", array_column($GLOBALS['fp_set_page_tabs'], 'on_click'));
@@ -1917,18 +1917,18 @@ class AdviseTest extends FlightPathTestCase {
    * The link which deletes your own advising session has a token, which only works for that session.
    */
   public function testHistoryDeleteLinkHasAToken(): void {
-    global $current_student_id, $user;
+    global $current_student_cwid, $user;
     if (!function_exists('comments_get_comments')) {
       require_once __DIR__ . '/../../modules/comments/comments.module';
     }
     if (!function_exists('advise_display_history')) {
       require_once __DIR__ . '/../../modules/advise/advise.history.inc';
     }
-    $current_student_id = 'HISTORY_DELETE_' . substr(sha1(uniqid('', TRUE)), 0, 12);
+    $current_student_cwid = 'HISTORY_DELETE_' . substr(sha1(uniqid('', TRUE)), 0, 12);
     $sessionId = $this->insertAdvisingSession(array(
-      'student_id' => $current_student_id,
-      'faculty_id' => $user->cwid,
-      'term_id' => '990101',
+      'student_cwid' => $current_student_cwid,
+      'faculty_cwid' => $user->cwid,
+      'term_code' => '990101',
       'posted' => time(),
       'advising_session_token' => 'history-delete-' . uniqid(),
     ));
@@ -1946,6 +1946,6 @@ class AdviseTest extends FlightPathTestCase {
  * A hook implementation for the fake "phpunit_adviseselect" module, used by
  * testMakingAdvisingSelectionsRequiresPermissionOrModuleHook().
  */
-function phpunit_adviseselect_advise_user_can_make_advising_selections($student_id) {
-  return ($student_id === 'PHPUNIT-SEL-STUDENT');
+function phpunit_adviseselect_advise_user_can_make_advising_selections($student_cwid) {
+  return ($student_cwid === 'PHPUNIT-SEL-STUDENT');
 }

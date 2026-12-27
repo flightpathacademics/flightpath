@@ -15,7 +15,7 @@ abstract class FlightPathTestCase extends TestCase
 
         global $user;
         $user = new stdClass();
-        $user->id = 1;
+        $user->uid = 1;
         $user->cwid = 1;
         $user->name = 'admin';
         $user->school_id = 0;

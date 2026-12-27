@@ -68,21 +68,21 @@ class UserModuleTest extends FlightPathTestCase {
    * return their caller-supplied fallback when no value has been stored.
    */
   public function testSettingsAndAttributesRoundTripWithIndependentDefaults(): void {
-    $userId = random_int(800000000, 899999999);
+    $uid = random_int(800000000, 899999999);
     try {
-      $this->assertSame('fallback-setting', user_get_setting($userId, 'dashboard_layout', 'fallback-setting'));
-      $this->assertSame('fallback-attribute', user_get_attribute($userId, 'mobile_phone', 'fallback-attribute'));
+      $this->assertSame('fallback-setting', user_get_setting($uid, 'dashboard_layout', 'fallback-setting'));
+      $this->assertSame('fallback-attribute', user_get_attribute($uid, 'mobile_phone', 'fallback-attribute'));
 
-      user_set_setting($userId, 'dashboard_layout', 'compact');
-      user_set_attribute($userId, 'mobile_phone', '5551234567');
+      user_set_setting($uid, 'dashboard_layout', 'compact');
+      user_set_attribute($uid, 'mobile_phone', '5551234567');
 
-      $this->assertSame('compact', user_get_setting($userId, 'dashboard_layout'));
-      $this->assertSame('5551234567', user_get_attribute($userId, 'mobile_phone'));
-      $this->assertSame('fallback-attribute', user_get_attribute($userId, 'timezone', 'fallback-attribute'));
+      $this->assertSame('compact', user_get_setting($uid, 'dashboard_layout'));
+      $this->assertSame('5551234567', user_get_attribute($uid, 'mobile_phone'));
+      $this->assertSame('fallback-attribute', user_get_attribute($uid, 'timezone', 'fallback-attribute'));
     }
     finally {
-      db_query('DELETE FROM user_settings WHERE user_id = ?', array($userId));
-      db_query('DELETE FROM user_attributes WHERE user_id = ?', array($userId));
+      db_query('DELETE FROM user_settings WHERE uid = ?', array($uid));
+      db_query('DELETE FROM user_attributes WHERE uid = ?', array($uid));
     }
   }
 
@@ -91,20 +91,20 @@ class UserModuleTest extends FlightPathTestCase {
    * own type before they expire, and can be deleted singly or by the cron sweep.
    */
   public function testUserTokensStoreOnlyKeyedHashesAndHonorTypeAndExpiry(): void {
-    $userId = random_int(800000000, 899999999);
+    $uid = random_int(800000000, 899999999);
     try {
       $this->assertTrue(user_token_table_is_ready());
 
-      $token = user_token_create($userId, 'phpunit_token', 60, array('purpose' => 'test'));
+      $token = user_token_create($uid, 'phpunit_token', 60, array('purpose' => 'test'));
       $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $token);
 
-      $stored = db_result(db_query('SELECT token_hash FROM user_tokens WHERE user_id = ?', array($userId)));
+      $stored = db_result(db_query('SELECT token_hash FROM user_tokens WHERE uid = ?', array($uid)));
       $this->assertSame(user_token_hash($token), $stored);
       $this->assertNotSame($token, $stored);
 
       $row = user_token_load($token, 'phpunit_token');
       $this->assertIsArray($row);
-      $this->assertSame($userId, intval($row['user_id']));
+      $this->assertSame($uid, intval($row['uid']));
       $this->assertSame(array('purpose' => 'test'), $row['data']);
 
       $this->assertFalse(user_token_load($token, 'another_type'));
@@ -113,10 +113,10 @@ class UserModuleTest extends FlightPathTestCase {
       $this->assertFalse(user_token_load('', 'phpunit_token'));
       $this->assertFalse(user_token_load(str_repeat('0', 64), 'phpunit_token'));
 
-      $expired = user_token_create($userId, 'phpunit_token', -1);
+      $expired = user_token_create($uid, 'phpunit_token', -1);
       $this->assertFalse(user_token_load($expired, 'phpunit_token'));
       $this->assertGreaterThanOrEqual(1, user_token_delete_expired());
-      $this->assertSame(1, intval(db_result(db_query('SELECT COUNT(*) FROM user_tokens WHERE user_id = ?', array($userId)))));
+      $this->assertSame(1, intval(db_result(db_query('SELECT COUNT(*) FROM user_tokens WHERE uid = ?', array($uid)))));
 
       user_token_delete($token, 'another_type');
       $this->assertIsArray(user_token_load($token, 'phpunit_token'));
@@ -124,7 +124,7 @@ class UserModuleTest extends FlightPathTestCase {
       $this->assertFalse(user_token_load($token, 'phpunit_token'));
     }
     finally {
-      db_query('DELETE FROM user_tokens WHERE user_id = ?', array($userId));
+      db_query('DELETE FROM user_tokens WHERE uid = ?', array($uid));
     }
   }
 
@@ -158,13 +158,13 @@ class UserModuleTest extends FlightPathTestCase {
     $originalUser = clone $user;
 
     try {
-      $user->id = 16;
+      $user->uid = 16;
       $this->assertFalse(user_may_edit_user_account(1));
       $this->assertFalse(user_may_edit_user_account('1'));
       $this->assertTrue(user_may_edit_user_account(17));
       $this->assertTrue(user_may_edit_user_account(0));
 
-      $user->id = 1;
+      $user->uid = 1;
       $this->assertTrue(user_may_edit_user_account(1));
     }
     finally {
@@ -174,36 +174,36 @@ class UserModuleTest extends FlightPathTestCase {
 
   /**
    * Ensures the faculty/staff edit form refuses user 1 for other editors, and refuses
-   * hidden user_id / faculty_cwid values which do not agree with each other.
+   * hidden uid / faculty_cwid values which do not agree with each other.
    */
   public function testEditUserFormRefusesAdminAndMismatchedAccountIds(): void {
     global $user;
     $originalUser = clone $user;
 
     try {
-      $user->id = 16;
+      $user->uid = 16;
 
       // User 1 is the faculty member with CWID "1".
-      $this->assertFalse(user_edit_user_form_get_target_user_id(array('faculty_cwid' => '1', 'user_id' => '1')));
+      $this->assertFalse(user_edit_user_form_get_target_uid(array('faculty_cwid' => '1', 'uid' => '1')));
 
       // The ids must agree: CWID 9999997 is user 17.
-      $this->assertFalse(user_edit_user_form_get_target_user_id(array('faculty_cwid' => '9999997', 'user_id' => '1')));
-      $this->assertFalse(user_edit_user_form_get_target_user_id(array('faculty_cwid' => '9999997', 'user_id' => '16')));
+      $this->assertFalse(user_edit_user_form_get_target_uid(array('faculty_cwid' => '9999997', 'uid' => '1')));
+      $this->assertFalse(user_edit_user_form_get_target_uid(array('faculty_cwid' => '9999997', 'uid' => '16')));
 
-      // A new user does not have a user_id yet.
-      $this->assertFalse(user_edit_user_form_get_target_user_id(array('faculty_cwid' => 'new', 'user_id' => '1')));
-      $this->assertSame(0, user_edit_user_form_get_target_user_id(array('faculty_cwid' => 'new', 'user_id' => '')));
+      // A new user does not have a uid yet.
+      $this->assertFalse(user_edit_user_form_get_target_uid(array('faculty_cwid' => 'new', 'uid' => '1')));
+      $this->assertSame(0, user_edit_user_form_get_target_uid(array('faculty_cwid' => 'new', 'uid' => '')));
 
       // Missing or non-string CWIDs are refused.
-      $this->assertFalse(user_edit_user_form_get_target_user_id(array('user_id' => '17')));
-      $this->assertFalse(user_edit_user_form_get_target_user_id(array('faculty_cwid' => array('9999997'), 'user_id' => '17')));
+      $this->assertFalse(user_edit_user_form_get_target_uid(array('uid' => '17')));
+      $this->assertFalse(user_edit_user_form_get_target_uid(array('faculty_cwid' => array('9999997'), 'uid' => '17')));
 
       // An ordinary edit is allowed.
-      $this->assertSame(17, user_edit_user_form_get_target_user_id(array('faculty_cwid' => '9999997', 'user_id' => '17')));
+      $this->assertSame(17, user_edit_user_form_get_target_uid(array('faculty_cwid' => '9999997', 'uid' => '17')));
 
       // User 1 may edit itself.
-      $user->id = 1;
-      $this->assertSame(1, user_edit_user_form_get_target_user_id(array('faculty_cwid' => '1', 'user_id' => '1')));
+      $user->uid = 1;
+      $this->assertSame(1, user_edit_user_form_get_target_uid(array('faculty_cwid' => '1', 'uid' => '1')));
     }
     finally {
       $user = $originalUser;
@@ -223,7 +223,7 @@ class UserModuleTest extends FlightPathTestCase {
     $originalUser = clone $user;
 
     try {
-      $user->id = 16;
+      $user->uid = 16;
 
       $this->assertTrue(user_edit_student_user_form_may_edit(array('student_cwid' => 'new')));
       $this->assertTrue(user_edit_student_user_form_may_edit(array('student_cwid' => '999999999')));
@@ -255,7 +255,7 @@ class UserModuleTest extends FlightPathTestCase {
       db_query("INSERT INTO role_permissions (rid, perm) VALUES (3, 'execute_php')");
 
       // A non-admin editor tries to grant restricted, unknown and invalid permissions.
-      $user->id = 16;
+      $user->uid = 16;
       $formState = array('values' => array(
         'perm_cb_1' => array('3___view_comments' => '3___view_comments'),
         'perm_cb_2' => array('2___execute_php' => '2___execute_php'),
@@ -273,7 +273,7 @@ class UserModuleTest extends FlightPathTestCase {
       $this->assertNotContains('999___view_comments', $grants);
 
       // User 1 may remove restricted permissions.
-      $user->id = 1;
+      $user->uid = 1;
       $formState = array('values' => array(
         'perm_cb_1' => array('3___view_comments' => '3___view_comments'),
       ));
@@ -317,65 +317,65 @@ class UserModuleTest extends FlightPathTestCase {
     $originalUser = clone $user;
     $suffix = substr(sha1(uniqid('', TRUE)), 0, 10);
     db_query('INSERT INTO users (user_name, cwid, is_student, is_faculty) VALUES (?, ?, 1, 0)', array('attr_stu_' . $suffix, 'ATTR_STU_' . $suffix));
-    $studentUserId = intval(db_insert_id());
+    $studentUid = intval(db_insert_id());
     db_query('INSERT INTO users (user_name, cwid, is_student, is_faculty) VALUES (?, ?, 0, 1)', array('attr_fac_' . $suffix, 'ATTR_FAC_' . $suffix));
-    $facultyUserId = intval(db_insert_id());
+    $facultyUid = intval(db_insert_id());
 
     try {
       $GLOBALS['user_registered_attributes_cache'] = array('phpunit_attr' => array('title' => 'PHPUnit attribute'));
       $user = new stdClass();
-      $user->id = 16;
+      $user->uid = 16;
       $user->cwid = 'ATTR_EDITOR_' . $suffix;
       $user->is_student = FALSE;
       $base = array('access_logged_in_content', 'edit_attribute_phpunit_attr');
 
       // Without the attribute's permission, or without being logged in, nothing is editable.
       $user->permissions = array('access_logged_in_content', 'view_any_advising_session', 'manage_users');
-      $this->assertFalse(user_can_edit_attribute($studentUserId, 'phpunit_attr'));
-      $this->assertFalse(user_can_edit_attribute($facultyUserId, 'phpunit_attr'));
+      $this->assertFalse(user_can_edit_attribute($studentUid, 'phpunit_attr'));
+      $this->assertFalse(user_can_edit_attribute($facultyUid, 'phpunit_attr'));
       $user->permissions = array('edit_attribute_phpunit_attr', 'view_any_advising_session', 'manage_users');
-      $this->assertFalse(user_can_edit_attribute($studentUserId, 'phpunit_attr'));
+      $this->assertFalse(user_can_edit_attribute($studentUid, 'phpunit_attr'));
 
       // A student: only if the editor may pull up that student.
       $user->permissions = $base;
-      $this->assertFalse(user_can_edit_attribute($studentUserId, 'phpunit_attr'));
+      $this->assertFalse(user_can_edit_attribute($studentUid, 'phpunit_attr'));
       $user->permissions = array_merge($base, array('view_any_advising_session'));
-      $this->assertTrue(user_can_edit_attribute($studentUserId, 'phpunit_attr'));
-      $this->assertTrue(user_can_edit_attribute((string) $studentUserId, 'phpunit_attr'));
+      $this->assertTrue(user_can_edit_attribute($studentUid, 'phpunit_attr'));
+      $this->assertTrue(user_can_edit_attribute((string) $studentUid, 'phpunit_attr'));
 
       // Any other account needs manage_users.
-      $this->assertFalse(user_can_edit_attribute($facultyUserId, 'phpunit_attr'));
+      $this->assertFalse(user_can_edit_attribute($facultyUid, 'phpunit_attr'));
       $user->permissions = array_merge($base, array('manage_users'));
-      $this->assertTrue(user_can_edit_attribute($facultyUserId, 'phpunit_attr'));
+      $this->assertTrue(user_can_edit_attribute($facultyUid, 'phpunit_attr'));
 
       // Unregistered attributes, bad or unknown ids, and user 1 are refused.
       $user->permissions = array_merge($base, array('manage_users', 'view_any_advising_session', 'edit_attribute_unregistered'));
-      $this->assertFalse(user_can_edit_attribute($facultyUserId, 'unregistered'));
-      $this->assertFalse(user_can_edit_attribute($facultyUserId, ''));
-      $this->assertFalse(user_can_edit_attribute($facultyUserId, array('phpunit_attr')));
-      foreach (array(0, -1, '0', 'abc', $facultyUserId . 'x', array($facultyUserId), 2147480000) as $badId) {
+      $this->assertFalse(user_can_edit_attribute($facultyUid, 'unregistered'));
+      $this->assertFalse(user_can_edit_attribute($facultyUid, ''));
+      $this->assertFalse(user_can_edit_attribute($facultyUid, array('phpunit_attr')));
+      foreach (array(0, -1, '0', 'abc', $facultyUid . 'x', array($facultyUid), 2147480000) as $badId) {
         $this->assertFalse(user_can_edit_attribute($badId, 'phpunit_attr'));
       }
       $this->assertFalse(user_can_edit_attribute(1, 'phpunit_attr'));
 
       // A student granted the permission may edit their own attribute, and nobody else's.
       $user = new stdClass();
-      $user->id = $studentUserId;
+      $user->uid = $studentUid;
       $user->cwid = 'ATTR_STU_' . $suffix;
       $user->is_student = TRUE;
       $user->permissions = array_merge($base, array('view_own_advising_session'));
-      $this->assertTrue(user_can_edit_attribute($studentUserId, 'phpunit_attr'));
-      $this->assertFalse(user_can_edit_attribute($facultyUserId, 'phpunit_attr'));
+      $this->assertTrue(user_can_edit_attribute($studentUid, 'phpunit_attr'));
+      $this->assertFalse(user_can_edit_attribute($facultyUid, 'phpunit_attr'));
 
       // User 1 may edit user 1.
       $user = clone $originalUser;
-      $user->id = 1;
+      $user->uid = 1;
       $this->assertTrue(user_can_edit_attribute(1, 'phpunit_attr'));
     }
     finally {
       $user = $originalUser;
       unset($GLOBALS['user_registered_attributes_cache']);
-      db_query('DELETE FROM users WHERE user_id IN (?, ?)', array($studentUserId, $facultyUserId));
+      db_query('DELETE FROM users WHERE uid IN (?, ?)', array($studentUid, $facultyUid));
     }
   }
 
@@ -388,38 +388,38 @@ class UserModuleTest extends FlightPathTestCase {
     $originalUser = clone $user;
     $suffix = substr(sha1(uniqid('', TRUE)), 0, 10);
     db_query('INSERT INTO users (user_name, cwid, is_student, is_faculty) VALUES (?, ?, 1, 0)', array('attr_sub_' . $suffix, 'ATTR_SUB_' . $suffix));
-    $studentUserId = intval(db_insert_id());
+    $studentUid = intval(db_insert_id());
     $savedMessages = $_SESSION['fp_messages'] ?? NULL;
 
     try {
       $GLOBALS['user_registered_attributes_cache'] = array('phpunit_attr' => array('title' => 'PHPUnit attribute'));
       $user = new stdClass();
-      $user->id = 16;
+      $user->uid = 16;
       $user->cwid = 'ATTR_EDITOR_' . $suffix;
       $user->is_student = FALSE;
       $form = array(
         'attribute_name' => array('type' => 'value', 'value' => 'phpunit_attr'),
-        'user_id' => array('type' => 'value', 'value' => $studentUserId),
+        'uid' => array('type' => 'value', 'value' => $studentUid),
       );
       $values = array('phpunit_attr__status' => 'changed', 'other_attr__status' => 'changed');
 
       // No access to this student: nothing is saved.
       $user->permissions = array('access_logged_in_content', 'edit_attribute_phpunit_attr');
       $this->assertFalse(user_edit_attribute_form_submit($form, array('values' => $values)));
-      $this->assertSame('', (string) user_get_attribute($studentUserId, 'phpunit_attr__status', ''));
+      $this->assertSame('', (string) user_get_attribute($studentUid, 'phpunit_attr__status', ''));
 
       // With access, only this attribute's fields are saved.
       $user->permissions[] = 'view_any_advising_session';
       user_edit_attribute_form_submit($form, array('values' => $values));
-      $this->assertSame('changed', user_get_attribute($studentUserId, 'phpunit_attr__status'));
-      $this->assertSame('', (string) user_get_attribute($studentUserId, 'other_attr__status', ''));
+      $this->assertSame('changed', user_get_attribute($studentUid, 'phpunit_attr__status'));
+      $this->assertSame('', (string) user_get_attribute($studentUid, 'other_attr__status', ''));
     }
     finally {
       $user = $originalUser;
       unset($GLOBALS['user_registered_attributes_cache']);
       if ($savedMessages === NULL) unset($_SESSION['fp_messages']); else $_SESSION['fp_messages'] = $savedMessages;
-      db_query('DELETE FROM user_attributes WHERE user_id = ?', array($studentUserId));
-      db_query('DELETE FROM users WHERE user_id = ?', array($studentUserId));
+      db_query('DELETE FROM user_attributes WHERE uid = ?', array($studentUid));
+      db_query('DELETE FROM users WHERE uid = ?', array($studentUid));
     }
   }
 
@@ -429,41 +429,41 @@ class UserModuleTest extends FlightPathTestCase {
    * and failures older than the window are forgotten.
    */
   public function testLoginFloodBlocksAfterSevenFailuresAndCanBeCleared(): void {
-    $userId = random_int(800000000, 899999999);
-    $blockName = user_flood_block_variable_name($userId);
-    $countName = user_flood_failures_variable_name($userId);
+    $uid = random_int(800000000, 899999999);
+    $blockName = user_flood_block_variable_name($uid);
+    $countName = user_flood_failures_variable_name($uid);
 
     try {
-      $this->assertSame('user_flood_block_login_' . $userId . '_until', $blockName);
+      $this->assertSame('user_flood_block_login_' . $uid . '_until', $blockName);
       $this->assertSame(7, USER_FLOOD_LOGIN_MAX_FAILURES);
       $this->assertSame(300, USER_FLOOD_LOGIN_BLOCK_SECONDS);
-      $this->assertFalse($this->loginIsBlocked($userId));
+      $this->assertFalse($this->loginIsBlocked($uid));
 
       for ($t = 1; $t < USER_FLOOD_LOGIN_MAX_FAILURES; $t++) {
-        $this->assertFalse(user_flood_login_register_failure($userId));
-        $this->assertFalse($this->loginIsBlocked($userId));
+        $this->assertFalse(user_flood_login_register_failure($uid));
+        $this->assertFalse($this->loginIsBlocked($uid));
       }
       $failures = variable_get($countName, array());
       $this->assertSame(USER_FLOOD_LOGIN_MAX_FAILURES - 1, intval($failures['count']));
 
-      $this->assertTrue(user_flood_login_register_failure($userId));
-      $this->assertTrue($this->loginIsBlocked($userId));
+      $this->assertTrue(user_flood_login_register_failure($uid));
+      $this->assertTrue($this->loginIsBlocked($uid));
       $this->assertGreaterThanOrEqual(time() + USER_FLOOD_LOGIN_BLOCK_SECONDS - 5, intval(variable_get($blockName, 0)));
       $this->assertFalse($this->variableIsStored($countName));
 
-      user_flood_clear($userId);
-      $this->assertFalse($this->loginIsBlocked($userId));
+      user_flood_clear($uid);
+      $this->assertFalse($this->loginIsBlocked($uid));
       $this->assertFalse($this->variableIsStored($blockName));
 
       // Failures older than the window are forgotten, so the count starts again.
       variable_set($countName, array('count' => 6, 'last' => time() - USER_FLOOD_LOGIN_FAILURE_WINDOW - 10));
-      $this->assertFalse(user_flood_login_register_failure($userId));
+      $this->assertFalse(user_flood_login_register_failure($uid));
       $failures = variable_get($countName, array());
       $this->assertSame(1, intval($failures['count']));
 
       // A block which has ended no longer blocks, and ids which cannot be users are ignored.
       variable_set($blockName, time() - 1);
-      $this->assertFalse($this->loginIsBlocked($userId));
+      $this->assertFalse($this->loginIsBlocked($uid));
       $this->assertFalse(user_flood_login_register_failure(0));
       $this->assertFalse($this->loginIsBlocked(0));
 
@@ -481,9 +481,9 @@ class UserModuleTest extends FlightPathTestCase {
   /**
    * Returns TRUE if a login attempt would be refused right now.  It does not keep the account's turn.
    */
-  private function loginIsBlocked(int $userId): bool {
-    $allowed = user_flood_login_begin($userId);
-    user_flood_unlock($userId);
+  private function loginIsBlocked(int $uid): bool {
+    $allowed = user_flood_login_begin($uid);
+    user_flood_unlock($uid);
 
     return !$allowed;
   }
@@ -560,9 +560,9 @@ class UserModuleTest extends FlightPathTestCase {
    */
   public function testImageUrlNeedsPermissionAndIsEscaped(): void {
     global $user;
-    $user_id = 918274;
+    $uid = 918274;
     $user = (object) array(
-      'id' => $user_id,
+      'uid' => $uid,
       'cwid' => 'USER-IMAGE-TEST',
       'f_name' => 'Image',
       'l_name' => 'Test',
@@ -578,12 +578,12 @@ class UserModuleTest extends FlightPathTestCase {
 
     try {
       user_user_settings_form_submit(array(), $form_state);
-      $this->assertSame('America/Chicago', user_get_setting($user_id, 'timezone', ''));
-      $this->assertSame('none', user_get_setting($user_id, 'image_url', 'none'));
+      $this->assertSame('America/Chicago', user_get_setting($uid, 'timezone', ''));
+      $this->assertSame('none', user_get_setting($uid, 'image_url', 'none'));
 
       $user->permissions[] = 'change_own_image';
       user_user_settings_form_submit(array(), $form_state);
-      $this->assertSame('https://example.com/me.jpg', user_get_setting($user_id, 'image_url', 'none'));
+      $this->assertSame('https://example.com/me.jpg', user_get_setting($uid, 'image_url', 'none'));
 
       $user->settings['image_url'] = "x' onerror='alert(1)";
       $html = fp_render_array(user_user_settings_form());
@@ -591,7 +591,7 @@ class UserModuleTest extends FlightPathTestCase {
       $this->assertStringNotContainsString("' onerror='", $html);
     }
     finally {
-      db_query('DELETE FROM user_settings WHERE user_id = ?', array($user_id));
+      db_query('DELETE FROM user_settings WHERE uid = ?', array($uid));
     }
   }
 
@@ -631,7 +631,7 @@ class UserModuleTest extends FlightPathTestCase {
     $strong = $this->addTestRole('phpunit strong', array('view_comments', 'can_edit_data_entry'));
 
     try {
-      $user->id = 16;
+      $user->uid = 16;
       $user->permissions = array('manage_users', 'view_comments');
 
       $this->assertTrue(user_may_assign_role($weak));
@@ -646,14 +646,14 @@ class UserModuleTest extends FlightPathTestCase {
       $this->assertArrayNotHasKey($strong, $roles);
 
       // A role which the user already has, and which we may not change, is kept.
-      db_query("INSERT INTO user_roles (user_id, rid) VALUES (17, ?)", array($strong));
+      db_query("INSERT INTO user_roles (uid, rid) VALUES (17, ?)", array($strong));
       user_save_selected_roles(17, array());
       $roles = system_get_roles_for_user(17);
       $this->assertArrayNotHasKey($weak, $roles);
       $this->assertArrayHasKey($strong, $roles);
 
       // User 1 may do both.
-      $user->id = 1;
+      $user->uid = 1;
       user_save_selected_roles(17, array($weak));
       $roles = system_get_roles_for_user(17);
       $this->assertArrayHasKey($weak, $roles);
@@ -674,18 +674,18 @@ class UserModuleTest extends FlightPathTestCase {
     $rid = $this->addTestRole('phpunit powerful', array('manage_users', 'can_edit_permissions'));
 
     try {
-      $user->id = 16;
+      $user->uid = 16;
       $user->permissions = array('manage_users');
       $this->assertTrue(user_may_edit_user_account(17));
 
-      db_query("INSERT INTO user_roles (user_id, rid) VALUES (17, ?)", array($rid));
+      db_query("INSERT INTO user_roles (uid, rid) VALUES (17, ?)", array($rid));
       $this->assertFalse(user_may_edit_user_account(17));
 
       // You may always edit your own account.
-      $user->id = 17;
+      $user->uid = 17;
       $this->assertTrue(user_may_edit_user_account(17));
 
-      $user->id = 16;
+      $user->uid = 16;
       $user->permissions = array('manage_users', 'can_edit_permissions');
       $this->assertTrue(user_may_edit_user_account(17));
     }
@@ -712,8 +712,8 @@ class UserModuleTest extends FlightPathTestCase {
     foreach ($expected as $perm => $may_edit) {
       $rid = $this->addTestRole('phpunit ' . $perm, array($perm));
       try {
-        db_query("INSERT INTO user_roles (user_id, rid) VALUES (17, ?)", array($rid));
-        $user->id = 16;
+        db_query("INSERT INTO user_roles (uid, rid) VALUES (17, ?)", array($rid));
+        $user->uid = 16;
         $user->permissions = array();
         $this->assertSame($may_edit, user_may_edit_user_account(17), $perm);
 
@@ -737,12 +737,12 @@ class UserModuleTest extends FlightPathTestCase {
     global $user;
     $originalUser = clone $user;
     $savedModules = $GLOBALS['fp_system_settings']['modules'];
-    $savedSchool = db_result(db_query("SELECT school_id FROM users WHERE user_id = 17"));
+    $savedSchool = db_result(db_query("SELECT school_id FROM users WHERE uid = 17"));
 
     try {
       $GLOBALS['fp_system_settings']['modules']['schools'] = array('enabled' => 1);
-      db_query("UPDATE users SET school_id = 2 WHERE user_id = 17");
-      $user->id = 16;
+      db_query("UPDATE users SET school_id = 2 WHERE uid = 17");
+      $user->uid = 16;
 
       $user->permissions = array('manage_users');
       $this->assertFalse(user_may_edit_user_in_school(17));
@@ -754,24 +754,24 @@ class UserModuleTest extends FlightPathTestCase {
 
       // The default school is not limited, and neither is a site without the schools module.
       $user->permissions = array('manage_users');
-      db_query("UPDATE users SET school_id = 0 WHERE user_id = 17");
+      db_query("UPDATE users SET school_id = 0 WHERE uid = 17");
       $this->assertTrue(user_may_edit_user_in_school(17));
-      db_query("UPDATE users SET school_id = 2 WHERE user_id = 17");
+      db_query("UPDATE users SET school_id = 2 WHERE uid = 17");
       unset($GLOBALS['fp_system_settings']['modules']['schools']);
       $this->assertTrue(user_may_edit_user_in_school(17));
     }
     finally {
       $user = $originalUser;
       $GLOBALS['fp_system_settings']['modules'] = $savedModules;
-      db_query("UPDATE users SET school_id = ? WHERE user_id = 17", array($savedSchool));
+      db_query("UPDATE users SET school_id = ? WHERE uid = 17", array($savedSchool));
     }
   }
 
   /**
    * Returns TRUE if someone is having their turn in user_flood_lock() for a user.
    */
-  private function floodLockIsHeld(int $userId): bool {
-    return intval(db_result(db_query("SELECT IS_FREE_LOCK(CONCAT('fp_flood_', MD5(CONCAT(DATABASE(), '_', ?))))", array($userId)))) === 0;
+  private function floodLockIsHeld(int $uid): bool {
+    return intval(db_result(db_query("SELECT IS_FREE_LOCK(CONCAT('fp_flood_', MD5(CONCAT(DATABASE(), '_', ?))))", array($uid)))) === 0;
   }
 
   /**
@@ -779,36 +779,36 @@ class UserModuleTest extends FlightPathTestCase {
    * all counted, and every check uses what is in the database right now.
    */
   public function testLoginAttemptsTakeTurnsAndUseCurrentValues(): void {
-    $userId = random_int(800000000, 899999999);
-    $blockName = user_flood_block_variable_name($userId);
-    $countName = user_flood_failures_variable_name($userId);
+    $uid = random_int(800000000, 899999999);
+    $blockName = user_flood_block_variable_name($uid);
+    $countName = user_flood_failures_variable_name($uid);
 
     try {
-      $this->assertTrue(user_flood_login_begin($userId));
-      $this->assertTrue($this->floodLockIsHeld($userId));
-      $this->assertFalse($this->floodLockIsHeld($userId + 1));
-      user_flood_login_register_failure($userId);
-      $this->assertFalse($this->floodLockIsHeld($userId));
+      $this->assertTrue(user_flood_login_begin($uid));
+      $this->assertTrue($this->floodLockIsHeld($uid));
+      $this->assertFalse($this->floodLockIsHeld($uid + 1));
+      user_flood_login_register_failure($uid);
+      $this->assertFalse($this->floodLockIsHeld($uid));
 
       // Another attempt changes the count and then the block, after we already looked at both.
-      $this->assertFalse($this->loginIsBlocked($userId));
+      $this->assertFalse($this->loginIsBlocked($uid));
       db_query('UPDATE variables SET value = ? WHERE name = ?', array(serialize(array('count' => 5, 'last' => time())), $countName));
-      user_flood_login_register_failure($userId);
+      user_flood_login_register_failure($uid);
       $this->assertSame(6, intval(variable_get($countName, array())['count']));
 
       db_query('INSERT INTO variables (name, value) VALUES (?, ?)', array($blockName, serialize(time() + 300)));
-      $this->assertTrue($this->loginIsBlocked($userId));
-      $this->assertFalse(user_flood_login_begin($userId));
-      $this->assertFalse($this->floodLockIsHeld($userId));
+      $this->assertTrue($this->loginIsBlocked($uid));
+      $this->assertFalse(user_flood_login_begin($uid));
+      $this->assertFalse($this->floodLockIsHeld($uid));
 
       // A successful login ends the turn, too.
       variable_delete($blockName);
-      $this->assertTrue(user_flood_login_begin($userId));
-      user_flood_clear($userId);
-      $this->assertFalse($this->floodLockIsHeld($userId));
+      $this->assertTrue(user_flood_login_begin($uid));
+      user_flood_clear($uid);
+      $this->assertFalse($this->floodLockIsHeld($uid));
     }
     finally {
-      user_flood_unlock($userId);
+      user_flood_unlock($uid);
       variable_delete($blockName);
       variable_delete($countName);
     }
@@ -819,34 +819,34 @@ class UserModuleTest extends FlightPathTestCase {
    * event.  Once they are old enough, the events are forgotten, and cron deletes them.
    */
   public function testFloodEventsAreLimitedForEachUserAndEvent(): void {
-    $userId = random_int(800000000, 899999990);
-    $name = 'user_flood_event_phpunit_event_' . $userId;
+    $uid = random_int(800000000, 899999990);
+    $name = 'user_flood_event_phpunit_event_' . $uid;
 
     try {
       // Only checking does not count.
       for ($t = 0; $t < 5; $t++) {
-        $this->assertTrue(user_flood_allow_event($userId, 'phpunit_event', 3, 60, FALSE));
+        $this->assertTrue(user_flood_allow_event($uid, 'phpunit_event', 3, 60, FALSE));
       }
       $this->assertFalse($this->variableIsStored($name));
-      $this->assertFalse($this->floodLockIsHeld($userId));
+      $this->assertFalse($this->floodLockIsHeld($uid));
 
       for ($t = 0; $t < 3; $t++) {
-        $this->assertTrue(user_flood_allow_event($userId, 'phpunit_event', 3, 60));
+        $this->assertTrue(user_flood_allow_event($uid, 'phpunit_event', 3, 60));
       }
-      $this->assertFalse(user_flood_allow_event($userId, 'phpunit_event', 3, 60));
-      $this->assertFalse(user_flood_allow_event($userId, 'phpunit_event', 3, 60, FALSE));
+      $this->assertFalse(user_flood_allow_event($uid, 'phpunit_event', 3, 60));
+      $this->assertFalse(user_flood_allow_event($uid, 'phpunit_event', 3, 60, FALSE));
       $this->assertCount(3, variable_get($name, array())['times']);
-      $this->assertFalse($this->floodLockIsHeld($userId));
+      $this->assertFalse($this->floodLockIsHeld($uid));
 
-      $this->assertTrue(user_flood_allow_event($userId, 'phpunit_other', 3, 60));
-      $this->assertTrue(user_flood_allow_event($userId + 1, 'phpunit_event', 3, 60));
+      $this->assertTrue(user_flood_allow_event($uid, 'phpunit_other', 3, 60));
+      $this->assertTrue(user_flood_allow_event($uid + 1, 'phpunit_event', 3, 60));
       $this->assertFalse(user_flood_allow_event(0, 'phpunit_event', 3, 60));
 
       // Two of them happened too long ago to count.
       variable_set($name, array('times' => array(time() - 100, time() - 90, time() - 10), 'expires' => time() + 50));
-      $this->assertTrue(user_flood_allow_event($userId, 'phpunit_event', 2, 60, FALSE));
-      $this->assertFalse(user_flood_allow_event($userId, 'phpunit_event', 1, 60, FALSE));
-      $this->assertTrue(user_flood_allow_event($userId, 'phpunit_event', 3, 60));
+      $this->assertTrue(user_flood_allow_event($uid, 'phpunit_event', 2, 60, FALSE));
+      $this->assertFalse(user_flood_allow_event($uid, 'phpunit_event', 1, 60, FALSE));
+      $this->assertTrue(user_flood_allow_event($uid, 'phpunit_event', 3, 60));
 
       user_cron();
       $this->assertTrue($this->variableIsStored($name));
@@ -855,14 +855,14 @@ class UserModuleTest extends FlightPathTestCase {
       $this->assertFalse($this->variableIsStored($name));
 
       // Another request reached the limit, after we already looked.
-      $this->assertTrue(user_flood_allow_event($userId, 'phpunit_event', 3, 60, FALSE));
+      $this->assertTrue(user_flood_allow_event($uid, 'phpunit_event', 3, 60, FALSE));
       db_query('INSERT INTO variables (name, value) VALUES (?, ?)', array($name, serialize(array('times' => array(time(), time(), time()), 'expires' => time() + 60))));
-      $this->assertFalse(user_flood_allow_event($userId, 'phpunit_event', 3, 60));
+      $this->assertFalse(user_flood_allow_event($uid, 'phpunit_event', 3, 60));
     }
     finally {
       variable_delete($name);
-      variable_delete('user_flood_event_phpunit_other_' . $userId);
-      variable_delete('user_flood_event_phpunit_event_' . ($userId + 1));
+      variable_delete('user_flood_event_phpunit_other_' . $uid);
+      variable_delete('user_flood_event_phpunit_event_' . ($uid + 1));
     }
   }
 }

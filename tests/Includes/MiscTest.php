@@ -253,6 +253,17 @@ class MiscTest extends FlightPathTestCase
   }
 
 
+  /**
+   * A value which ends with a backslash does not run into the next column.
+   */
+  public function testCsvMultilineToArrayReadsWhatArrayToCsvRowWrites()
+  {
+    $row = ['folder' => 'my files\\', 'note' => 'said "hi", twice', 'blank' => ''];
+    $csv = fp_array_to_csv_row(array_keys($row)) . fp_array_to_csv_row($row);
+
+    $this->assertSame([$row], csv_multiline_to_array($csv, FALSE));
+  }
+
   public function testJoinAndExplodeAssocRoundTrip()
   {
     $original = [
@@ -265,14 +276,6 @@ class MiscTest extends FlightPathTestCase
     $result = fp_explode_assoc($encoded);
 
     $this->assertSame($original, $result);
-  }
-
-  public function testGetShorterCatalogYearRange()
-  {
-    $this->assertSame("08-09", get_shorter_catalog_year_range("2008-2009"));
-    $this->assertSame("2008-09", get_shorter_catalog_year_range("2008-2009", false, true));
-    $this->assertSame("08-2009", get_shorter_catalog_year_range("2008-2009", true, false));
-    $this->assertSame("2008-2009", get_shorter_catalog_year_range("2008-2009", false, false));
   }
 
   public function testReduceWhitespace()
@@ -343,14 +346,14 @@ class MiscTest extends FlightPathTestCase
   public function testUserHasRole()
   {
     $account = new stdClass();
-    $account->id = 661;
+    $account->uid = 661;
     $account->roles = ["advisor", "faculty"];
 
     $this->assertTrue(user_has_role("advisor", $account));
     $this->assertFalse(user_has_role("student", $account));
 
     $admin = new stdClass();
-    $admin->id = 1;
+    $admin->uid = 1;
     $admin->roles = [];
 
     $this->assertTrue(user_has_role("anything", $admin));
@@ -359,14 +362,14 @@ class MiscTest extends FlightPathTestCase
   public function testUserHasPermission()
   {
     $account = new stdClass();
-    $account->id = 661;
+    $account->uid = 661;
     $account->permissions = ["view_students", "edit_advising"];
 
     $this->assertTrue(user_has_permission("view_students", $account));
     $this->assertFalse(user_has_permission("delete_everything", $account));
 
     $admin = new stdClass();
-    $admin->id = 1;
+    $admin->uid = 1;
 
     $this->assertTrue(user_has_permission("anything", $admin));
   }
@@ -530,14 +533,14 @@ class MiscTest extends FlightPathTestCase
     $this->assertArrayHasKey(2020, $result);
     $this->assertNotEmpty($result[2020]);
 
-    foreach ($result[2020] as $term_id => $description) {
-      $this->assertIsString((string) $term_id);
+    foreach ($result[2020] as $term_code => $description) {
+      $this->assertIsString((string) $term_code);
       $this->assertStringStartsWith("[2020", $description);
     }
   }
 
 
-  public function testGetTermsByYearRangeCanOmitTermIdFromDescription()
+  public function testGetTermsByYearRangeCanOmitTermCodeFromDescription()
   {
     $with_ids = fp_get_terms_by_year_range(2020, 2020, 0, TRUE);
     $without_ids = fp_get_terms_by_year_range(2020, 2020, 0, FALSE);
@@ -545,7 +548,7 @@ class MiscTest extends FlightPathTestCase
     $this->assertNotEmpty($with_ids[2020]);
     $this->assertNotEmpty($without_ids[2020]);
 
-    foreach ($without_ids[2020] as $term_id => $description) {
+    foreach ($without_ids[2020] as $term_code => $description) {
       $this->assertStringStartsNotWith("[", $description);
     }
   }
@@ -695,7 +698,7 @@ class MiscTest extends FlightPathTestCase
   public function testHttpBuildQueryWithMixedValues()
   {
     $result = fp_http_build_query([
-      "student_id" => 12345,
+      "student_cwid" => 12345,
       "path" => "/student/12345",
       "options" => [
         "active" => 1,
@@ -704,7 +707,7 @@ class MiscTest extends FlightPathTestCase
       "empty" => null,
     ]);
 
-    $this->assertSame("student_id=12345&path=/student/12345&options%5Bactive%5D=1&options%5Btype%5D=student&empty", $result);
+    $this->assertSame("student_cwid=12345&path=/student/12345&options%5Bactive%5D=1&options%5Btype%5D=student&empty", $result);
   }
 
 
@@ -950,7 +953,7 @@ class MiscTest extends FlightPathTestCase
 
   public function testGetTermStructures()
   {
-    $name = "term_id_structure";
+    $name = "term_code_structure";
 
     $original = variable_get($name, "");
 
@@ -975,7 +978,7 @@ class MiscTest extends FlightPathTestCase
 
   public function testGetTermStructuresReturnsEmptyArrayWhenUnset()
   {
-    $name = "term_id_structure";
+    $name = "term_code_structure";
 
     $original = variable_get($name, "");
 
@@ -1513,86 +1516,6 @@ class MiscTest extends FlightPathTestCase
     }
   }
 
-  public function testScreenIsMobileDetectsAndroid()
-  {
-    $original_agent = $_SERVER["HTTP_USER_AGENT"] ?? NULL;
-    $original_mobile = $GLOBALS["fp_page_is_mobile"] ?? NULL;
-
-    try {
-      unset($GLOBALS["fp_page_is_mobile"]);
-      $_SERVER["HTTP_USER_AGENT"] = "Mozilla/5.0 Android 14";
-
-      $this->assertTrue(fp_screen_is_mobile());
-    }
-    finally {
-      if ($original_agent === NULL) {
-        unset($_SERVER["HTTP_USER_AGENT"]);
-      }
-      else {
-        $_SERVER["HTTP_USER_AGENT"] = $original_agent;
-      }
-
-      if ($original_mobile === NULL) {
-        unset($GLOBALS["fp_page_is_mobile"]);
-      }
-      else {
-        $GLOBALS["fp_page_is_mobile"] = $original_mobile;
-      }
-    }
-  }
-
-  public function testScreenIsMobileReturnsFalseForDesktopBrowser()
-  {
-    $original_agent = $_SERVER["HTTP_USER_AGENT"] ?? NULL;
-    $original_mobile = $GLOBALS["fp_page_is_mobile"] ?? NULL;
-
-    try {
-      unset($GLOBALS["fp_page_is_mobile"]);
-      $_SERVER["HTTP_USER_AGENT"] = "Mozilla/5.0 Windows NT 10.0 Win64 x64";
-
-      $this->assertFalse(fp_screen_is_mobile());
-    }
-    finally {
-      if ($original_agent === NULL) {
-        unset($_SERVER["HTTP_USER_AGENT"]);
-      }
-      else {
-        $_SERVER["HTTP_USER_AGENT"] = $original_agent;
-      }
-
-      if ($original_mobile === NULL) {
-        unset($GLOBALS["fp_page_is_mobile"]);
-      }
-      else {
-        $GLOBALS["fp_page_is_mobile"] = $original_mobile;
-      }
-    }
-  }
-
-  public function testScreenIsMobileUsesCachedResult()
-  {
-    $original_mobile = $GLOBALS["fp_page_is_mobile"] ?? NULL;
-
-    try {
-      $GLOBALS["fp_page_is_mobile"] = TRUE;
-
-      $this->assertTrue(fp_screen_is_mobile());
-
-      $GLOBALS["fp_page_is_mobile"] = FALSE;
-
-      $this->assertFalse(fp_screen_is_mobile());
-    }
-    finally {
-      if ($original_mobile === NULL) {
-        unset($GLOBALS["fp_page_is_mobile"]);
-      }
-      else {
-        $GLOBALS["fp_page_is_mobile"] = $original_mobile;
-      }
-    }
-  }
-
-
   public function testFpStrEndsWith()
   {
     $this->assertTrue(fp_str_ends_with("FlightPath", "Path"));
@@ -1690,12 +1613,12 @@ class MiscTest extends FlightPathTestCase
     $query = [
       "name" => "John Doe",
       "major" => "Computer Science",
-      "student_id" => 12345,
+      "student_cwid" => 12345,
     ];
 
     $result = fp_query_string_encode($query, ["major"]);
 
-    $this->assertSame("name=John%20Doe&student_id=12345", $result);
+    $this->assertSame("name=John%20Doe&student_cwid=12345", $result);
   }
 
 
@@ -1904,48 +1827,48 @@ class MiscTest extends FlightPathTestCase
 
   public function testGetTermDescriptionUsesConfiguredTermStructure()
   {
-    $original = variable_get_for_school("term_id_structure", "", 0);
+    $original = variable_get_for_school("term_code_structure", "", 0);
 
     try {
-      variable_set_for_school("term_id_structure", "[Y4]40, Fall, Fall of [Y4], Fall '[Y2]", 0);
+      variable_set_for_school("term_code_structure", "[Y4]40, Fall, Fall of [Y4], Fall '[Y2]", 0);
       unset($GLOBALS["fp_cache_get_term_description"]);
 
       $this->assertSame("Fall of 2020", get_term_description("202040", FALSE, 0));
     }
     finally {
-      variable_set_for_school("term_id_structure", $original, 0);
+      variable_set_for_school("term_code_structure", $original, 0);
       unset($GLOBALS["fp_cache_get_term_description"]);
     }
   }
 
   public function testGetTermDescriptionCanReturnAbbreviatedDescription()
   {
-    $original = variable_get_for_school("term_id_structure", "", 0);
+    $original = variable_get_for_school("term_code_structure", "", 0);
 
     try {
-      variable_set_for_school("term_id_structure", "[Y4]40, Fall, Fall of [Y4], Fall '[Y2]", 0);
+      variable_set_for_school("term_code_structure", "[Y4]40, Fall, Fall of [Y4], Fall '[Y2]", 0);
       unset($GLOBALS["fp_cache_get_term_description"]);
 
       $this->assertSame("Fall '20", get_term_description("202040", TRUE, 0));
     }
     finally {
-      variable_set_for_school("term_id_structure", $original, 0);
+      variable_set_for_school("term_code_structure", $original, 0);
       unset($GLOBALS["fp_cache_get_term_description"]);
     }
   }
 
-  public function testGetTermDescriptionReturnsTermIdWhenNoStructureMatches()
+  public function testGetTermDescriptionReturnsTermCodeWhenNoStructureMatches()
   {
-    $original = variable_get_for_school("term_id_structure", "", 0);
+    $original = variable_get_for_school("term_code_structure", "", 0);
 
     try {
-      variable_set_for_school("term_id_structure", "[Y4]40, Fall, Fall of [Y4], Fall '[Y2]", 0);
+      variable_set_for_school("term_code_structure", "[Y4]40, Fall, Fall of [Y4], Fall '[Y2]", 0);
       unset($GLOBALS["fp_cache_get_term_description"]);
 
       $this->assertSame("202099", get_term_description("202099", FALSE, 0));
     }
     finally {
-      variable_set_for_school("term_id_structure", $original, 0);
+      variable_set_for_school("term_code_structure", $original, 0);
       unset($GLOBALS["fp_cache_get_term_description"]);
     }
   }
@@ -1958,17 +1881,17 @@ class MiscTest extends FlightPathTestCase
 
   public function testGetTermStructuresIncludesDisplayAdjustment()
   {
-    $original = variable_get_for_school("term_id_structure", "", 0);
+    $original = variable_get_for_school("term_code_structure", "", 0);
 
     try {
-      variable_set_for_school("term_id_structure", "[Y4]40, Fall, Fall of [Y4], Fall '[Y2], -1", 0);
+      variable_set_for_school("term_code_structure", "[Y4]40, Fall, Fall of [Y4], Fall '[Y2], -1", 0);
 
       $structures = get_term_structures(0);
 
       $this->assertSame("-1", $structures["40"]["disp_adjust"]);
     }
     finally {
-      variable_set_for_school("term_id_structure", $original, 0);
+      variable_set_for_school("term_code_structure", $original, 0);
     }
   }
 

@@ -7,10 +7,10 @@ require_once __DIR__ . '/../bootstrap.php';
  */
 class StudentPriorityTest extends FlightPathTestCase {
 
-  const TEST_STUDENT_ID = 'STUDENT_PRIORITY_TEST';
+  const TEST_STUDENT_CWID = 'STUDENT_PRIORITY_TEST';
 
-  private bool $hadCurrentStudentId;
-  private mixed $originalCurrentStudentId;
+  private bool $hadCurrentStudentCwid;
+  private mixed $originalCurrentStudentCwid;
   private bool $hadStudent;
   private mixed $originalStudent;
 
@@ -21,8 +21,8 @@ class StudentPriorityTest extends FlightPathTestCase {
       require_once __DIR__ . '/../../modules/student_priority/student_priority.module';
     }
 
-    $this->hadCurrentStudentId = array_key_exists('current_student_id', $GLOBALS);
-    $this->originalCurrentStudentId = $GLOBALS['current_student_id'] ?? NULL;
+    $this->hadCurrentStudentCwid = array_key_exists('current_student_cwid', $GLOBALS);
+    $this->originalCurrentStudentCwid = $GLOBALS['current_student_cwid'] ?? NULL;
     $this->hadStudent = array_key_exists('student', $GLOBALS);
     $this->originalStudent = $GLOBALS['student'] ?? NULL;
     $this->clearPriorityRecord();
@@ -31,11 +31,11 @@ class StudentPriorityTest extends FlightPathTestCase {
   protected function tearDown(): void {
     $this->clearPriorityRecord();
 
-    if ($this->hadCurrentStudentId) {
-      $GLOBALS['current_student_id'] = $this->originalCurrentStudentId;
+    if ($this->hadCurrentStudentCwid) {
+      $GLOBALS['current_student_cwid'] = $this->originalCurrentStudentCwid;
     }
     else {
-      unset($GLOBALS['current_student_id']);
+      unset($GLOBALS['current_student_cwid']);
     }
 
     if ($this->hadStudent) {
@@ -95,11 +95,11 @@ class StudentPriorityTest extends FlightPathTestCase {
    */
   public function testFreshPriorityValueIsReadFromCache(): void {
     db_query(
-      'INSERT INTO student_priority (student_id, priority_value, results, updated) VALUES (?, ?, ?, ?)',
-      array(self::TEST_STUDENT_ID, 42.5, 'cached results', time())
+      'INSERT INTO student_priority (student_cwid, priority_value, results, updated) VALUES (?, ?, ?, ?)',
+      array(self::TEST_STUDENT_CWID, 42.5, 'cached results', time())
     );
 
-    $value = student_priority_get_academic_priority_value(self::TEST_STUDENT_ID, 86400);
+    $value = student_priority_get_academic_priority_value(self::TEST_STUDENT_CWID, 86400);
 
     $this->assertSame(42.5, (float) $value);
   }
@@ -109,7 +109,7 @@ class StudentPriorityTest extends FlightPathTestCase {
    * scale when no site-specific calculation tests have been registered.
    */
   public function testPriorityCalculationsPageShowsBaselinePriority(): void {
-    $GLOBALS['current_student_id'] = self::TEST_STUDENT_ID;
+    $GLOBALS['current_student_cwid'] = self::TEST_STUDENT_CWID;
     $GLOBALS['student'] = new Student('', NULL, 0);
 
     $html = student_priority_display_priority_calculations_page();
@@ -122,7 +122,7 @@ class StudentPriorityTest extends FlightPathTestCase {
   }
 
   private function clearPriorityRecord(): void {
-    db_query('DELETE FROM student_priority WHERE student_id = ?', array(self::TEST_STUDENT_ID));
+    db_query('DELETE FROM student_priority WHERE student_cwid = ?', array(self::TEST_STUDENT_CWID));
   }
 
   /**
@@ -133,7 +133,7 @@ class StudentPriorityTest extends FlightPathTestCase {
     global $user;
     $this->assertTrue(student_priority_can_access_calculations('999999999'));
 
-    $user->id = 990077;
+    $user->uid = 990077;
     $user->cwid = '999999999';
     $user->is_student = TRUE;
     $user->is_faculty = FALSE;

@@ -124,7 +124,7 @@ class StudentSearchTest extends FlightPathTestCase {
     $this->assertSame('student_search_can_use_autocomplete', $menu['student-search/autocomplete-student/%']['access_callback']);
     $this->assertArrayNotHasKey('access_arguments', $menu['student-search/autocomplete-student/%']);
 
-    $user->id = 987661;
+    $user->uid = 987661;
     $user->cwid = '999999999';
     $user->is_student = TRUE;
     $user->permissions = array('access_logged_in_content', 'view_own_advising_session', 'view_appointment_content');
@@ -151,7 +151,7 @@ class StudentSearchTest extends FlightPathTestCase {
    */
   public function testAutocompleteOnlyReturnsStudentsTheUserCanSee(): void {
     global $user;
-    $user->id = 987662;
+    $user->uid = 987662;
     $user->cwid = '55588992';  // In the sample data, this advisor has one advisee: 999999999.
     $user->is_student = FALSE;
 

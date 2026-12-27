@@ -975,11 +975,6 @@ function student_search_render_advisees($adv_array, $title) {
     $rank = @$adv_array[$t]["rank"];
     $catalog_year = @$adv_array[$t]["catalog_year"];
 
-    // There is no $screen variable-- old code?
-    //if ($screen->page_is_mobile) {
-    //  $catalog_year = get_shorter_catalog_year_range($catalog_year, false, true);
-    //}
-
     $advising_session_id = $adv_array[$t]["advising_session_id"];
     $advised_image = $adv_array[$t]["advised_image"];
     // Any extra marker added by another module is displayed next to the advised image.

@@ -218,7 +218,7 @@ function system_check_clean_urls() {
   // we are good to go.
 
   // First, figure out the base URL.
-  $protocol = strpos(strtolower($_SERVER['SERVER_PROTOCOL']),'https') === FALSE ? 'http' : 'https';
+  $protocol = strpos(strtolower($_SERVER['SERVER_PROTOCOL'] ?? ''),'https') === FALSE ? 'http' : 'https';
   if ($protocol == 'http') {
     // Check to see if we have a REQUEST_SCHEME of https...
     if (($_SERVER['REQUEST_SCHEME'] ?? '') == 'https') {

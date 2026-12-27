@@ -13,13 +13,13 @@ class CommentsTest extends FlightPathTestCase {
   const SESSION_ID_END = 991199;
   const ADVISED_COURSE_ID_START = 991200;
   const ADVISED_COURSE_ID_END = 991299;
-  const TEST_STUDENT_ID = 'COMMENTS_TEST_STUDENT';
-  const FIXTURE_STUDENT_ID = '999999999';
-  const TEST_FACULTY_ID = 'COMMENTS_TEST_FACULTY';
+  const TEST_STUDENT_CWID = 'COMMENTS_TEST_STUDENT';
+  const FIXTURE_STUDENT_CWID = '999999999';
+  const TEST_FACULTY_CWID = 'COMMENTS_TEST_FACULTY';
   const DEGREE_ID = 5450264;
 
-  private bool $hadCurrentStudentId;
-  private mixed $originalCurrentStudentId;
+  private bool $hadCurrentStudentCwid;
+  private mixed $originalCurrentStudentCwid;
 
   protected function setUp(): void {
     parent::setUp();
@@ -28,19 +28,19 @@ class CommentsTest extends FlightPathTestCase {
       require_once __DIR__ . '/../../modules/comments/comments.module';
     }
 
-    $this->hadCurrentStudentId = array_key_exists('current_student_id', $GLOBALS);
-    $this->originalCurrentStudentId = $GLOBALS['current_student_id'] ?? NULL;
+    $this->hadCurrentStudentCwid = array_key_exists('current_student_cwid', $GLOBALS);
+    $this->originalCurrentStudentCwid = $GLOBALS['current_student_cwid'] ?? NULL;
     $this->clearTestRecords();
   }
 
   protected function tearDown(): void {
     $this->clearTestRecords();
 
-    if ($this->hadCurrentStudentId) {
-      $GLOBALS['current_student_id'] = $this->originalCurrentStudentId;
+    if ($this->hadCurrentStudentCwid) {
+      $GLOBALS['current_student_cwid'] = $this->originalCurrentStudentCwid;
     }
     else {
-      unset($GLOBALS['current_student_id']);
+      unset($GLOBALS['current_student_cwid']);
     }
 
     parent::tearDown();
@@ -84,7 +84,7 @@ class CommentsTest extends FlightPathTestCase {
    * school's current advising term, preventing comments from being misfiled.
    */
   public function testCommentFormUsesCurrentStudentAndAdvisingTerm(): void {
-    $GLOBALS['current_student_id'] = self::FIXTURE_STUDENT_ID;
+    $GLOBALS['current_student_cwid'] = self::FIXTURE_STUDENT_CWID;
 
     $form = comments_comment_form();
 
@@ -93,8 +93,8 @@ class CommentsTest extends FlightPathTestCase {
       'public' => 'Anyone (incl student)',
       'faculty' => 'Faculty/Staff only',
     ), $form['type']['options']);
-    $this->assertSame('202140', (string) $form['term_id']['value']);
-    $this->assertSame(self::FIXTURE_STUDENT_ID, $form['current_student_id']['value']);
+    $this->assertSame('202140', (string) $form['term_code']['value']);
+    $this->assertSame(self::FIXTURE_STUDENT_CWID, $form['current_student_cwid']['value']);
     $this->assertSame('textarea_editor', $form['comment']['type']);
     $this->assertSame('Save', $form['submit']['value']);
   }
@@ -106,7 +106,7 @@ class CommentsTest extends FlightPathTestCase {
   public function testGetCommentsScopesOrdersAndExcludesDeletedRecords(): void {
     $this->insertStandardCommentRecords();
 
-    $comments = comments_get_comments(self::TEST_STUDENT_ID);
+    $comments = comments_get_comments(self::TEST_STUDENT_CWID);
 
     $this->assertSame(array(991002, 991003, 991001), array_keys($comments));
     $this->assertSame('faculty', $comments[991002]['access_type']);
@@ -122,8 +122,8 @@ class CommentsTest extends FlightPathTestCase {
   public function testGetCommentsFiltersAccessTypes(): void {
     $this->insertStandardCommentRecords();
 
-    $public = comments_get_comments(self::TEST_STUDENT_ID, FALSE, array('public'));
-    $facultyAndPublic = comments_get_comments(self::TEST_STUDENT_ID, FALSE, array('faculty', 'public'));
+    $public = comments_get_comments(self::TEST_STUDENT_CWID, FALSE, array('public'));
+    $facultyAndPublic = comments_get_comments(self::TEST_STUDENT_CWID, FALSE, array('faculty', 'public'));
 
     $this->assertSame(array(991001), array_keys($public));
     $this->assertSame(array(991002, 991001), array_keys($facultyAndPublic));
@@ -136,7 +136,7 @@ class CommentsTest extends FlightPathTestCase {
   public function testGetCommentsCanIncludeDeletedRecords(): void {
     $this->insertStandardCommentRecords();
 
-    $comments = comments_get_comments(self::TEST_STUDENT_ID, TRUE, array('public'));
+    $comments = comments_get_comments(self::TEST_STUDENT_CWID, TRUE, array('public'));
 
     $this->assertSame(array(991004, 991001), array_keys($comments));
     $this->assertSame('1', (string) $comments[991004]['delete_flag']);
@@ -151,7 +151,7 @@ class CommentsTest extends FlightPathTestCase {
 
     $comment = comments_get_comment(991004);
 
-    $this->assertSame(self::TEST_STUDENT_ID, $comment['student_id']);
+    $this->assertSame(self::TEST_STUDENT_CWID, $comment['student_cwid']);
     $this->assertSame('Deleted public comment', $comment['comment']);
     $this->assertSame('1', (string) $comment['delete_flag']);
     $this->assertFalse(comments_get_comment(991099));
@@ -163,21 +163,21 @@ class CommentsTest extends FlightPathTestCase {
    */
   public function testCommentSubmitTrimsAndSavesComment(): void {
     global $user;
-    $user->cwid = self::TEST_FACULTY_ID;
-    $GLOBALS['current_student_id'] = self::TEST_STUDENT_ID;
+    $user->cwid = self::TEST_FACULTY_CWID;
+    $GLOBALS['current_student_cwid'] = self::TEST_STUDENT_CWID;
     $formState = array('values' => array(
       'type' => 'faculty',
-      'term_id' => '202140',
+      'term_code' => '202140',
       'comment' => '  Saved from the comments test.  ',
     ));
 
     comments_comment_form_submit(array(), $formState);
-    $comments = comments_get_comments(self::TEST_STUDENT_ID);
+    $comments = comments_get_comments(self::TEST_STUDENT_CWID);
 
     $this->assertCount(1, $comments);
     $comment = reset($comments);
-    $this->assertSame(self::TEST_FACULTY_ID, $comment['faculty_id']);
-    $this->assertSame('202140', $comment['term_id']);
+    $this->assertSame(self::TEST_FACULTY_CWID, $comment['faculty_cwid']);
+    $this->assertSame('202140', $comment['term_code']);
     $this->assertSame('faculty', $comment['access_type']);
     $this->assertSame('Saved from the comments test.', $comment['comment']);
     $this->assertSame('0', (string) $comment['delete_flag']);
@@ -189,17 +189,17 @@ class CommentsTest extends FlightPathTestCase {
    */
   public function testCommentSubmitDoesNotSaveBlankComment(): void {
     global $user;
-    $user->cwid = self::TEST_FACULTY_ID;
-    $GLOBALS['current_student_id'] = self::TEST_STUDENT_ID;
+    $user->cwid = self::TEST_FACULTY_CWID;
+    $GLOBALS['current_student_cwid'] = self::TEST_STUDENT_CWID;
     $formState = array('values' => array(
       'type' => 'public',
-      'term_id' => '202140',
+      'term_code' => '202140',
       'comment' => " \n\t ",
     ));
 
     comments_comment_form_submit(array(), $formState);
 
-    $this->assertSame(array(), comments_get_comments(self::TEST_STUDENT_ID));
+    $this->assertSame(array(), comments_get_comments(self::TEST_STUDENT_CWID));
   }
 
   /**
@@ -208,7 +208,7 @@ class CommentsTest extends FlightPathTestCase {
    */
   public function testRenderCommentRequiresViewPermission(): void {
     global $user;
-    $user->id = 2;
+    $user->uid = 2;
     $user->is_student = FALSE;
     $user->permissions = array();
 
@@ -224,7 +224,7 @@ class CommentsTest extends FlightPathTestCase {
    */
   public function testRenderCommentShowsVisibleTextAndMeaningfulMarkup(): void {
     global $user;
-    $user->id = 2;
+    $user->uid = 2;
     $user->is_student = FALSE;
     $user->permissions = array('view_comments');
     $deleteLink = "<a class='button'>Delete</a>";
@@ -246,7 +246,7 @@ class CommentsTest extends FlightPathTestCase {
    */
   public function testRenderCommentHidesFacultyCommentWithoutFacultyPermission(): void {
     global $user;
-    $user->id = 2;
+    $user->uid = 2;
     $user->is_student = FALSE;
     $user->permissions = array('view_comments');
     $comment = $this->getRenderableComment();
@@ -263,7 +263,7 @@ class CommentsTest extends FlightPathTestCase {
    */
   public function testRenderCommentPreventsStudentFromViewingAnotherStudentsComment(): void {
     global $user;
-    $user->id = 2;
+    $user->uid = 2;
     $user->cwid = 'OTHER_STUDENT';
     $user->is_student = TRUE;
     $user->permissions = array('view_comments');
@@ -279,8 +279,8 @@ class CommentsTest extends FlightPathTestCase {
    */
   public function testAdvisingSummaryReturnsFalseWhenNoValidSessionExists(): void {
     $this->assertFalse(comments_get_most_recent_advising_summary(
-      self::FIXTURE_STUDENT_ID,
-      self::TEST_FACULTY_ID
+      self::FIXTURE_STUDENT_CWID,
+      self::TEST_FACULTY_CWID
     ));
   }
 
@@ -293,8 +293,8 @@ class CommentsTest extends FlightPathTestCase {
     $this->insertAdvisedCourse(991200, 991100, 122022, 3);
 
     $summary = comments_get_most_recent_advising_summary(
-      self::FIXTURE_STUDENT_ID,
-      self::TEST_FACULTY_ID
+      self::FIXTURE_STUDENT_CWID,
+      self::TEST_FACULTY_CWID
     );
 
     $this->assertStringContainsString('I met with Test Student to review their academic plan', $summary);
@@ -321,8 +321,8 @@ class CommentsTest extends FlightPathTestCase {
     );
 
     $summary = comments_get_most_recent_advising_summary(
-      self::FIXTURE_STUDENT_ID,
-      self::TEST_FACULTY_ID
+      self::FIXTURE_STUDENT_CWID,
+      self::TEST_FACULTY_CWID
     );
 
     $springPosition = strpos($summary, 'Spring of 2020');
@@ -347,8 +347,8 @@ class CommentsTest extends FlightPathTestCase {
     $this->insertAdvisedCourse(991200, 991100, 122022, 3);
 
     $summary = comments_get_most_recent_advising_summary(
-      self::FIXTURE_STUDENT_ID,
-      self::TEST_FACULTY_ID
+      self::FIXTURE_STUDENT_CWID,
+      self::TEST_FACULTY_CWID
     );
 
     $this->assertStringContainsString('review their academic plan', $summary);
@@ -364,8 +364,8 @@ class CommentsTest extends FlightPathTestCase {
     $this->insertAdvisedCourse(991200, 991100, 122022, 3);
 
     $summary = comments_get_most_recent_advising_summary(
-      self::FIXTURE_STUDENT_ID,
-      self::TEST_FACULTY_ID
+      self::FIXTURE_STUDENT_CWID,
+      self::TEST_FACULTY_CWID
     );
 
     $this->assertStringContainsString('explore a What If academic plan', $summary);
@@ -374,16 +374,16 @@ class CommentsTest extends FlightPathTestCase {
   }
 
   private function insertStandardCommentRecords(): void {
-    $this->insertComment(991001, self::TEST_STUDENT_ID, 'public', 100, 0, 'Older public comment');
-    $this->insertComment(991002, self::TEST_STUDENT_ID, 'faculty', 300, 0, 'Faculty comment');
-    $this->insertComment(991003, self::TEST_STUDENT_ID, 'audit private', 200, 0, 'Audit comment');
-    $this->insertComment(991004, self::TEST_STUDENT_ID, 'public', 400, 1, 'Deleted public comment');
+    $this->insertComment(991001, self::TEST_STUDENT_CWID, 'public', 100, 0, 'Older public comment');
+    $this->insertComment(991002, self::TEST_STUDENT_CWID, 'faculty', 300, 0, 'Faculty comment');
+    $this->insertComment(991003, self::TEST_STUDENT_CWID, 'audit private', 200, 0, 'Audit comment');
+    $this->insertComment(991004, self::TEST_STUDENT_CWID, 'public', 400, 1, 'Deleted public comment');
     $this->insertComment(991005, 'OTHER_COMMENTS_STUDENT', 'public', 500, 0, 'Other student comment');
   }
 
   private function insertComment(
     int $id,
-    string $studentId,
+    string $studentCwid,
     string $accessType,
     int $posted,
     int $deleteFlag,
@@ -391,18 +391,18 @@ class CommentsTest extends FlightPathTestCase {
   ): void {
     db_query(
       "INSERT INTO advising_comments
-       (id, student_id, faculty_id, term_id, comment, posted, access_type, delete_flag)
+       (id, student_cwid, faculty_cwid, term_code, comment, posted, access_type, delete_flag)
        VALUES (?, ?, ?, '202140', ?, ?, ?, ?)",
-      array($id, $studentId, self::TEST_FACULTY_ID, $comment, $posted, $accessType, $deleteFlag)
+      array($id, $studentCwid, self::TEST_FACULTY_CWID, $comment, $posted, $accessType, $deleteFlag)
     );
   }
 
   private function getRenderableComment(): array {
     return array(
       'id' => 991001,
-      'student_id' => self::TEST_STUDENT_ID,
-      'faculty_id' => '55588992',
-      'term_id' => '202140',
+      'student_cwid' => self::TEST_STUDENT_CWID,
+      'faculty_cwid' => '55588992',
+      'term_code' => '202140',
       'comment' => '<strong>Plan</strong> updated',
       'posted' => 1700000000,
       'access_type' => 'public',
@@ -412,7 +412,7 @@ class CommentsTest extends FlightPathTestCase {
 
   private function insertSession(
     int $id,
-    string $termId,
+    string $termCode,
     int $posted,
     ?string $token = NULL,
     int $isWhatIf = 0,
@@ -422,15 +422,15 @@ class CommentsTest extends FlightPathTestCase {
   ): void {
     db_query(
       "INSERT INTO advising_sessions
-       (advising_session_id, student_id, faculty_id, term_id, degree_id,
+       (advising_session_id, student_cwid, faculty_cwid, term_code, degree_id,
         major_code_csv, catalog_year, posted, is_whatif, is_draft, is_empty,
         advising_session_token, delete_flag, most_recent_session)
        VALUES (?, ?, ?, ?, ?, 'COSC', 2020, ?, ?, ?, ?, ?, ?, 0)",
       array(
         $id,
-        self::FIXTURE_STUDENT_ID,
-        self::TEST_FACULTY_ID,
-        $termId,
+        self::FIXTURE_STUDENT_CWID,
+        self::TEST_FACULTY_CWID,
+        $termCode,
         self::DEGREE_ID,
         $posted,
         $isWhatIf,
@@ -452,7 +452,7 @@ class CommentsTest extends FlightPathTestCase {
     db_query(
       "INSERT INTO advised_courses
        (id, advising_session_id, course_id, entry_value, semester_num,
-        group_id, var_hours, term_id, degree_id)
+        group_id, var_hours, term_code, degree_id)
        VALUES (?, ?, ?, '', ?, '', ?, '', ?)",
       array($id, $sessionId, $courseId, $semesterNum, $hours, self::DEGREE_ID)
     );
@@ -476,8 +476,8 @@ class CommentsTest extends FlightPathTestCase {
     );
     db_query(
       "DELETE FROM advising_comments
-       WHERE id BETWEEN ? AND ? OR student_id = ?",
-      array(self::COMMENT_ID_START, self::COMMENT_ID_END, self::TEST_STUDENT_ID)
+       WHERE id BETWEEN ? AND ? OR student_cwid = ?",
+      array(self::COMMENT_ID_START, self::COMMENT_ID_END, self::TEST_STUDENT_CWID)
     );
   }
 
@@ -486,7 +486,7 @@ class CommentsTest extends FlightPathTestCase {
    */
   public function testRenderCommentRemovesScripts(): void {
     global $user;
-    $user->id = 2;
+    $user->uid = 2;
     $user->is_student = FALSE;
     $user->permissions = array('view_comments');
     $comment = $this->getRenderableComment();
@@ -520,7 +520,7 @@ class CommentsTest extends FlightPathTestCase {
     }
 
     // May view comments, but not this student.
-    $user->id = 990077;
+    $user->uid = 990077;
     $user->cwid = 'PHPUNIT_NOBODY';
     $user->is_student = FALSE;
     $user->is_faculty = TRUE;

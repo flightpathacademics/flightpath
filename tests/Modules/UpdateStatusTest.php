@@ -67,7 +67,7 @@ class UpdateStatusTest extends FlightPathTestCase {
    */
   public function testStatusDisplaysNoUpdatesWithoutManualCheckLink(): void {
     global $user;
-    $user->id = 2;
+    $user->uid = 2;
     $user->permissions = array();
     variable_set('update_status_need_updates_modules', array());
     variable_set('update_status_need_updates_release_types', array());
@@ -87,7 +87,7 @@ class UpdateStatusTest extends FlightPathTestCase {
    */
   public function testStatusDisplaysAvailableSecurityUpdate(): void {
     global $user;
-    $user->id = 2;
+    $user->uid = 2;
     $user->permissions = array();
     variable_set('update_status_need_updates_modules', array('lassie' => '9.9.9'));
     variable_set('update_status_need_updates_release_types', array('lassie' => 'security'));

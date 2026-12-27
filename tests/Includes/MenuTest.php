@@ -330,8 +330,8 @@ class MenuTest extends FlightPathTestCase
       $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/admin-tools/admin';
       $this->assertSame(array('path' => 'admin-tools/admin', 'vars' => array()), fp_get_internal_referer());
 
-      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/history?current_student_id=123&token=abc#top';
-      $this->assertSame(array('path' => 'history', 'vars' => array('current_student_id' => '123', 'token' => 'abc')), fp_get_internal_referer());
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/history?current_student_cwid=123&token=abc#top';
+      $this->assertSame(array('path' => 'history', 'vars' => array('current_student_cwid' => '123', 'token' => 'abc')), fp_get_internal_referer());
 
       // Without clean URLs, the path is in "q".
       $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/index.php?q=admin-tools/admin&x=1';
@@ -385,8 +385,8 @@ class MenuTest extends FlightPathTestCase
       $this->assertSame(array('path' => 'admin-tools/admin', 'query' => ''), menu_get_invalid_token_redirect());
 
       // The page they came from keeps its query, but not a token of its own.
-      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/admin-tools/admin?token=stale&current_student_id=123';
-      $this->assertSame(array('path' => 'admin-tools/admin', 'query' => 'current_student_id=123'), menu_get_invalid_token_redirect());
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/admin-tools/admin?token=stale&current_student_cwid=123';
+      $this->assertSame(array('path' => 'admin-tools/admin', 'query' => 'current_student_cwid=123'), menu_get_invalid_token_redirect());
 
       // No Referer, another site, a page which does not exist, or a page which requires a token itself.
       unset($_SERVER['HTTP_REFERER']);
@@ -410,13 +410,13 @@ class MenuTest extends FlightPathTestCase
       db_query('UPDATE menu_router SET page_settings = ? WHERE path = ?', array($originalPageSettings, 'admin-tools/admin'));
 
       // A form can name its own page as the fallback (ex: the Degree tab), used only when we cannot go back.
-      $view = array('path' => 'view', 'query' => 'current_student_id=123');
+      $view = array('path' => 'view', 'query' => 'current_student_cwid=123');
       unset($_SERVER['HTTP_REFERER']);
-      $this->assertSame($view, menu_get_invalid_token_redirect('view', 'current_student_id=123'));
+      $this->assertSame($view, menu_get_invalid_token_redirect('view', 'current_student_cwid=123'));
       $_SERVER['HTTP_REFERER'] = 'https://evil.example.com/flightpath/view';
-      $this->assertSame($view, menu_get_invalid_token_redirect('view', 'current_student_id=123'));
-      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/view?current_student_id=456';
-      $this->assertSame(array('path' => 'view', 'query' => 'current_student_id=456'), menu_get_invalid_token_redirect('what-if'));
+      $this->assertSame($view, menu_get_invalid_token_redirect('view', 'current_student_cwid=123'));
+      $_SERVER['HTTP_REFERER'] = 'https://fp.example.edu/flightpath/view?current_student_cwid=456';
+      $this->assertSame(array('path' => 'view', 'query' => 'current_student_cwid=456'), menu_get_invalid_token_redirect('what-if'));
 
       // The message is a warning, and repeating it on the same page does not show it twice.
       $_SESSION['fp_messages'] = array();

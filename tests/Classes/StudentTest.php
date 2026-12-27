@@ -11,7 +11,7 @@ class StudentTest extends FlightPathTestCase
   {
     $student = new Student();
 
-    $this->assertSame("", $student->student_id);
+    $this->assertSame("", $student->student_cwid);
     $this->assertInstanceOf(CourseList::class, $student->list_courses_taken);
     $this->assertInstanceOf(CourseList::class, $student->list_courses_added);
     $this->assertInstanceOf(CourseList::class, $student->list_transfer_eqvs_unassigned);
@@ -29,7 +29,7 @@ class StudentTest extends FlightPathTestCase
   {
     $student = new Student("999999999");
 
-    $this->assertSame("999999999", $student->student_id);
+    $this->assertSame("999999999", $student->student_cwid);
     $this->assertSame("Test Student", $student->name);
     $this->assertSame(1, (int) $student->is_active);
     $this->assertSame(2020, (int) $student->catalog_year);
@@ -150,7 +150,7 @@ class StudentTest extends FlightPathTestCase
         "group_id" => "",
         "semester_num" => 0,
         "remarks" => "I have decided to do this - RP",
-        "faculty_id" => "1",
+        "faculty_cwid" => "1",
       ],
       2 => [
         "required_course_id" => 630974,
@@ -159,7 +159,7 @@ class StudentTest extends FlightPathTestCase
         "group_id" => "",
         "semester_num" => 1,
         "remarks" => "Only subbing in 2 hours.  RP",
-        "faculty_id" => "1",
+        "faculty_cwid" => "1",
       ],
       3 => [
         "required_course_id" => 982230,
@@ -168,7 +168,7 @@ class StudentTest extends FlightPathTestCase
         "group_id" => "",
         "semester_num" => 3,
         "remarks" => "I am intentionally splitting this sub. RP",
-        "faculty_id" => "1",
+        "faculty_cwid" => "1",
       ],
       4 => [
         "required_course_id" => 871048,
@@ -177,7 +177,7 @@ class StudentTest extends FlightPathTestCase
         "group_id" => "",
         "semester_num" => 3,
         "remarks" => "Entered a fractional split - RP",
-        "faculty_id" => "1",
+        "faculty_cwid" => "1",
       ],
     ];
 
@@ -206,7 +206,7 @@ class StudentTest extends FlightPathTestCase
       $this->assertSame($values["semester_num"], (int) $substitution->course_requirement->assigned_to_semester_num);
       $this->assertSame($values["semester_num"], (int) $taken_course->assigned_to_semester_num);
       $this->assertSame($values["remarks"], $substitution->remarks);
-      $this->assertSame($values["faculty_id"], (string) $substitution->faculty_id);
+      $this->assertSame($values["faculty_cwid"], (string) $substitution->faculty_cwid);
       $this->assertFalse($substitution->bool_group_addition);
     }
   }

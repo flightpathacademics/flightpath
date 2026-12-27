@@ -216,12 +216,12 @@ class CourseListTest extends FlightPathTestCase
 
       $older = new Course();
       $older->course_id = 1001;
-      $older->term_id = 202310;
+      $older->term_code = 202310;
       $older->grade = "A";
 
       $newer = new Course();
       $newer->course_id = 1001;
-      $newer->term_id = 202410;
+      $newer->term_code = 202410;
       $newer->grade = "B";
 
       $list->add($older); // add an older attempt
@@ -250,12 +250,12 @@ class CourseListTest extends FlightPathTestCase
 
       $newer = new Course();
       $newer->course_id = 1001;
-      $newer->term_id = 202410;
+      $newer->term_code = 202410;
       $newer->grade = "C";
 
       $older = new Course();
       $older->course_id = 1001;
-      $older->term_id = 202310;
+      $older->term_code = 202310;
       $older->grade = "B";
 
       $list->add($newer); // add the more recent course, which does not meet the minimum grade
@@ -284,13 +284,13 @@ class CourseListTest extends FlightPathTestCase
 
       $newer = new Course();
       $newer->course_id = 1001;
-      $newer->term_id = 202410;
+      $newer->term_code = 202410;
       $newer->grade = "A";
       $newer->set_bool_exclude_repeat(101, true); // exclude this attempt for degree 101
 
       $older = new Course();
       $older->course_id = 1001;
-      $older->term_id = 202310;
+      $older->term_code = 202310;
       $older->grade = "B";
 
       $list->add($newer); // add the excluded recent attempt
@@ -319,12 +319,12 @@ class CourseListTest extends FlightPathTestCase
 
       $course_b = new Course();
       $course_b->course_id = 1001;
-      $course_b->term_id = 202410;
+      $course_b->term_code = 202410;
       $course_b->grade = "B";
 
       $course_a = new Course();
       $course_a->course_id = 1001;
-      $course_a->term_id = 202310;
+      $course_a->term_code = 202310;
       $course_a->grade = "A";
 
       $list->add($course_b); // add the B attempt
@@ -390,13 +390,13 @@ class CourseListTest extends FlightPathTestCase
       $older = new Course();
       $older->course_id = 1001;
       $older->school_id = 0;
-      $older->term_id = 202310;
+      $older->term_code = 202310;
       $older->grade = "A";
 
       $newer = new Course();
       $newer->course_id = 1001;
       $newer->school_id = 0;
-      $newer->term_id = 202410;
+      $newer->term_code = 202410;
       $newer->grade = "B";
 
       $list->add($older);
@@ -427,13 +427,13 @@ class CourseListTest extends FlightPathTestCase
       $older = new Course();
       $older->course_id = 1001;
       $older->school_id = 0;
-      $older->term_id = 202310;
+      $older->term_code = 202310;
       $older->grade = "A";
 
       $newer = new Course();
       $newer->course_id = 1001;
       $newer->school_id = 0;
-      $newer->term_id = 202410;
+      $newer->term_code = 202410;
       $newer->grade = "B";
 
       $list->add($older);
@@ -446,7 +446,7 @@ class CourseListTest extends FlightPathTestCase
       $match = $list->find_best_match($requirement, "", false, 0, false);
 
       $this->assertNotFalse($match);
-      $this->assertSame(202310, $match->term_id);
+      $this->assertSame(202310, $match->term_code);
       $this->assertSame("A", $match->grade);
     }
 
@@ -489,15 +489,15 @@ class CourseListTest extends FlightPathTestCase
       $newerCourse = new Course();
       $newerCourse->subject_id = "BIOL";
       $newerCourse->course_num = "102";
-      $newerCourse->term_id = 202520;
+      $newerCourse->term_code = 202520;
       $olderMath = new Course();
       $olderMath->subject_id = "MATH";
       $olderMath->course_num = "101";
-      $olderMath->term_id = 202410;
+      $olderMath->term_code = 202410;
       $olderEnglish = new Course();
       $olderEnglish->subject_id = "ENGL";
       $olderEnglish->course_num = "101";
-      $olderEnglish->term_id = 202410;
+      $olderEnglish->term_code = 202410;
 
       $list->add($olderMath);
       $list->add($newerCourse);

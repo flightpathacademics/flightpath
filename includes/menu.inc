@@ -430,7 +430,7 @@ function menu_get_menu_router_item_from_db($path) {
   // for the page arguments.
   foreach ($cur["page_arguments"] as $c => $arg) {
     if (is_numeric($arg)) {
-      $temp = explode("/", $_REQUEST["q"]);
+      $temp = explode("/", $_REQUEST["q"] ?? "");
       $cur["page_arguments"][$c] = @$temp[$arg];
     }
   }
@@ -445,7 +445,7 @@ function menu_get_menu_router_item_from_db($path) {
   // Same situation for access_arguments as the page_arguments above.
   foreach ($cur["access_arguments"] as $c => $arg) {
     if (is_numeric($arg)) {
-      $temp = explode("/", $_REQUEST["q"]);
+      $temp = explode("/", $_REQUEST["q"] ?? "");
       $cur["access_arguments"][$c] = @$temp[$arg];
     }
   }

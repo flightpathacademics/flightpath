@@ -19,7 +19,7 @@ class ContentTest extends FlightPathTestCase {
 
   protected function tearDown(): void {
     foreach ($this->lastAccessRows as $row) {
-      db_query('DELETE FROM content_last_access WHERE cid = ? AND user_id = ?', array($row['cid'], $row['user_id']));
+      db_query('DELETE FROM content_last_access WHERE cid = ? AND uid = ?', array($row['cid'], $row['uid']));
     }
 
     parent::tearDown();
@@ -82,8 +82,8 @@ class ContentTest extends FlightPathTestCase {
    */
   public function testLastAccessPersistsAndUpdatesForSameUser(): void {
     $cid = random_int(900000000, 999999999);
-    $account = (object) array('id' => 918273, 'cwid' => 'CONTENT-TEST');
-    $this->lastAccessRows[] = array('cid' => $cid, 'user_id' => $account->id);
+    $account = (object) array('uid' => 918273, 'cwid' => 'CONTENT-TEST');
+    $this->lastAccessRows[] = array('cid' => $cid, 'uid' => $account->uid);
 
     $this->assertSame(0, content_get_last_access($cid, $account));
     content_set_last_access($cid, $account);
@@ -91,7 +91,7 @@ class ContentTest extends FlightPathTestCase {
     content_set_last_access($cid, $account);
 
     $this->assertGreaterThan(0, $first);
-    $this->assertSame(1, intval(db_result(db_query('SELECT COUNT(*) FROM content_last_access WHERE cid = ? AND user_id = ?', array($cid, $account->id)))));
+    $this->assertSame(1, intval(db_result(db_query('SELECT COUNT(*) FROM content_last_access WHERE cid = ? AND uid = ?', array($cid, $account->uid)))));
   }
 
   /**
@@ -108,18 +108,18 @@ class ContentTest extends FlightPathTestCase {
       'cid' => $contentId,
       'type' => 'announcement',
       'published' => 1,
-      'user_id' => 62,
+      'uid' => 62,
       'field__visibility' => array('value' => 'faculty'),
-      'field__student_id' => array('value' => 'STUDENT_A'),
+      'field__student_cwid' => array('value' => 'STUDENT_A'),
     );
     try {
       $GLOBALS['content_cache'][$contentId] = $content;
 
-      $user = (object) array('id' => 1, 'cwid' => 'ADMIN', 'is_student' => FALSE, 'permissions' => array());
+      $user = (object) array('uid' => 1, 'cwid' => 'ADMIN', 'is_student' => FALSE, 'permissions' => array());
       $this->assertTrue(content_user_access('view', $contentId));
 
       // A "Faculty/Staff only" announcement also needs view_faculty_announcements to be viewed.
-      $user = (object) array('id' => 62, 'cwid' => 'FACULTY', 'is_student' => FALSE, 'permissions' => array('view_announcement_content', 'edit_own_announcement_content'));
+      $user = (object) array('uid' => 62, 'cwid' => 'FACULTY', 'is_student' => FALSE, 'permissions' => array('view_announcement_content', 'edit_own_announcement_content'));
       $this->assertFalse(content_user_access('view', $contentId));
       $this->assertTrue(content_user_access('edit', $contentId));
 
@@ -137,15 +137,15 @@ class ContentTest extends FlightPathTestCase {
       $this->assertTrue(content_user_access('view', $contentId));
       $content->type = 'announcement';
 
-      $user = (object) array('id' => 63, 'cwid' => 'STUDENT_A', 'is_student' => TRUE, 'permissions' => array('view_announcement_content'));
+      $user = (object) array('uid' => 63, 'cwid' => 'STUDENT_A', 'is_student' => TRUE, 'permissions' => array('view_announcement_content'));
       $this->assertFalse(content_user_access('view', $contentId));
 
       $content->field__visibility['value'] = 'public';
       $this->assertTrue(content_user_access('view', $contentId));
-      $content->field__student_id['value'] = 'STUDENT_B';
+      $content->field__student_cwid['value'] = 'STUDENT_B';
       $this->assertFalse(content_user_access('view', $contentId));
 
-      $user = (object) array('id' => 64, 'cwid' => 'FACULTY_OTHER', 'is_student' => FALSE, 'permissions' => array('edit_any_announcement_content', 'add_announcement_content'));
+      $user = (object) array('uid' => 64, 'cwid' => 'FACULTY_OTHER', 'is_student' => FALSE, 'permissions' => array('edit_any_announcement_content', 'add_announcement_content'));
       $this->assertTrue(content_user_access('edit', $contentId));
       $this->assertTrue(content_user_access('add', 'announcement'));
     }
@@ -174,7 +174,7 @@ class ContentTest extends FlightPathTestCase {
       $this->assertFalse(content_files_user_may_download_file(2147480000));
 
       $user = clone $originalUser;
-      $user->id = 1;
+      $user->uid = 1;
       $this->assertTrue(content_files_user_may_download_file($privateFid));
     }
     finally {
@@ -249,7 +249,7 @@ class ContentTest extends FlightPathTestCase {
       $GLOBALS['content_types_cache'] = $types;
       unset($GLOBALS['content_cache'][$cid]);
 
-      db_query("INSERT INTO content (cid, vid, type, title, published, delete_flag, user_id, posted, updated) VALUES (?, ?, 'page', 'phpunit page', 1, 0, 1, ?, ?)",
+      db_query("INSERT INTO content (cid, vid, type, title, published, delete_flag, uid, posted, updated) VALUES (?, ?, 'page', 'phpunit page', 1, 0, 1, ?, ?)",
                array($cid, $cid, time(), time()));
       db_query("INSERT INTO content__page (cid, vid, field__body) VALUES (?, ?, ?)", array($cid, $cid, 'Hello'));
 
@@ -323,7 +323,7 @@ class ContentTest extends FlightPathTestCase {
 
     try {
       foreach (array(serialize(array('a' => 'b')), serialize(new ArrayObject(array('a')))) as $text) {
-        db_query("INSERT INTO content (cid, vid, type, title, published, delete_flag, user_id, posted, updated) VALUES (?, ?, 'page', 'phpunit page', 1, 0, 1, ?, ?)",
+        db_query("INSERT INTO content (cid, vid, type, title, published, delete_flag, uid, posted, updated) VALUES (?, ?, 'page', 'phpunit page', 1, 0, 1, ?, ?)",
                  array($cid, $cid, time(), time()));
         db_query("INSERT INTO content__page (cid, vid, field__body) VALUES (?, ?, ?)", array($cid, $cid, $text));
 
@@ -471,7 +471,7 @@ class ContentTest extends FlightPathTestCase {
     $cid = 990104;
 
     try {
-      db_query("INSERT INTO content (cid, vid, type, title, published, delete_flag, user_id, posted, updated) VALUES (?, ?, 'page', ?, 1, 0, 987663, ?, ?)",
+      db_query("INSERT INTO content (cid, vid, type, title, published, delete_flag, uid, posted, updated) VALUES (?, ?, 'page', ?, 1, 0, 987663, ?, ?)",
                array($cid, $cid, 'Title <b>x</b>', time(), time()));
       db_query("INSERT INTO content__page (cid, vid, field__body) VALUES (?, ?, 'Hello')", array($cid, $cid));
 
@@ -480,12 +480,12 @@ class ContentTest extends FlightPathTestCase {
       $this->assertStringContainsString('Title &lt;b&gt;x&lt;/b&gt;', $form['mark_top']['value']);
 
       $form_state = array('values' => array('cid' => $cid));
-      $user = (object) array('id' => 987664, 'cwid' => 'CONTENT-TEST', 'name' => 'phpunit', 'is_student' => FALSE, 'permissions' => array('edit_own_page_content'));
+      $user = (object) array('uid' => 987664, 'cwid' => 'CONTENT-TEST', 'name' => 'phpunit', 'is_student' => FALSE, 'permissions' => array('edit_own_page_content'));
       content_unpublish_content_form_submit($form, $form_state);
       $this->assertSame(1, intval(content_load($cid, TRUE)->published));
 
       // The owner can still remove it.
-      $user->id = 987663;
+      $user->uid = 987663;
       content_unpublish_content_form_submit($form, $form_state);
       $this->assertSame(0, intval(content_load($cid, TRUE)->published));
     }

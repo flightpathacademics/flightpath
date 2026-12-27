@@ -349,7 +349,7 @@ class Student extends stdClass
       $sub_term_code = $cur["sub_term_code"];
       $sub_bool_transfer = (bool) $cur["sub_transfer_flag"];
       $sub_hours = $cur["sub_hours"] * 1;
-      $sub_remarks = trim($cur["sub_remarks"]);
+      $sub_remarks = trim($cur["sub_remarks"] ?? "");
       $faculty_cwid = $cur["faculty_cwid"];
       $req_by_degree_id = $cur["required_degree_id"];
       $db_required_degree_id = $req_by_degree_id;

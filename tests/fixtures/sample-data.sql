@@ -3,7 +3,7 @@
 -- Academic data is limited to the 2020 COSC/ENGL degree structures,
 -- their required groups, and the course records needed by those structures
 -- and the retained student transcripts.
--- User 1 is sanitized because tests/install.php creates the test administrator. DELETE FROM `users` WHERE user_id > 2;
+-- User 1 is sanitized because tests/install.php creates the test administrator. DELETE FROM `users` WHERE uid > 1;
 
 
 TRUNCATE TABLE faculty;
@@ -13,7 +13,7 @@ TRUNCATE TABLE degrees;
 TRUNCATE TABLE draft_degrees;
 TRUNCATE TABLE degree_tracks;
 TRUNCATE TABLE draft_degree_tracks;
-TRUNCATE TABLE groups;
+TRUNCATE TABLE `groups`;
 TRUNCATE TABLE draft_groups;
 TRUNCATE TABLE group_requirements;
 TRUNCATE TABLE draft_group_requirements;

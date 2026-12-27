@@ -566,7 +566,7 @@ class RenderTest extends FlightPathTestCase
 
     $form = [
       '#submit_handlers' => ['x'],
-      'student_id' => ['type' => 'value', 'value' => '123'],
+      'student_cwid' => ['type' => 'value', 'value' => '123'],
       'count' => ['type' => 'value', 'value' => 0],
       'flag_on' => ['type' => 'value', 'value' => TRUE],
       'flag_off' => ['type' => 'value', 'value' => FALSE],
@@ -578,7 +578,7 @@ class RenderTest extends FlightPathTestCase
 
     $form_state = [
       'values' => [
-        'student_id' => ' 123 ',
+        'student_cwid' => ' 123 ',
         'count' => '0',
         'flag_on' => '1',
         'flag_off' => 'tampered',
@@ -590,13 +590,13 @@ class RenderTest extends FlightPathTestCase
     ];
 
     // The padded student id gets past the trimmed comparison...
-    form_basic_validate($form, ['values' => ['student_id' => ' 123 ', 'count' => '0', 'flag_on' => '1', 'flag_off' => '', 'nothing' => '', 'missing' => '']]);
+    form_basic_validate($form, ['values' => ['student_cwid' => ' 123 ', 'count' => '0', 'flag_on' => '1', 'flag_off' => '', 'nothing' => '', 'missing' => '']]);
     $this->assertFalse(form_has_errors());
 
     // ...but the handlers get the server's values.
     form_restore_value_elements($form, $form_state);
 
-    $this->assertSame('123', $form_state['values']['student_id']);
+    $this->assertSame('123', $form_state['values']['student_cwid']);
     $this->assertSame('0', $form_state['values']['count']);
     $this->assertSame('1', $form_state['values']['flag_on']);
     $this->assertSame('', $form_state['values']['flag_off']);

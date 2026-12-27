@@ -1048,13 +1048,10 @@ function stats_report_flightpath_use_summary() {
 
   // Course search...
   $u_student = stats_get_log_count("course_search","",true,$start_date,$end_date,true);
-  //$um_student = stats_get_log_count("course_search","",true,$start_date,$end_date,true,true);
   $t_student = stats_get_log_count("course_search","",false,$start_date,$end_date,true);
-  //$tm_student = stats_get_log_count("course_search","",false,$start_date,$end_date,true, true);
 
   $u_staff = stats_get_log_count("course_search","",true,$start_date,$end_date,false);
   $t_staff = stats_get_log_count("course_search","",false,$start_date,$end_date,false);
-  //$tm_staff = stats_get_log_count("course_search","",false,$start_date,$end_date,false, true);
   $rtn .= "<b>Course Search</b>
       <blockquote>
         Unique student users: $u_student    <br>
@@ -1068,12 +1065,9 @@ function stats_report_flightpath_use_summary() {
 
   // Degree search...
   $u_student = stats_get_log_count("blank_degrees","",true,$start_date,$end_date,true);
-  //$um_student = stats_get_log_count("blank_degrees","",true,$start_date,$end_date,true,true);
   $t_student = stats_get_log_count("blank_degrees","",false,$start_date,$end_date,true);
-  //$tm_student = stats_get_log_count("blank_degrees","",false,$start_date,$end_date,true, true);
   $u_staff = stats_get_log_count("blank_degrees","",true,$start_date,$end_date,false);
   $t_staff = stats_get_log_count("blank_degrees","",false,$start_date,$end_date,false);
-  //$tm_staff = stats_get_log_count("blank_degrees","",false,$start_date,$end_date,false, true);
   $rtn .= "<b>Degree Search (blank degrees)</b>
       <blockquote>
         Unique student users: $u_student <br>
@@ -1087,16 +1081,12 @@ function stats_report_flightpath_use_summary() {
 
   // View preferences
   $t_student_y = stats_get_log_count("view_by_year","",false,$start_date,$end_date,true);
-  //$tm_student_y = stats_get_log_count("view_by_year","",false,$start_date,$end_date,true, true);
   $u_student_y = stats_get_log_count("view_by_year","",true,$start_date,$end_date,true);
-  //$um_student_y = stats_get_log_count("view_by_year","",true,$start_date,$end_date,true, true);
 
   $t_staff_y = stats_get_log_count("view_by_year","",false,$start_date,$end_date,false);
 
   $t_student_t = stats_get_log_count("view_by_type","",false,$start_date,$end_date,true);
-  //$tm_student_t = stats_get_log_count("view_by_type","",false,$start_date,$end_date,true, true);
   $u_student_t = stats_get_log_count("view_by_type","",true,$start_date,$end_date,true);
-  //$um_student_t = stats_get_log_count("view_by_type","",true,$start_date,$end_date,true, true);
 
 
   $t_staff_t = stats_get_log_count("view_by_type","",false,$start_date,$end_date,false);
@@ -1143,10 +1133,9 @@ function stats_report_flightpath_use_summary() {
  * @param string $start_date
  * @param string $end_date
  * @param bool $bool_students
- * @param bool $bool_mobile_only
  * @return int
  */
-function stats_get_log_count($action = "", $action_array = NULL, $bool_distinct = FALSE, $start_date = '', $end_date = '', $bool_students = true, $bool_mobile_only = false)
+function stats_get_log_count($action = "", $action_array = NULL, $bool_distinct = FALSE, $start_date = '', $end_date = '', $bool_students = true)
 {
 
   $action_line = " `type` = '$action' ";
@@ -1174,10 +1163,6 @@ function stats_get_log_count($action = "", $action_array = NULL, $bool_distinct 
     $user_type = " `is_student` = '1' ";
   } else {
     $user_type = " `is_faculty` = '1' ";
-  }
-
-  if ($bool_mobile_only) {
-    $action_line .= "  AND is_mobile = '1' ";
   }
 
   $start_ts = strtotime($start_date);

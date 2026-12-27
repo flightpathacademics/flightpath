@@ -153,12 +153,12 @@ class StudentProfileTest extends FlightPathTestCase {
     $this->assertStringContainsString("class='grade-perc-course-row'", $html);
   }
 
-  private function createCourse(string $subject, string $number, string $grade, string $termId): Course {
+  private function createCourse(string $subject, string $number, string $grade, string $termCode): Course {
     $course = new Course(0, FALSE, NULL, TRUE);
     $course->subject_id = $subject;
     $course->course_num = $number;
     $course->grade = $grade;
-    $course->term_id = $termId;
+    $course->term_code = $termCode;
     return $course;
   }
 }

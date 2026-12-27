@@ -68,7 +68,7 @@ class AnnouncementsTest extends FlightPathTestCase {
 
     try {
       // A published, faculty-only announcement, dated in the future so it is among the newest shown.
-      db_query("INSERT INTO content (vid, user_id, type, title, posted, updated, published, delete_flag) VALUES (0, 1, 'announcement', ?, ?, ?, 1, 0)", array($title, time(), time()));
+      db_query("INSERT INTO content (vid, uid, type, title, posted, updated, published, delete_flag) VALUES (0, 1, 'announcement', ?, ?, ?, 1, 0)", array($title, time(), time()));
       $cid = intval(db_insert_id());
       $vid = $cid + 900000000;
       db_query('UPDATE content SET vid = ? WHERE cid = ?', array($vid, $cid));
@@ -77,7 +77,7 @@ class AnnouncementsTest extends FlightPathTestCase {
       $renderDashboard = function (array $permissions) use ($cid, $vid, $title) {
         global $user;
         $user = (object) array(
-          'id' => 987657,
+          'uid' => 987657,
           'cwid' => 'TEST-ANNOUNCE-FACULTY',
           'name' => 'testannounce',
           'f_name' => '',
@@ -95,7 +95,7 @@ class AnnouncementsTest extends FlightPathTestCase {
           'type' => 'announcement',
           'title' => $title,
           'published' => 1,
-          'user_id' => 1,
+          'uid' => 1,
           'field__activity_datetime' => array('value' => '2099-01-01 00:00:00'),
           'field__msg' => array('value' => '', 'display_value' => ''),
           'field__visibility' => array('value' => 'faculty'),

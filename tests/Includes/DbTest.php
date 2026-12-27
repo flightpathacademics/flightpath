@@ -54,7 +54,7 @@ class DbTest extends FlightPathTestCase
     $user = fp_load_user(661);
 
     $this->assertIsObject($user);
-    $this->assertSame(661, (int) $user->id);
+    $this->assertSame(661, (int) $user->uid);
     $this->assertSame("teststudent", $user->name);
     $this->assertSame("999999999", $user->cwid);
     $this->assertSame("Test", $user->f_name);
@@ -68,43 +68,43 @@ class DbTest extends FlightPathTestCase
     $this->assertNull(fp_load_user(999999999));
   }
 
-  // User ID 0 represents the built-in anonymous user rather than a database user.
+  // uid 0 is the built-in anonymous user.
   public function testLoadAnonymousUser()
   {
     $user = fp_load_user(0);
 
     $this->assertIsObject($user);
-    $this->assertSame(0, (int) $user->id);
+    $this->assertSame(0, (int) $user->uid);
     $this->assertSame("Anonymous", $user->name);
     $this->assertSame("", $user->cwid);
     $this->assertFalse($user->is_student);
     $this->assertFalse($user->is_faculty);
   }
 
-  public function testGetUserId()
+  public function testGetUid()
   {
-    $this->assertSame("661", (string) db_get_user_id("teststudent"));
-    $this->assertFalse(db_get_user_id("does-not-exist"));
+    $this->assertSame("661", (string) db_get_uid("teststudent"));
+    $this->assertFalse(db_get_uid("does-not-exist"));
   }
 
-  public function testGetCwidFromUserId()
+  public function testGetCwidFromUid()
   {
-    $this->assertSame("999999999", db_get_cwid_from_user_id(661));
+    $this->assertSame("999999999", db_get_cwid_from_uid(661));
   }
 
   // Verify both faculty and student lookups, including a type mismatch that should fail.
-  public function testGetUserIdFromCwid()
+  public function testGetUidFromCwid()
   {
-    $this->assertSame("671", (string) db_get_user_id_from_cwid("55588992", "faculty"));
-    $this->assertSame("661", (string) db_get_user_id_from_cwid("999999999", "student"));
-    $this->assertFalse(db_get_user_id_from_cwid("999999999", "faculty"));
+    $this->assertSame("671", (string) db_get_uid_from_cwid("55588992", "faculty"));
+    $this->assertSame("661", (string) db_get_uid_from_cwid("999999999", "student"));
+    $this->assertFalse(db_get_uid_from_cwid("999999999", "faculty"));
   }
 
-  public function testGetUserIdFromUserName()
+  public function testGetUidFromUserName()
   {
-    $this->assertSame("671", (string) db_get_user_id_from_user_name("TESTFACULTY", "faculty"));
-    $this->assertSame("661", (string) db_get_user_id_from_user_name("TESTSTUDENT", "student"));
-    $this->assertFalse(db_get_user_id_from_user_name("teststudent", "faculty"));
+    $this->assertSame("671", (string) db_get_uid_from_user_name("TESTFACULTY", "faculty"));
+    $this->assertSame("661", (string) db_get_uid_from_user_name("TESTSTUDENT", "student"));
+    $this->assertFalse(db_get_uid_from_user_name("teststudent", "faculty"));
   }
 
   public function testGetStudentName()

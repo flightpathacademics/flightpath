@@ -111,7 +111,7 @@ class SchoolsTest extends FlightPathTestCase {
    */
   public function testEditingDataNeedsPermissionForTheSchool(): void {
     global $user;
-    $user->id = 16;
+    $user->uid = 16;
     $user->permissions = array('administer_2_degree_data', 'manage_3_user_data');
 
     $this->assertTrue(schools_user_may_edit_data_for_school(0, 'degree'));
@@ -131,7 +131,7 @@ class SchoolsTest extends FlightPathTestCase {
     db_query("INSERT INTO draft_groups (group_id, group_name, catalog_year, school_id) VALUES (?, 'phpunit_school', 2006, 2)", array($groupId));
 
     try {
-      $user->id = 16;
+      $user->uid = 16;
       $user->permissions = array('can_edit_data_entry', 'administer_3_group_data');
       $form = array('schools_school' => array('type' => 'select', 'value' => 2, 'options' => array(0 => 'Default', 3 => 'Three')));
       $values = array('schools_entity_type' => 'group', 'schools_entity_id' => $groupId, 'schools_school' => 3, 'group_id' => $groupId, 'de_catalog_year' => 2006);
@@ -166,7 +166,7 @@ class SchoolsTest extends FlightPathTestCase {
     db_query("INSERT INTO draft_groups (group_id, group_name, catalog_year, school_id) VALUES (?, 'phpunit_school', 2006, 2)", array($groupId));
 
     try {
-      $user->id = 16;
+      $user->uid = 16;
       $user->permissions = array('can_edit_data_entry', 'administer_0_group_data');
 
       foreach (array('5990002', '5;990002', ' 5 990002') as $id) {

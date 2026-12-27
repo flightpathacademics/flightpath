@@ -1043,13 +1043,16 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
 
   function get_school_id_for_student_cwid($cwid) {
 
+    // Using NULL as an array key is deprecated as of PHP 8.5.  It has always meant the same as a blank key.
+    $cache_key = $cwid ?? '';
+
     // Save to cache for quick lookup
-    if (isset($GLOBALS['cache_school_id_for_student_cwid'][$cwid])) {
-      return $GLOBALS['cache_school_id_for_student_cwid'][$cwid];
+    if (isset($GLOBALS['cache_school_id_for_student_cwid'][$cache_key])) {
+      return $GLOBALS['cache_school_id_for_student_cwid'][$cache_key];
     }
 
     $rtn = intval(db_result(db_query("SELECT school_id FROM users WHERE cwid = ? AND is_student = 1", array($cwid))));
-    $GLOBALS['cache_school_id_for_student_cwid'][$cwid] = $rtn;
+    $GLOBALS['cache_school_id_for_student_cwid'][$cache_key] = $rtn;
 
     return $rtn;
   }

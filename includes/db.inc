@@ -52,11 +52,8 @@ function get_global_database_handler() {
  *      - WATCHDOG_NOTICE   (default)
  *      - WATCHDOG_ALERT    (a step above "notice")
  *      - WATCHDOG_ERROR    (highest level of severity)
- * @param string $extra_data
- *    Any extra bit of text you want to add on. Must be 255 characters or less.  Good for adding
- *    extra codes and such which can be queried for later more easily.
  */
-function watchdog($type, $message, $variables = array(), $severity = WATCHDOG_NOTICE, $extra_data = "") {
+function watchdog($type, $message, $variables = array(), $severity = WATCHDOG_NOTICE) {
   global $user;
 
 
@@ -75,8 +72,6 @@ function watchdog($type, $message, $variables = array(), $severity = WATCHDOG_NO
     $school_id = (int) @$user->school_id;
   }
 
-  $is_mobile = 0;   //TODO:  not used anymore! //(int) fp_screen_is_mobile();
-
   $ip = @$_SERVER["REMOTE_ADDR"];
   $location = @$_SERVER["REQUEST_URI"];
   $referer = @$_SERVER['HTTP_REFERER'];
@@ -87,10 +82,10 @@ function watchdog($type, $message, $variables = array(), $severity = WATCHDOG_NO
   }
 
   db_query("INSERT INTO watchdog
-            (uid, user_name, cwid, type, message, variables, severity, extra_data, location, referer, ip, is_mobile, is_student, is_faculty, timestamp, school_id)
+            (uid, user_name, cwid, type, message, variables, severity, location, referer, ip, is_student, is_faculty, timestamp, school_id)
             VALUES
-            (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ", $uid, $user_name, $cwid, $type, $message, $ser_variables, $severity, $extra_data, $location, $referer, $ip, $is_mobile, $is_student, $is_faculty, time(), $school_id);
+            (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ", $uid, $user_name, $cwid, $type, $message, $ser_variables, $severity, $location, $referer, $ip, $is_student, $is_faculty, time(), $school_id);
 
 
 }
@@ -240,9 +235,12 @@ function fp_get_degree_major_code($degree_id, $bool_reset_cache = FALSE) {
     unset($GLOBALS['fp_temp_degree_major_codes']);
   }
 
+  // Using NULL as an array key is deprecated as of PHP 8.5.  It has always meant the same as a blank key.
+  $cache_key = $degree_id ?? '';
+
   // We will cache in a GLOBALS variable, to save lookup time.
-  if (isset($GLOBALS['fp_temp_degree_major_codes'][$degree_id])) {
-    return $GLOBALS['fp_temp_degree_major_codes'][$degree_id];
+  if (isset($GLOBALS['fp_temp_degree_major_codes'][$cache_key])) {
+    return $GLOBALS['fp_temp_degree_major_codes'][$cache_key];
   }
 
   $major_code = '';
@@ -254,7 +252,7 @@ function fp_get_degree_major_code($degree_id, $bool_reset_cache = FALSE) {
   }
 
   if ($major_code) {
-    $GLOBALS['fp_temp_degree_major_codes'][$degree_id] = $major_code;
+    $GLOBALS['fp_temp_degree_major_codes'][$cache_key] = $major_code;
   }
 
   return $major_code;
@@ -267,9 +265,12 @@ function fp_get_degree_advising_weight($degree_id, $bool_reset_cache = FALSE) {
     unset($GLOBALS['fp_temp_degree_advising_weights']);
   }
 
+  // Using NULL as an array key is deprecated as of PHP 8.5.  It has always meant the same as a blank key.
+  $cache_key = $degree_id ?? '';
+
   // We will cache in a GLOBALS variable, to save lookup time.
-  if (isset($GLOBALS['fp_temp_degree_advising_weights'][$degree_id])) {
-    return $GLOBALS['fp_temp_degree_advising_weights'][$degree_id];
+  if (isset($GLOBALS['fp_temp_degree_advising_weights'][$cache_key])) {
+    return $GLOBALS['fp_temp_degree_advising_weights'][$cache_key];
   }
 
   $advising_weight = 0;
@@ -281,7 +282,7 @@ function fp_get_degree_advising_weight($degree_id, $bool_reset_cache = FALSE) {
   }
 
   if ($advising_weight) {
-    $GLOBALS['fp_temp_degree_advising_weights'][$degree_id] = $advising_weight;
+    $GLOBALS['fp_temp_degree_advising_weights'][$cache_key] = $advising_weight;
   }
 
   return $advising_weight;
@@ -374,9 +375,12 @@ function fp_get_degree_title($degree_id, $bool_include_track_title = FALSE, $boo
  */
 function fp_get_faculty_name($cwid) {
 
+  // Using NULL as an array key is deprecated as of PHP 8.5.  It has always meant the same as a blank key.
+  $cache_key = $cwid ?? '';
+
   // Already cached?
-  if (isset($GLOBALS['fp_cache_get_faculty_name'][$cwid])) {
-    return $GLOBALS['fp_cache_get_faculty_name'][$cwid];
+  if (isset($GLOBALS['fp_cache_get_faculty_name'][$cache_key])) {
+    return $GLOBALS['fp_cache_get_faculty_name'][$cache_key];
   }
 
 
@@ -384,7 +388,7 @@ function fp_get_faculty_name($cwid) {
   $name = $db->get_faculty_name($cwid, FALSE);
   if (!$name) $name = t("Unknown Advisor");
 
-  $GLOBALS['fp_cache_get_faculty_name'][$cwid] = $name;
+  $GLOBALS['fp_cache_get_faculty_name'][$cache_key] = $name;
 
   return $name;
 }

@@ -363,26 +363,6 @@ class ThemeTest extends FlightPathTestCase
     $this->assertStringContainsString('Second', $result);
   }
 
-  public function testFpRenderMobileTabArray()
-  {
-    $tabs = [
-      [
-        'title' => 'First',
-        'href' => '/first',
-      ],
-      [
-        'title' => 'Second',
-        'href' => '/second',
-      ],
-    ];
-
-    $result = fp_render_mobile_tab_array($tabs);
-
-    $this->assertIsString($result);
-    $this->assertStringContainsString('First', $result);
-    $this->assertStringContainsString('Second', $result);
-  }
-
   public function testFpRenderTabArray()
   {
     $tabs = [
@@ -485,7 +465,7 @@ class ThemeTest extends FlightPathTestCase
 
     foreach (['', 'name'] as $fsort) {
       $_GET = ['q' => 'test/' . $attack, 'filter' => $attack, 'fsort' => $fsort];
-      $_REQUEST = $_GET + ['current_student_id' => $attack];
+      $_REQUEST = $_GET + ['current_student_cwid' => $attack];
 
       $result = theme_table_header_sortable($headers, 'test');
 
@@ -493,7 +473,7 @@ class ThemeTest extends FlightPathTestCase
       $this->assertStringNotContainsString('A">', $result);
       $this->assertSame(1, substr_count($result, '<a '));
       $this->assertStringContainsString('&filter=' . rawurlencode($attack), $result);
-      $this->assertStringContainsString('&current_student_id=' . rawurlencode($attack), $result);
+      $this->assertStringContainsString('&current_student_cwid=' . rawurlencode($attack), $result);
     }
   }
 
@@ -503,12 +483,12 @@ class ThemeTest extends FlightPathTestCase
   public function testThemeTableHeaderSortableKeepsOrdinaryRequestValues()
   {
     $_GET = ['q' => 'admin-tools/content', 'filter' => 'page_type'];
-    $_REQUEST = $_GET + ['current_student_id' => '10035744'];
+    $_REQUEST = $_GET + ['current_student_cwid' => '10035744'];
 
     $result = theme_table_header_sortable([['label' => 'Name', 'field' => 'name']], 'test');
 
     $this->assertStringContainsString('admin-tools/content', $result);
-    $this->assertStringContainsString('fsort=name&fsortdir=ASC&filter=page_type&current_student_id=10035744"', $result);
+    $this->assertStringContainsString('fsort=name&fsortdir=ASC&filter=page_type&current_student_cwid=10035744"', $result);
   }
 
   /**
@@ -516,16 +496,16 @@ class ThemeTest extends FlightPathTestCase
    */
   public function testStudentProfileHeaderEscapesImageUrl()
   {
-    global $current_student_id, $student;
-    $hadStudentId = array_key_exists('current_student_id', $GLOBALS);
-    $originalStudentId = $GLOBALS['current_student_id'] ?? NULL;
+    global $current_student_cwid, $student;
+    $hadStudentCwid = array_key_exists('current_student_cwid', $GLOBALS);
+    $originalStudentCwid = $GLOBALS['current_student_cwid'] ?? NULL;
     $originalStudent = $GLOBALS['student'] ?? NULL;
-    $userId = db_get_user_id_from_cwid('999999999', 'student');
-    $originalImageUrl = user_get_setting($userId, 'image_url', '');
+    $uid = db_get_uid_from_cwid('999999999', 'student');
+    $originalImageUrl = user_get_setting($uid, 'image_url', '');
 
     try {
-      user_set_setting($userId, 'image_url', "x' onerror='alert(1)");
-      $current_student_id = '999999999';
+      user_set_setting($uid, 'image_url', "x' onerror='alert(1)");
+      $current_student_cwid = '999999999';
       $student = new Student('999999999');
       $_SESSION['fp_simple_degree_plan_cache_for_student'] = array(
         'cwid' => '999999999',
@@ -542,17 +522,17 @@ class ThemeTest extends FlightPathTestCase
     finally {
       unset($_SESSION['fp_simple_degree_plan_cache_for_student']);
       if ($originalImageUrl === '') {
-        db_query("DELETE FROM user_settings WHERE user_id = ? AND name = 'image_url'", array($userId));
+        db_query("DELETE FROM user_settings WHERE uid = ? AND name = 'image_url'", array($uid));
       }
       else {
-        user_set_setting($userId, 'image_url', $originalImageUrl);
+        user_set_setting($uid, 'image_url', $originalImageUrl);
       }
       $GLOBALS['student'] = $originalStudent;
-      if ($hadStudentId) {
-        $GLOBALS['current_student_id'] = $originalStudentId;
+      if ($hadStudentCwid) {
+        $GLOBALS['current_student_cwid'] = $originalStudentCwid;
       }
       else {
-        unset($GLOBALS['current_student_id']);
+        unset($GLOBALS['current_student_cwid']);
       }
     }
   }
@@ -565,14 +545,14 @@ class ThemeTest extends FlightPathTestCase
     $attack = "5'\"><script>x</script>";
     $_GET = ['q' => 'content/' . $attack . '/edit'];
     $_REQUEST = $_GET;
-    $GLOBALS['current_student_id'] = $attack;
+    $GLOBALS['current_student_cwid'] = $attack;
 
     $page = [
       'path' => 'content/' . $attack . '/edit',
       'router_item' => ['path' => 'content/%/edit', 'tab_family' => 'content', 'tab_parent' => '', 'page_settings' => []],
     ];
     $tabs = fp_build_tab_array($page);
-    unset($GLOBALS['current_student_id']);
+    unset($GLOBALS['current_student_cwid']);
 
     // The active tab does not have a link, but the others do.
     $links = implode(' ', array_column($tabs, 'href'));

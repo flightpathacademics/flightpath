@@ -52,7 +52,7 @@ class LassieTest extends FlightPathTestCase {
    */
   public function testStartStoresNormalizedJobDetails(): void {
     global $user;
-    $user->id = 17;
+    $user->uid = 17;
 
     lassie_start(self::JOB_PREFIX . 'import data!', 3, 'ops@example.test');
     $job = variable_get('lassie_job__' . self::JOB_PREFIX . 'import_data_');

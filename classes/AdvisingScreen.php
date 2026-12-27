@@ -89,42 +89,6 @@ class AdvisingScreen extends stdClass
 
 
 
-  /**
-   * This function will attempt to determine automatically
-   * if we are on a mobile device.  If so, it will set
-   * $this->page_is_mobile = TRUE
-   *
-   */
-function determine_mobile_device(){
-  depricated_message('determine_mobile_device is depricated');
-
-  $user_agent = $_SERVER['HTTP_USER_AGENT'];
-
-  $look_for = array(
-    "ipod",
-    "iphone",
-    "android",
-    "opera mini",
-    "blackberry",
-    "(pre\/|palm os|palm|hiptop|avantgo|plucker|xiino|blazer|elaine)",
-    "(iris|3g_t|windows ce|opera mobi|windows ce; smartphone;|windows ce; iemobile)",
-    "(smartphone|iemobile)",
-    );
-
-  foreach ($look_for as $test_agent) {
-    if (preg_match('/' . $test_agent . '/i',$user_agent)) {
-       $this->page_is_mobile = true;
-       break;
-    }
-  }
-
-
-  $GLOBALS["fp_page_is_mobile"] = $this->page_is_mobile;
-
-} // ends function mobile_device_detect
-
-
-
 /**
  * This function will return the HTML to contruct a collapsible fieldset,
  * complete with javascript and style tags.
@@ -3358,14 +3322,17 @@ function draw_menu_items($menu_array) {
 
       $group = $semester->list_groups->get_next();
 
-      if (!isset($html[$group->req_by_degree_id])) {
-        $html[$group->req_by_degree_id] = "";
+      // Using NULL as an array key is deprecated as of PHP 8.5.  It has always meant the same as a blank key.
+      $req_by_degree_id = $group->req_by_degree_id ?? '';
+
+      if (!isset($html[$req_by_degree_id])) {
+        $html[$req_by_degree_id] = "";
       }
 
       //$html[$group->req_by_degree_id] .= "<tr class='semester-display-group-tr'><td colspan='8'>";
       $x = $this->display_group($group);
       //fpm(htmlentities($x, TRUE));
-      $html[$group->req_by_degree_id] .= $x;
+      $html[$req_by_degree_id] .= $x;
       $count_hoursCompleted += $group->hours_fulfilled_for_credit;
       //$html[$group->req_by_degree_id] .= "</td></tr>";
     } //while groups.

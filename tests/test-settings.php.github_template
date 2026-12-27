@@ -19,7 +19,7 @@
  */
 
 // Set the PHP error reporting level for FlightPath.
-error_reporting(E_ALL ^ E_NOTICE ^ E_STRICT);
+error_reporting(E_ALL ^ E_NOTICE);
 
 // Set the PHP max time limit which any one page is allowed to take up.
 set_time_limit(300);
@@ -135,14 +135,20 @@ else {
 }
 
 
+// Allow LOAD DATA LOCAL INFILE.  This option has a new name as of PHP 8.4, and the old name is deprecated as of PHP 8.5.
+if (PHP_VERSION_ID >= 80400) {
+  $db_options = array(Pdo\Mysql::ATTR_LOCAL_INFILE => TRUE);
+}
+else {
+  $db_options = array(PDO::MYSQL_ATTR_LOCAL_INFILE => TRUE);
+}
+
 // Connect using PDO.
 $GLOBALS["pdo"] = new PDO(
   "mysql:host=$db_host_ip;port=$db_port;dbname=$db_name;charset=utf8mb4",
   $db_user,
   $db_pass,
-  array(
-    PDO::MYSQL_ATTR_LOCAL_INFILE => TRUE,
-  )
+  $db_options
 );
 
 

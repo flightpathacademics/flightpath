@@ -388,7 +388,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $this->assertSame(0, $db->get_school_id_for_student_id("999999999"));
+    $this->assertSame(0, $db->get_school_id_for_student_cwid("999999999"));
     $this->assertSame(0, $db->get_school_id_for_course_id(181405));
     $this->assertSame(0, $db->get_school_id_for_degree_id(5450264));
     $this->assertSame(0, $db->get_school_id_for_group_id(7958642));
@@ -429,7 +429,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
     public function testGetSubstitutionDetailsChecksTheStudent()
     {
         $db = new DatabaseHandler();
-        db_query("INSERT INTO student_substitutions (student_id, faculty_id, sub_remarks, posted) VALUES ('PHPUNIT_SUB_A', '1', 'Private remark', 1)");
+        db_query("INSERT INTO student_substitutions (student_cwid, faculty_cwid, sub_remarks, posted) VALUES ('PHPUNIT_SUB_A', '1', 'Private remark', 1)");
         $sub_id = intval(db_insert_id());
 
         try {

@@ -52,9 +52,9 @@ class FlightPathTest extends FlightPathTestCase
     $GLOBALS["fp_advising"] = [
       "advising_major_code" => "COSC",
       "advising_track_degree_ids" => "",
-      "advising_student_id" => "999999999",
-      "advising_term_id" => "",
-      "available_advising_term_ids" => "",
+      "advising_student_cwid" => "999999999",
+      "advising_term_code" => "",
+      "available_advising_term_codes" => "",
       "advising_what_if" => "no",
       "what_if_major_code" => "",
       "what_if_track_degree_ids" => "",
@@ -93,7 +93,7 @@ class FlightPathTest extends FlightPathTestCase
   {
     $fp = $this->buildAdvisingFlightPath();
 
-    $this->assertSame("999999999", (string) $fp->student->student_id);
+    $this->assertSame("999999999", (string) $fp->student->student_cwid);
     $this->assertSame(5450264, (int) $fp->degree_plan->degree_id);
     $this->assertSame(2020, (int) $fp->degree_plan->catalog_year);
   }
@@ -177,7 +177,7 @@ class FlightPathTest extends FlightPathTestCase
     $this->assertSame(988445, (int) $transfer_course->course_id);
     $this->assertSame("CSCI", $transfer_course->subject_id);
     $this->assertSame("3010", $transfer_course->course_num);
-    $this->assertSame("201660", (string) $transfer_course->term_id);
+    $this->assertSame("201660", (string) $transfer_course->term_code);
     $this->assertSame(1, (int) $transfer_course->assigned_to_semester_num);
     $this->assertContains(5450264, $transfer_course->assigned_to_degree_ids_array);
   }
@@ -230,7 +230,7 @@ class FlightPathTest extends FlightPathTestCase
     for ($i = 0; $i < $student->list_courses_taken->get_size(); $i++) {
       $course = $student->list_courses_taken->get_element($i);
 
-      if ($course->course_id == 895323 && $course->term_id == 200940) {
+      if ($course->course_id == 895323 && $course->term_code == 200940) {
         $chem_courses[] = $course;
       }
     }
@@ -340,19 +340,19 @@ class FlightPathTest extends FlightPathTestCase
    */
   public function testDraftSessionRoundTripsAcrossTermsAndRejectsRefresh()
   {
-    $facultyId = 'PHPUNIT-DRAFT';
+    $facultyCwid = 'PHPUNIT-DRAFT';
     $termOne = '991001';
     $termTwo = '991002';
     $sessionIds = array();
-    $termsVariableExisted = variable_exists('available_advising_term_ids');
-    $originalTerms = variable_get('available_advising_term_ids', NULL);
+    $termsVariableExisted = variable_exists('available_advising_term_codes');
+    $originalTerms = variable_get('available_advising_term_codes', NULL);
     $postWasArray = is_array($_POST);
     $originalPost = $postWasArray ? $_POST : NULL;
     $previousPostMd5Existed = array_key_exists('fp_previous_advising_post_md5', $_SESSION);
     $previousPostMd5 = $_SESSION['fp_previous_advising_post_md5'] ?? NULL;
 
     try {
-      variable_set('available_advising_term_ids', $termOne . ',' . $termTwo);
+      variable_set('available_advising_term_codes', $termOne . ',' . $termTwo);
       unset($_SESSION['fp_previous_advising_post_md5']);
       $_POST = array(
         'advising_update_student_settings_flag' => '',
@@ -361,7 +361,7 @@ class FlightPathTest extends FlightPathTestCase
       );
 
       $fp = $this->buildAdvisingFlightPath();
-      $sessionIds = $fp->save_advising_session_from_post($facultyId, TRUE);
+      $sessionIds = $fp->save_advising_session_from_post($facultyCwid, TRUE);
 
       $this->assertArrayHasKey($termOne, $sessionIds);
       $this->assertArrayHasKey($termTwo, $sessionIds);
@@ -369,11 +369,11 @@ class FlightPathTest extends FlightPathTestCase
       $this->assertGreaterThan(0, intval($sessionIds[$termTwo]));
       $this->assertSame(2, intval(db_result(db_query('SELECT COUNT(*) FROM advised_courses WHERE advising_session_id IN (?, ?)', array($sessionIds[$termOne], $sessionIds[$termTwo])))));
 
-      $this->assertSame(array(), $fp->save_advising_session_from_post($facultyId, TRUE));
+      $this->assertSame(array(), $fp->save_advising_session_from_post($facultyCwid, TRUE));
       $this->assertSame(2, intval(db_result(db_query('SELECT COUNT(*) FROM advised_courses WHERE advising_session_id IN (?, ?)', array($sessionIds[$termOne], $sessionIds[$termTwo])))));
 
       $loaded = $this->buildAdvisingFlightPath();
-      $loaded->load_advising_session_from_database($facultyId, '', FALSE, TRUE);
+      $loaded->load_advising_session_from_database($facultyCwid, '', FALSE, TRUE);
       $this->assertSame(2, $loaded->course_list_advised_courses->get_size());
     }
     finally {
@@ -381,7 +381,7 @@ class FlightPathTest extends FlightPathTestCase
         db_query('DELETE FROM advised_courses WHERE advising_session_id IN (?, ?)', array($sessionIds[$termOne], $sessionIds[$termTwo]));
         db_query('DELETE FROM advising_sessions WHERE advising_session_id IN (?, ?)', array($sessionIds[$termOne], $sessionIds[$termTwo]));
       }
-      if ($termsVariableExisted) variable_set('available_advising_term_ids', $originalTerms); else variable_delete('available_advising_term_ids');
+      if ($termsVariableExisted) variable_set('available_advising_term_codes', $originalTerms); else variable_delete('available_advising_term_codes');
       if ($postWasArray) $_POST = $originalPost; else unset($_POST);
       if ($previousPostMd5Existed) $_SESSION['fp_previous_advising_post_md5'] = $previousPostMd5; else unset($_SESSION['fp_previous_advising_post_md5']);
     }
@@ -401,11 +401,11 @@ class FlightPathTest extends FlightPathTestCase
   {
     global $user;
 
-    $studentId = '999999999';
+    $studentCwid = '999999999';
     $termOne = '991001';
     $originalUser = $user;
-    $termsVariableExisted = variable_exists('available_advising_term_ids');
-    $originalTerms = variable_get('available_advising_term_ids', NULL);
+    $termsVariableExisted = variable_exists('available_advising_term_codes');
+    $originalTerms = variable_get('available_advising_term_codes', NULL);
     $postWasArray = is_array($_POST);
     $originalPost = $postWasArray ? $_POST : NULL;
     $previousPostMd5Existed = array_key_exists('fp_previous_advising_post_md5', $_SESSION);
@@ -414,21 +414,21 @@ class FlightPathTest extends FlightPathTestCase
     $originalHookCache = $GLOBALS['hook_cache'] ?? NULL;
     $originalModules = $GLOBALS['fp_system_settings']['modules'];
 
-    $countSessions = function () use ($studentId) {
-      return intval(db_result(db_query('SELECT COUNT(*) FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId))));
+    $countSessions = function () use ($studentCwid) {
+      return intval(db_result(db_query('SELECT COUNT(*) FROM advising_sessions WHERE student_cwid = ? AND faculty_cwid = ?', array($studentCwid, $studentCwid))));
     };
-    $countUnassignments = function () use ($studentId) {
-      return intval(db_result(db_query('SELECT COUNT(*) FROM student_unassign_group WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId))));
+    $countUnassignments = function () use ($studentCwid) {
+      return intval(db_result(db_query('SELECT COUNT(*) FROM student_unassign_group WHERE student_cwid = ? AND faculty_cwid = ?', array($studentCwid, $studentCwid))));
     };
 
     try {
-      variable_set('available_advising_term_ids', $termOne);
+      variable_set('available_advising_term_codes', $termOne);
       $fp = $this->buildAdvisingFlightPath();
 
       // Become the student: no can_advise_students permission.
       $user = new stdClass();
-      $user->id = 987655;
-      $user->cwid = $studentId;
+      $user->uid = 987655;
+      $user->cwid = $studentCwid;
       $user->is_student = TRUE;
       $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
 
@@ -462,25 +462,25 @@ class FlightPathTest extends FlightPathTestCase
       $this->assertIsArray($sessionIds);
       $this->assertGreaterThan(0, intval($sessionIds[$termOne]));
       $session = advise_get_advising_session_from_advising_session_id($sessionIds[$termOne]);
-      $this->assertSame($studentId, (string) $session['faculty_id']);
+      $this->assertSame($studentCwid, (string) $session['faculty_cwid']);
       $this->assertSame(1, intval($session['is_draft']));
       $this->assertSame(1, intval(db_result(db_query('SELECT COUNT(*) FROM advised_courses WHERE advising_session_id = ?', array($sessionIds[$termOne])))));
-      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM advising_sessions WHERE student_id = ? AND faculty_id = ? AND is_draft = 0', array($studentId, $studentId)))));
+      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM advising_sessions WHERE student_cwid = ? AND faculty_cwid = ? AND is_draft = 0', array($studentCwid, $studentCwid)))));
 
       // The unassignment in the POST was ignored, since it needs the actual permission.
       $this->assertSame(0, $countUnassignments());
     }
     finally {
       $user = $originalUser;
-      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE student_cwid = ? AND faculty_cwid = ?', array($studentCwid, $studentCwid));
       while ($cur = db_fetch_array($res)) {
         db_query('DELETE FROM advised_courses WHERE advising_session_id = ?', array($cur['advising_session_id']));
       }
-      db_query('DELETE FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
-      db_query('DELETE FROM student_unassign_group WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      db_query('DELETE FROM advising_sessions WHERE student_cwid = ? AND faculty_cwid = ?', array($studentCwid, $studentCwid));
+      db_query('DELETE FROM student_unassign_group WHERE student_cwid = ? AND faculty_cwid = ?', array($studentCwid, $studentCwid));
       $GLOBALS['fp_system_settings']['modules'] = $originalModules;
       if ($hookCacheExisted) $GLOBALS['hook_cache'] = $originalHookCache; else unset($GLOBALS['hook_cache']);
-      if ($termsVariableExisted) variable_set('available_advising_term_ids', $originalTerms); else variable_delete('available_advising_term_ids');
+      if ($termsVariableExisted) variable_set('available_advising_term_codes', $originalTerms); else variable_delete('available_advising_term_codes');
       if ($postWasArray) $_POST = $originalPost; else unset($_POST);
       if ($previousPostMd5Existed) $_SESSION['fp_previous_advising_post_md5'] = $previousPostMd5; else unset($_SESSION['fp_previous_advising_post_md5']);
     }
@@ -495,13 +495,13 @@ class FlightPathTest extends FlightPathTestCase
    */
   public function testRemovalsByIdOnlyAffectTheAdvisedStudent()
   {
-    $studentId = '999999999';
-    $otherStudentId = 'PHPUNIT-OTHER-STUDENT';
+    $studentCwid = '999999999';
+    $otherStudentCwid = 'PHPUNIT-OTHER-STUDENT';
     $marker = 'PHPUNIT-REMOVE-BY-ID';
     $termOne = '991001';
     $sessionIds = array();
-    $termsVariableExisted = variable_exists('available_advising_term_ids');
-    $originalTerms = variable_get('available_advising_term_ids', NULL);
+    $termsVariableExisted = variable_exists('available_advising_term_codes');
+    $originalTerms = variable_get('available_advising_term_codes', NULL);
     $postWasArray = is_array($_POST);
     $originalPost = $postWasArray ? $_POST : NULL;
     $previousPostMd5Existed = array_key_exists('fp_previous_advising_post_md5', $_SESSION);
@@ -513,13 +513,13 @@ class FlightPathTest extends FlightPathTestCase
     };
 
     try {
-      variable_set('available_advising_term_ids', $termOne);
+      variable_set('available_advising_term_codes', $termOne);
 
       // One row of each kind for another student, and one for the student being advised.
       $ids = array();
       foreach ($tables as $table) {
-        foreach (array('other' => $otherStudentId, 'own' => $studentId) as $whose => $sid) {
-          db_query("INSERT INTO $table (student_id, faculty_id, delete_flag) VALUES (?, ?, 0)", array($sid, $marker));
+        foreach (array('other' => $otherStudentCwid, 'own' => $studentCwid) as $whose => $sid) {
+          db_query("INSERT INTO $table (student_cwid, faculty_cwid, delete_flag) VALUES (?, ?, 0)", array($sid, $marker));
           $ids[$table][$whose] = db_insert_id();
         }
       }
@@ -556,14 +556,14 @@ class FlightPathTest extends FlightPathTestCase
     }
     finally {
       foreach ($tables as $table) {
-        db_query("DELETE FROM $table WHERE faculty_id = ?", array($marker));
+        db_query("DELETE FROM $table WHERE faculty_cwid = ?", array($marker));
       }
-      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE faculty_id = ?', array($marker));
+      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE faculty_cwid = ?', array($marker));
       while ($cur = db_fetch_array($res)) {
         db_query('DELETE FROM advised_courses WHERE advising_session_id = ?', array($cur['advising_session_id']));
       }
-      db_query('DELETE FROM advising_sessions WHERE faculty_id = ?', array($marker));
-      if ($termsVariableExisted) variable_set('available_advising_term_ids', $originalTerms); else variable_delete('available_advising_term_ids');
+      db_query('DELETE FROM advising_sessions WHERE faculty_cwid = ?', array($marker));
+      if ($termsVariableExisted) variable_set('available_advising_term_codes', $originalTerms); else variable_delete('available_advising_term_codes');
       if ($postWasArray) $_POST = $originalPost; else unset($_POST);
       if ($previousPostMd5Existed) $_SESSION['fp_previous_advising_post_md5'] = $previousPostMd5; else unset($_SESSION['fp_previous_advising_post_md5']);
     }
@@ -583,11 +583,11 @@ class FlightPathTest extends FlightPathTestCase
   {
     global $user;
 
-    $studentId = '999999999';
+    $studentCwid = '999999999';
     $termOne = '991001';
     $originalUser = $user;
-    $termsVariableExisted = variable_exists('available_advising_term_ids');
-    $originalTerms = variable_get('available_advising_term_ids', NULL);
+    $termsVariableExisted = variable_exists('available_advising_term_codes');
+    $originalTerms = variable_get('available_advising_term_codes', NULL);
     $postWasArray = is_array($_POST);
     $originalPost = $postWasArray ? $_POST : NULL;
     $previousPostMd5Existed = array_key_exists('fp_previous_advising_post_md5', $_SESSION);
@@ -596,37 +596,37 @@ class FlightPathTest extends FlightPathTestCase
     $originalHookCache = $GLOBALS['hook_cache'] ?? NULL;
     $originalModules = $GLOBALS['fp_system_settings']['modules'];
 
-    $readDegrees = function () use ($studentId) {
+    $readDegrees = function () use ($studentCwid) {
       $rows = array();
-      $res = db_query('SELECT major_code, is_editable FROM student_degrees WHERE student_id = ? ORDER BY major_code, is_editable', array($studentId));
+      $res = db_query('SELECT major_code, is_editable FROM student_degrees WHERE student_cwid = ? ORDER BY major_code, is_editable', array($studentCwid));
       while ($cur = db_fetch_array($res)) {
         $rows[] = $cur['major_code'] . '|' . $cur['is_editable'];
       }
       return $rows;
     };
-    $readSettings = function () use ($studentId) {
-      return db_fetch_array(db_query('SELECT settings, posted FROM student_settings WHERE student_id = ?', array($studentId)));
+    $readSettings = function () use ($studentCwid) {
+      return db_fetch_array(db_query('SELECT settings, posted FROM student_settings WHERE student_cwid = ?', array($studentCwid)));
     };
-    $countTrackLogs = function () use ($studentId) {
-      return intval(db_result(db_query("SELECT COUNT(*) FROM watchdog WHERE type = 'change_track' AND message LIKE ?", array($studentId . ',PHPUNIT-TRACK%'))));
+    $countTrackLogs = function () use ($studentCwid) {
+      return intval(db_result(db_query("SELECT COUNT(*) FROM watchdog WHERE type = 'change_track' AND message LIKE ?", array($studentCwid . ',PHPUNIT-TRACK%'))));
     };
 
     $originalDegrees = $readDegrees();
     $originalSettings = $readSettings();
     $originalEditable = array();
-    $res = db_query("SELECT major_code FROM student_degrees WHERE student_id = ? AND is_editable = '1'", array($studentId));
+    $res = db_query("SELECT major_code FROM student_degrees WHERE student_cwid = ? AND is_editable = '1'", array($studentCwid));
     while ($cur = db_fetch_array($res)) {
       $originalEditable[] = $cur['major_code'];
     }
 
     try {
-      variable_set('available_advising_term_ids', $termOne);
+      variable_set('available_advising_term_codes', $termOne);
       $fp = $this->buildAdvisingFlightPath();
 
       // Become the student: no can_advise_students permission.
       $user = new stdClass();
-      $user->id = 987655;
-      $user->cwid = $studentId;
+      $user->uid = 987655;
+      $user->cwid = $studentCwid;
       $user->is_student = TRUE;
       $user->permissions = array('access_logged_in_content', 'view_own_advising_session');
 
@@ -662,27 +662,27 @@ class FlightPathTest extends FlightPathTestCase
       $user = $originalUser;
 
       // Put back the student's degrees and settings, in case the test failed after changing them.
-      db_query("DELETE FROM student_degrees WHERE student_id = ? AND is_editable = '1'", array($studentId));
+      db_query("DELETE FROM student_degrees WHERE student_cwid = ? AND is_editable = '1'", array($studentCwid));
       foreach ($originalEditable as $majorCode) {
-        db_query("INSERT INTO student_degrees (student_id, major_code, is_editable) VALUES (?, ?, '1')", array($studentId, $majorCode));
+        db_query("INSERT INTO student_degrees (student_cwid, major_code, is_editable) VALUES (?, ?, '1')", array($studentCwid, $majorCode));
       }
       if ($originalSettings) {
-        db_query('REPLACE INTO student_settings (student_id, settings, posted) VALUES (?, ?, ?)', array($studentId, $originalSettings['settings'], $originalSettings['posted']));
+        db_query('REPLACE INTO student_settings (student_cwid, settings, posted) VALUES (?, ?, ?)', array($studentCwid, $originalSettings['settings'], $originalSettings['posted']));
       }
       else {
-        db_query('DELETE FROM student_settings WHERE student_id = ?', array($studentId));
+        db_query('DELETE FROM student_settings WHERE student_cwid = ?', array($studentCwid));
       }
-      db_query("DELETE FROM watchdog WHERE type = 'change_track' AND message LIKE ?", array($studentId . ',PHPUNIT-TRACK%'));
-      db_query("DELETE FROM watchdog WHERE type = 'update_student_settings' AND user_id = 987655");
+      db_query("DELETE FROM watchdog WHERE type = 'change_track' AND message LIKE ?", array($studentCwid . ',PHPUNIT-TRACK%'));
+      db_query("DELETE FROM watchdog WHERE type = 'update_student_settings' AND uid = 987655");
 
-      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE student_cwid = ? AND faculty_cwid = ?', array($studentCwid, $studentCwid));
       while ($cur = db_fetch_array($res)) {
         db_query('DELETE FROM advised_courses WHERE advising_session_id = ?', array($cur['advising_session_id']));
       }
-      db_query('DELETE FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      db_query('DELETE FROM advising_sessions WHERE student_cwid = ? AND faculty_cwid = ?', array($studentCwid, $studentCwid));
       $GLOBALS['fp_system_settings']['modules'] = $originalModules;
       if ($hookCacheExisted) $GLOBALS['hook_cache'] = $originalHookCache; else unset($GLOBALS['hook_cache']);
-      if ($termsVariableExisted) variable_set('available_advising_term_ids', $originalTerms); else variable_delete('available_advising_term_ids');
+      if ($termsVariableExisted) variable_set('available_advising_term_codes', $originalTerms); else variable_delete('available_advising_term_codes');
       if ($postWasArray) $_POST = $originalPost; else unset($_POST);
       if ($previousPostMd5Existed) $_SESSION['fp_previous_advising_post_md5'] = $previousPostMd5; else unset($_SESSION['fp_previous_advising_post_md5']);
     }
@@ -698,11 +698,11 @@ class FlightPathTest extends FlightPathTestCase
   {
     global $user;
 
-    $studentId = '999999999';
+    $studentCwid = '999999999';
     $termOne = '991001';
     $originalUser = $user;
-    $termsVariableExisted = variable_exists('available_advising_term_ids');
-    $originalTerms = variable_get('available_advising_term_ids', NULL);
+    $termsVariableExisted = variable_exists('available_advising_term_codes');
+    $originalTerms = variable_get('available_advising_term_codes', NULL);
     $postWasArray = is_array($_POST);
     $originalPost = $postWasArray ? $_POST : NULL;
     $previousPostMd5Existed = array_key_exists('fp_previous_advising_post_md5', $_SESSION);
@@ -712,13 +712,13 @@ class FlightPathTest extends FlightPathTestCase
     $originalModules = $GLOBALS['fp_system_settings']['modules'];
 
     try {
-      variable_set('available_advising_term_ids', $termOne);
+      variable_set('available_advising_term_codes', $termOne);
       $fp = $this->buildAdvisingFlightPath();
 
       // Become the student, with can_substitute but without can_advise_students.
       $user = new stdClass();
-      $user->id = 987655;
-      $user->cwid = $studentId;
+      $user->uid = 987655;
+      $user->cwid = $studentCwid;
       $user->is_student = TRUE;
       $user->permissions = array('access_logged_in_content', 'view_own_advising_session', 'can_substitute');
 
@@ -736,19 +736,19 @@ class FlightPathTest extends FlightPathTestCase
       // The draft itself is still allowed...
       $this->assertIsArray($sessionIds);
       // ...but the substitution was not saved.
-      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM student_substitutions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId)))));
+      $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM student_substitutions WHERE student_cwid = ? AND faculty_cwid = ?', array($studentCwid, $studentCwid)))));
     }
     finally {
       $user = $originalUser;
-      db_query('DELETE FROM student_substitutions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
-      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      db_query('DELETE FROM student_substitutions WHERE student_cwid = ? AND faculty_cwid = ?', array($studentCwid, $studentCwid));
+      $res = db_query('SELECT advising_session_id FROM advising_sessions WHERE student_cwid = ? AND faculty_cwid = ?', array($studentCwid, $studentCwid));
       while ($cur = db_fetch_array($res)) {
         db_query('DELETE FROM advised_courses WHERE advising_session_id = ?', array($cur['advising_session_id']));
       }
-      db_query('DELETE FROM advising_sessions WHERE student_id = ? AND faculty_id = ?', array($studentId, $studentId));
+      db_query('DELETE FROM advising_sessions WHERE student_cwid = ? AND faculty_cwid = ?', array($studentCwid, $studentCwid));
       $GLOBALS['fp_system_settings']['modules'] = $originalModules;
       if ($hookCacheExisted) $GLOBALS['hook_cache'] = $originalHookCache; else unset($GLOBALS['hook_cache']);
-      if ($termsVariableExisted) variable_set('available_advising_term_ids', $originalTerms); else variable_delete('available_advising_term_ids');
+      if ($termsVariableExisted) variable_set('available_advising_term_codes', $originalTerms); else variable_delete('available_advising_term_codes');
       if ($postWasArray) $_POST = $originalPost; else unset($_POST);
       if ($previousPostMd5Existed) $_SESSION['fp_previous_advising_post_md5'] = $previousPostMd5; else unset($_SESSION['fp_previous_advising_post_md5']);
     }
@@ -760,6 +760,6 @@ class FlightPathTest extends FlightPathTestCase
  * A hook implementation for the fake "phpunit_savegate" module, used by
  * testUserAllowedByModuleMaySaveDraftButNeverActiveSession().
  */
-function phpunit_savegate_advise_user_can_make_advising_selections($student_id) {
-  return ($student_id === '999999999');
+function phpunit_savegate_advise_user_can_make_advising_selections($student_cwid) {
+  return ($student_cwid === '999999999');
 }

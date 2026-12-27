@@ -50,7 +50,7 @@ class NotifyTest extends FlightPathTestCase {
     $this->assertSame(intval($notificationId), intval($record['hid']));
     $this->assertSame(314, intval($record['cid']));
     $this->assertSame('alert', $record['content_type']);
-    $this->assertSame(61, intval($record['to_user_id']));
+    $this->assertSame(61, intval($record['to_uid']));
     $this->assertSame('email', $record['notification_method']);
     $this->assertSame('advisor@example.test', $record['to_address']);
     $this->assertSame('FlightPath - Notification', $record['subject']);
@@ -74,7 +74,7 @@ class NotifyTest extends FlightPathTestCase {
 
     $this->assertSame(0, intval($record['cid']));
     $this->assertSame('', $record['content_type']);
-    $this->assertSame(62, intval($record['to_user_id']));
+    $this->assertSame(62, intval($record['to_uid']));
     $this->assertSame('', $record['notification_method']);
     $this->assertSame('', $record['to_address']);
     $this->assertSame('', $record['subject']);
@@ -90,23 +90,23 @@ class NotifyTest extends FlightPathTestCase {
     if (!function_exists('user_set_setting')) require_once __DIR__ . '/../../modules/user/user.module';
     $userName = 'notify_none_' . substr(sha1(uniqid('', TRUE)), 0, 12);
     db_query('INSERT INTO users (user_name, cwid, email) VALUES (?, ?, ?)', array($userName, strtoupper($userName), $userName . '@example.test'));
-    $userId = intval(db_insert_id());
+    $uid = intval(db_insert_id());
     try {
-      user_set_setting($userId, 'default_notification_method', 'NONE');
-      unset($GLOBALS['fp_load_user'][$userId]);
-      notify_send_notification_to_user($userId, 'This notification must not be delivered.', 987, 'alert');
+      user_set_setting($uid, 'default_notification_method', 'NONE');
+      unset($GLOBALS['fp_load_user'][$uid]);
+      notify_send_notification_to_user($uid, 'This notification must not be delivered.', 987, 'alert');
 
       $count = intval(db_result(db_query(
-        'SELECT COUNT(*) FROM notification_history WHERE to_user_id = ? AND cid = ?',
-        array($userId, 987)
+        'SELECT COUNT(*) FROM notification_history WHERE to_uid = ? AND cid = ?',
+        array($uid, 987)
       )));
       $this->assertSame(0, $count);
     }
     finally {
-      db_query('DELETE FROM notification_history WHERE to_user_id = ?', array($userId));
-      db_query('DELETE FROM user_settings WHERE user_id = ?', array($userId));
-      db_query('DELETE FROM users WHERE user_id = ?', array($userId));
-      unset($GLOBALS['fp_load_user'][$userId]);
+      db_query('DELETE FROM notification_history WHERE to_uid = ?', array($uid));
+      db_query('DELETE FROM user_settings WHERE uid = ?', array($uid));
+      db_query('DELETE FROM users WHERE uid = ?', array($uid));
+      unset($GLOBALS['fp_load_user'][$uid]);
     }
   }
 }

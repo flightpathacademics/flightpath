@@ -1951,11 +1951,6 @@ function admin_display_watchdog_entry($wid) {
         $msg
       </div>
 
-      <div class='watchdog-field'>
-        <label class='block'>Extra:</label>
-        " . admin_get_safe_watchdog_html($cur->extra_data) . "
-      </div>
-
 
     </div>
   ";

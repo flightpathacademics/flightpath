@@ -172,16 +172,16 @@ class AdminTest extends FlightPathTestCase {
    * or earlier value falls back to the configured earliest catalog year.
    */
   public function testCatalogYearUsesRequestOrConfiguredEarliestFallback(): void {
-    global $current_student_id;
+    global $current_student_cwid;
     $variableExisted = variable_exists('earliest_catalog_year');
     $originalVariable = variable_get('earliest_catalog_year', NULL);
     $requestWasArray = is_array($_REQUEST);
     $originalRequest = $requestWasArray ? $_REQUEST : NULL;
     if (!$requestWasArray) $_REQUEST = array();
-    $currentStudentExisted = array_key_exists('current_student_id', $GLOBALS);
-    $originalCurrentStudent = $GLOBALS['current_student_id'] ?? NULL;
+    $currentStudentExisted = array_key_exists('current_student_cwid', $GLOBALS);
+    $originalCurrentStudent = $GLOBALS['current_student_cwid'] ?? NULL;
     try {
-      $current_student_id = '';
+      $current_student_cwid = '';
       variable_set('earliest_catalog_year', 2024);
       unset($_REQUEST['de_catalog_year']);
       $this->assertSame(2024, intval(admin_get_de_catalog_year()));
@@ -195,7 +195,7 @@ class AdminTest extends FlightPathTestCase {
     finally {
       if ($variableExisted) variable_set('earliest_catalog_year', $originalVariable); else variable_delete('earliest_catalog_year');
       if ($requestWasArray) $_REQUEST = $originalRequest; else unset($_REQUEST);
-      if ($currentStudentExisted) $GLOBALS['current_student_id'] = $originalCurrentStudent; else unset($GLOBALS['current_student_id']);
+      if ($currentStudentExisted) $GLOBALS['current_student_cwid'] = $originalCurrentStudent; else unset($GLOBALS['current_student_cwid']);
     }
   }
 
@@ -328,7 +328,7 @@ class AdminTest extends FlightPathTestCase {
 
       // A user without the permission cannot run the batch operation.  Nothing is changed.
       $user = new stdClass();
-      $user->id = 987603;
+      $user->uid = 987603;
       $user->cwid = 'PHPUNIT-ADMIN';
       $user->permissions = array('can_apply_draft_changes');
       $batch = array();
@@ -440,12 +440,12 @@ class AdminTest extends FlightPathTestCase {
   public function testWatchdogEntryIsSafeToDisplay(): void {
     $saved = array('HTTP_REFERER' => $_SERVER['HTTP_REFERER'] ?? NULL, 'REQUEST_URI' => $_SERVER['REQUEST_URI'] ?? NULL);
     $_SERVER['HTTP_REFERER'] = "https://example.com/'><script>1</script>";
-    $_SERVER['REQUEST_URI'] = '/login?a=1&current_student_id=2&b=<img src=x onerror=2>';
+    $_SERVER['REQUEST_URI'] = '/login?a=1&current_student_cwid=2&b=<img src=x onerror=2>';
 
     try {
       $message = "@user has <b>not</b> logged in.<br><pre>line 1\n  line 2</pre><em style='color:red' onclick='6'>note</em>";
-      $variables = array('@user' => '<script>3</script><img src=x onerror=4><a href="https://example.com">link</a>');
-      watchdog('phpunit_log', $message, $variables, WATCHDOG_ALERT, '<svg onload=5>extra <b>data</b>');
+      $variables = array('@user' => '<script>3</script><img src=x onerror=4><svg onload=5><a href="https://example.com">link</a>');
+      watchdog('phpunit_log', $message, $variables, WATCHDOG_ALERT);
       $wid = db_result(db_query("SELECT MAX(wid) FROM watchdog WHERE type = 'phpunit_log'"));
       $html = admin_display_watchdog_entry($wid);
 
@@ -453,8 +453,7 @@ class AdminTest extends FlightPathTestCase {
         $this->assertStringNotContainsString($unsafe, $html);
       }
       $this->assertStringContainsString("has <b>not</b> logged in.<br><pre>line 1\n  line 2</pre><em>note</em>", $html);
-      $this->assertStringContainsString('extra <b>data</b>', $html);
-      $this->assertStringContainsString('/login?a=1&amp;current_student_id=2&amp;b=&lt;img', $html);
+      $this->assertStringContainsString('/login?a=1&amp;current_student_cwid=2&amp;b=&lt;img', $html);
       $this->assertStringContainsString('https://example.com/&#039;&gt;&lt;script&gt;', $html);
 
       // A message without placeholders works too.

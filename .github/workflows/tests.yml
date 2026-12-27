@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - flightpath-8.x
+      - flightpath-8.x-dev
   pull_request:
     branches:
       - flightpath-8.x
+      - flightpath-8.x-dev
 
       
 permissions:
@@ -14,7 +16,14 @@ permissions:
       
 jobs:
   tests:
+    name: PHP ${{ matrix.php-version }}
     runs-on: ubuntu-latest
+
+    strategy:
+      # If one PHP version fails, still finish the others.
+      fail-fast: false
+      matrix:
+        php-version: ['8.2', '8.3', '8.4', '8.5']
 
     services:
       mariadb:
@@ -48,7 +57,7 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: ${{ matrix.php-version }}
           coverage: none
 
       - name: Install PHPUnit

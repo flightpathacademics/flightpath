@@ -2870,7 +2870,11 @@ function csv_multiline_to_form_api_array($csv_string, $delim = '~') {
  * From https://www.php.net/manual/en/function.str-getcsv.php#117692
  */
 function csv_multiline_to_array($csv_str, $bool_keep_header_row = TRUE) {
-  $csv = array_map('str_getcsv', explode("\n", trim($csv_str)));
+  $csv = array();
+  foreach (explode("\n", trim($csv_str)) as $line) {
+    // No escape character, which is also how fp_array_to_csv_row() writes it.
+    $csv[] = str_getcsv($line, ',', '"', '');
+  }
   array_walk($csv, function(&$a) use ($csv) {
     if (count($a) == count($csv[0])) {
       $a = array_combine($csv[0], $a);
@@ -3467,53 +3471,6 @@ function fp_url($path, $query = "", $include_base_path = TRUE) {
 
 
 
-  /**
-   * This function will attempt to determine automatically
-   * if we are on a mobile device, and should therefor use the mobile
-   * theme and layout settings.
-   *
-   */
-function fp_screen_is_mobile(){
-
-  depricated_message("calling fp_screen_is_mobile is no longer used as of FP 6.x");
-
-  if (isset($GLOBALS["fp_page_is_mobile"])) {
-    return $GLOBALS["fp_page_is_mobile"];
-  }
-
-  $user_agent = $_SERVER['HTTP_USER_AGENT'];
-
-  $look_for = array(
-    "ipod",
-    "iphone",
-    "android",
-    "opera mini",
-    "blackberry",
-    "(pre\/|palm os|palm|hiptop|avantgo|plucker|xiino|blazer|elaine)",
-    "(iris|3g_t|windows ce|opera mobi|windows ce; smartphone;|windows ce; iemobile)",
-    "(smartphone|iemobile)",
-    );
-
-  $is_mobile = FALSE;
-
-  foreach ($look_for as $test_agent) {
-    if (preg_match('/' . $test_agent . '/i',$user_agent)) {
-       $is_mobile = TRUE;
-      break;
-    }
-  }
-
-
-  $GLOBALS["fp_page_is_mobile"] = $is_mobile;
-  return $is_mobile;
-
-} // ends function mobile_device_detect
-
-
-
-
-
-
 /**
  * Simple function that returns TRUE if the module is enabled, FALSE otherwise.
  *
@@ -3825,33 +3782,6 @@ function fp_html_print_r($var, $name = "", $cnt = 0, $max_levels = 20) {
   }
 
   return $rtn;
-}
-
-
-
-/**
- * This is used usually when being viewed by a mobile device.
- * It will shorten a catalog year range of 2008-2009 to just
- *  "08-09" or "2008-09"  or even "09-2009".
- *
- *
- * @param string $cat_range - Ex:  2006-2007
- */
-function get_shorter_catalog_year_range($cat_range, $abbr_first = true, $abbr_second = true) {
-
-  $temp = explode("-", $cat_range);
-
-  $first = $temp[0];
-  $second = $temp[1];
-
-  if ($abbr_first) {
-    $first = substr($first, 2, 2);
-  }
-  if ($abbr_second) {
-    $second = substr($second, 2, 2);
-  }
-
-  return "$first-$second";
 }
 
 

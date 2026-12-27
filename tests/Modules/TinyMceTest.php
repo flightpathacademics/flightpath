@@ -82,7 +82,7 @@ class TinyMceTest extends FlightPathTestCase {
    */
   public function testInitActivatesEditorForConfiguredPaths(): void {
     global $user;
-    $user->id = 17;
+    $user->uid = 17;
     variable_set('tinymce_include_on_paths', "comments\ncontent/*");
     $_REQUEST['q'] = 'content/edit/123';
 
@@ -97,7 +97,7 @@ class TinyMceTest extends FlightPathTestCase {
    */
   public function testInitDoesNotActivateEditorForAnonymousUser(): void {
     global $user;
-    $user->id = 0;
+    $user->uid = 0;
     variable_set('tinymce_include_on_paths', 'comments');
     $_REQUEST['q'] = 'comments';
 

@@ -46,9 +46,9 @@ class AdvisingScreenTest extends FlightPathTestCase
     $GLOBALS["fp_advising"] = [
       "advising_major_code" => "COSC",
       "advising_track_degree_ids" => "",
-      "advising_student_id" => "999999999",
-      "advising_term_id" => "",
-      "available_advising_term_ids" => "",
+      "advising_student_cwid" => "999999999",
+      "advising_term_code" => "",
+      "available_advising_term_codes" => "",
       "advising_what_if" => "no",
       "what_if_major_code" => "",
       "what_if_track_degree_ids" => "",
@@ -412,7 +412,7 @@ class AdvisingScreenTest extends FlightPathTestCase
     $attack = "x'\"\\;</script><script>alert(1)</script><!-- &\n";
 
     $code = $screen->get_js_settings_code([
-      "currentStudentId" => $attack,
+      "currentStudentCwid" => $attack,
       $attack => "name",
       "nested" => ["a" => $attack, "deeper" => [$attack, ["b" => $attack]]],
       "bad_utf8" => "a\xFFb",
@@ -435,7 +435,7 @@ class AdvisingScreenTest extends FlightPathTestCase
       $values[$name] = ($matches[2] === "new Array()") ? [] : json_decode($matches[2]);
     }
 
-    $this->assertSame($attack, $values["currentStudentId"]);
+    $this->assertSame($attack, $values["currentStudentCwid"]);
     $this->assertSame("name", $values[$attack]);
     $this->assertSame([], $values["nested"]);
     $this->assertSame($attack, $values["nested|a"]);
@@ -462,7 +462,7 @@ class AdvisingScreenTest extends FlightPathTestCase
 
     try {
       $_REQUEST = ["q" => "login"];
-      fp_add_js(["currentStudentId" => $attack], "setting");
+      fp_add_js(["currentStudentCwid" => $attack], "setting");
 
       $screen = new AdvisingScreen("", null, "not_advising");
       $screen->page_scroll_top = "0);alert(2);(0";
@@ -475,7 +475,7 @@ class AdvisingScreenTest extends FlightPathTestCase
         $output = ob_get_clean();
       }
 
-      $this->assertStringContainsString('FlightPath.settings["currentStudentId"] = "x\u003C', $output);
+      $this->assertStringContainsString('FlightPath.settings["currentStudentCwid"] = "x\u003C', $output);
       $this->assertStringNotContainsString("<script>alert(1)", $output);
       $this->assertStringContainsString("scrollTo(0, 0);", $output);
       $this->assertStringNotContainsString("alert(2)", $output);
@@ -495,19 +495,19 @@ class AdvisingScreenTest extends FlightPathTestCase
    */
   public function testPopupsEscapeTheirArguments()
   {
-    global $current_student_id;
-    $hadStudent = array_key_exists("current_student_id", $GLOBALS);
-    $originalStudent = $GLOBALS["current_student_id"] ?? NULL;
+    global $current_student_cwid;
+    $hadStudent = array_key_exists("current_student_cwid", $GLOBALS);
+    $originalStudent = $GLOBALS["current_student_cwid"] ?? NULL;
     $attack = "1'><script>alert(1)</script>";
 
     try {
-      $current_student_id = "999999999";
+      $current_student_cwid = "999999999";
       $screen = new AdvisingScreen("", null, "not_advising");
       $screen->student = new Student("999999999");
 
       $html = $screen->draw_popup_group_subject_select([], $attack, $attack, $attack, $attack);
       $this->assertStringContainsString("name='group_id' value='1&#039;&gt;&lt;script&gt;", $html);
-      $this->assertStringContainsString("name='current_student_id' value='999999999'", $html);
+      $this->assertStringContainsString("name='current_student_cwid' value='999999999'", $html);
       $this->assertStringNotContainsString("<script>", $html);
 
       // A real group_id must still arrive unchanged.
@@ -518,17 +518,17 @@ class AdvisingScreenTest extends FlightPathTestCase
       $this->assertStringContainsString("name='req_by_degree_id' value='456'", $html);
 
       // The student in the toolbox links is the one whose access was already checked.
-      $_REQUEST["current_student_id"] = $attack;
+      $_REQUEST["current_student_cwid"] = $attack;
       $html = $screen->display_toolbox_courses();
-      $this->assertStringContainsString("current_student_id=999999999", $html);
+      $this->assertStringContainsString("current_student_cwid=999999999", $html);
       $this->assertStringNotContainsString("<script>", $html);
     }
     finally {
       if ($hadStudent) {
-        $GLOBALS["current_student_id"] = $originalStudent;
+        $GLOBALS["current_student_cwid"] = $originalStudent;
       }
       else {
-        unset($GLOBALS["current_student_id"]);
+        unset($GLOBALS["current_student_cwid"]);
       }
     }
   }

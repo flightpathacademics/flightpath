@@ -7,7 +7,7 @@
  * The event type and unavailable-time content objects are placed straight into
  * the content_load() cache.  Unavailable times also need a minimal row in
  * content / content__schedule_unavailable_time so that
- * content_get_content_for_faculty_id() finds them.  Those rows use high cids
+ * content_get_content_for_faculty_cwid() finds them.  Those rows use high cids
  * and are removed again in tearDown().
  */
 class CalendarTest extends FlightPathTestCase {
@@ -25,11 +25,11 @@ class CalendarTest extends FlightPathTestCase {
   /**
    * Put a schedule_event_type object into the content cache.
    */
-  private function setEventType(string $faculty_id, int $duration, int $buffer, int $lead_hours): void {
+  private function setEventType(string $faculty_cwid, int $duration, int $buffer, int $lead_hours): void {
     $c = new stdClass();
     $c->cid = self::EVENT_CID;
     $c->type = 'schedule_event_type';
-    $c->field__faculty_id = array('value' => $faculty_id);
+    $c->field__faculty_cwid = array('value' => $faculty_cwid);
     $c->field__event_duration_minutes = array('value' => $duration);
     $c->field__event_buffer_minutes = array('value' => $buffer);
     $c->field__prevent_less_than_hours = array('value' => $lead_hours);
@@ -41,16 +41,16 @@ class CalendarTest extends FlightPathTestCase {
   /**
    * Add a "default hours" unavailable time for the faculty member.
    */
-  private function setDefaultHours(string $faculty_id, array $days, int $start_hour, int $stop_hour): void {
+  private function setDefaultHours(string $faculty_cwid, array $days, int $start_hour, int $stop_hour): void {
     db_query("INSERT INTO content (cid, vid, type, title, published, delete_flag) VALUES (?, ?, 'schedule_unavailable_time', 'calendar test', 1, 0)",
              array(self::UNAVAIL_CID, self::UNAVAIL_CID));
-    db_query("INSERT INTO content__schedule_unavailable_time (cid, vid, field__faculty_id) VALUES (?, ?, ?)",
-             array(self::UNAVAIL_CID, self::UNAVAIL_CID, $faculty_id));
+    db_query("INSERT INTO content__schedule_unavailable_time (cid, vid, field__faculty_cwid) VALUES (?, ?, ?)",
+             array(self::UNAVAIL_CID, self::UNAVAIL_CID, $faculty_cwid));
 
     $c = new stdClass();
     $c->cid = self::UNAVAIL_CID;
     $c->type = 'schedule_unavailable_time';
-    $c->field__faculty_id = array('value' => $faculty_id);
+    $c->field__faculty_cwid = array('value' => $faculty_cwid);
     $c->field__ics_url = array('value' => '');
     $c->field__time_selector = array('value' => 'default');
     $c->field__days = array('value' => $days);
@@ -62,8 +62,8 @@ class CalendarTest extends FlightPathTestCase {
   /**
    * Returns the offered slots for one day as "9:00am-9:30am" strings.
    */
-  private function slotsForDay(string $faculty_id, int $year, int $month, int $day): array {
-    $rtn = calendar_get_available_faculty_schedule($faculty_id, self::EVENT_CID, $month, $year);
+  private function slotsForDay(string $faculty_cwid, int $year, int $month, int $day): array {
+    $rtn = calendar_get_available_faculty_schedule($faculty_cwid, self::EVENT_CID, $month, $year);
     $slots = $rtn[$year][$month][$day] ?? array();
     return array_values(array_map(fn($s) => $s['begin_hm'] . '-' . $s['end_hm'], $slots));
   }
@@ -127,7 +127,7 @@ class CalendarTest extends FlightPathTestCase {
   public function testLeadTimeUsesFacultyTimezone(): void {
     $fid = 'CALTEST_M10';
     $this->setEventType($fid, 15, 15, 1);  // 30-minute grid, 1 hour lead
-    $tz = new DateTimeZone(fp_get_user_timezone(db_get_user_id_from_cwid($fid)));
+    $tz = new DateTimeZone(fp_get_user_timezone(db_get_uid_from_cwid($fid)));
     $this->assertNotSame(0, $tz->getOffset(new DateTime('now')), 'Test needs a non-UTC faculty timezone');
 
     $earliest = time() + 3600;
@@ -233,8 +233,8 @@ class CalendarTest extends FlightPathTestCase {
     $c = new stdClass();
     $c->cid = $cid;
     $c->type = $type;
-    $c->field__student_id = array('value' => $student_cwid);
-    $c->field__faculty_id = array('value' => $faculty_cwid);
+    $c->field__student_cwid = array('value' => $student_cwid);
+    $c->field__faculty_cwid = array('value' => $faculty_cwid);
     $c->field__appointment_msg = array('value' => 'details', 'display_value' => 'details');
     $GLOBALS['content_cache'][$cid] = $c;
   }
@@ -244,7 +244,7 @@ class CalendarTest extends FlightPathTestCase {
    */
   private function setCurrentUser(int $id, string $cwid, bool $is_student, bool $is_faculty): void {
     global $user;
-    $user->id = $id;
+    $user->uid = $id;
     $user->cwid = $cwid;
     $user->is_student = $is_student;
     $user->is_faculty = $is_faculty;
@@ -392,7 +392,7 @@ class CalendarTest extends FlightPathTestCase {
       $this->assertStringContainsString('Please log in to schedule an appointment.', $form['mark_login']['value']);
 
       $_SESSION['fp_form_errors'] = array();
-      $state = array('values' => array('cwid' => '999999999', 'name' => 'Someone', 'faculty_user_id' => 1));
+      $state = array('values' => array('cwid' => '999999999', 'name' => 'Someone', 'faculty_uid' => 1));
       calendar_schedule_appointment_confirm_form_validate(array(), $state);
       $this->assertTrue(form_has_errors());
 
@@ -500,7 +500,7 @@ class CalendarTest extends FlightPathTestCase {
 
       $_SESSION['fp_form_errors'] = array();
       $form_state = array('values' => array(
-        'faculty_user_id' => 1,
+        'faculty_uid' => 1,
         'event_type_cid' => $missing_cid,
         'schedule_date' => '2030-01-15',
         'schedule_begin_hm' => '10:00am',
@@ -624,7 +624,7 @@ class CalendarTest extends FlightPathTestCase {
     $user->settings = array();
     $values = array(
       'cid' => 'new',
-      'student_id' => 'Test Student (999999999)',
+      'student_cwid' => 'Test Student (999999999)',
       'appointment_datetime' => '2030-10-14 15:00:00',
       'appointment_duration_minutes' => 30,
       'video_provider' => '',
@@ -634,7 +634,7 @@ class CalendarTest extends FlightPathTestCase {
     $form_state = array('values' => $values);
     calendar_appointment_content_form_validate(array(), $form_state);
     $this->assertSame('', $form_state['values']['video_data']);
-    $this->assertSame('999999999', $form_state['values']['student_id']);
+    $this->assertSame('999999999', $form_state['values']['student_cwid']);
 
     $this->setAppointment(self::EVENT_CID, 'appointment', '999999999', 'CAL_FACULTY');
     $GLOBALS['content_cache'][self::EVENT_CID]->field__video_data = array('value' => '{"id":"2"}');
@@ -655,7 +655,7 @@ class CalendarTest extends FlightPathTestCase {
 
     try {
       // A user without a timezone of their own.  India does not change its clocks during the year.
-      $user->id = 990078;
+      $user->uid = 990078;
       $GLOBALS['fp_system_settings']['system_timezone'] = 'Asia/Kolkata';
       $this->assertSame('Asia/Kolkata', fp_get_user_timezone());
       $this->assertSame(strtotime('2030-01-15 04:30:00 UTC'), calendar_get_utc_time_for_selected_slot('2030-01-15', '10:00am'));
