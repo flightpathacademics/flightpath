@@ -1,6 +1,22 @@
 FlightPath 7.x Changelog
 ========================
 
+2026-12-27
+  A PHP warning no longer slows down or freezes the page, which mostly happened on
+  the advising screen.  Log entries for warnings now show shorter details.
+
+  When a student schedules an appointment, their activity record now includes
+  the faculty member.
+
+  Logging out now removes only FlightPath's own login cookie, instead of every
+  cookie for the web address.  Websites at the same address are only logged out too
+  if they share PHP's default cookie name, as other FlightPath 7 sites do.
+  A custom module which sets its own cookie should remove it in hook_user_logout().
+
+  Selecting a course from a group: if the group cannot be found in that semester,
+  administrators no longer see debug information for the entire degree plan.
+
+
 2026-12-24
   Various security hardening, and tests for it.  Clear all caches after upgrading.
 

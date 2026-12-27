@@ -531,7 +531,16 @@ function _fp_error_handler($error_level, $message, $filename, $line, $context = 
     $watchdog_severity = WATCHDOG_ALERT;
   }
 
-  $arr = debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT, 10);  // limit of 10 levels deep so as not to eat up all the memory.
+  $arr = debug_backtrace(0, 10);  // limit of 10 levels deep so as not to eat up all the memory.
+
+  // The arguments can lead to nearly everything in memory (a student and their entire degree plan, for example), so
+  // only keep the beginning of them.
+  foreach ($arr as $c => $trace) {
+    if (isset($trace['args'])) {
+      $items_left = 50;
+      $arr[$c]['args'] = _fp_shorten_for_log($trace['args'], $items_left);
+    }
+  }
 
   // Before we display or log this backtrace, make sure no passwords are in plain text.
   $arr = _fp_hide_passwords_in_backtrace($arr);
@@ -621,6 +630,46 @@ function _fp_error_handler($error_level, $message, $filename, $line, $context = 
   }
 
 } // _fp_error_handler
+
+
+/**
+ * Returns a short copy of a value, which is safe to print even if the original is enormous.
+ *
+ * Objects are replaced by the name of their class, and long strings are cut off.
+ *
+ * @param mixed $value
+ * @param int $items_left
+ *   How many more array items may be copied.  This is shared by all of the arrays inside of $value, so even an array
+ *   which contains itself comes to an end.
+ *
+ * @return mixed
+ */
+function _fp_shorten_for_log($value, &$items_left) {
+  if (is_object($value)) {
+    return "--OBJECT: " . get_class($value) . "--";
+  }
+
+  if (is_string($value) && strlen($value) > 200) {
+    // Do not leave half of an accented character at the end, since the database might refuse it.
+    return preg_replace('/[\xC0-\xFF][\x80-\xBF]*$/', '', substr($value, 0, 200)) . "... (" . strlen($value) . " characters)";
+  }
+
+  if (!is_array($value)) {
+    return $value;
+  }
+
+  $rtn = array();
+  foreach ($value as $k => $v) {
+    if ($items_left < 1) {
+      $rtn["..."] = "--" . count($value) . " ITEMS, NOT ALL SHOWN--";
+      break;
+    }
+    $items_left--;
+    $rtn[$k] = _fp_shorten_for_log($v, $items_left);
+  }
+
+  return $rtn;
+}
 
 
 /**

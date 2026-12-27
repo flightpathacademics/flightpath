@@ -2667,7 +2667,7 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
   $acontent->delete_flag = 0;
   $acontent->title = t('Student has scheduled an appointment with @fn.', array("@fn" => $faculty_name));
   $acontent->field__student_id['value'] = $student_cwid;
-  $content->field__faculty_id['value'] = $faculty_cwid;
+  $acontent->field__faculty_id['value'] = $faculty_cwid;
   $acontent->field__activity_type['value'] = 'calendar';
   content_save($acontent);
 

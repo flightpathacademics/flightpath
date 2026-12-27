@@ -3201,26 +3201,11 @@ function system_handle_logout() {
   $_SESSION = array();
   if (isset($_COOKIE[session_name()]))  // remove cookie by setting it to expire, if it's there.
   {
+     // Only remove our own cookie.  The others might belong to a different website at the same address.
      $cookie_expires  = time() - 3600;
-     setcookie(session_name(), "", $cookie_expires, '/');
+     $cookie_params = session_get_cookie_params();
+     setcookie(session_name(), "", $cookie_expires, $cookie_params['path'], $cookie_params['domain']);
   }
-
-  // unset cookies  from https://stackoverflow.com/questions/2310558/how-to-delete-all-cookies-of-my-website-in-php
-  // We won't use $_COOKIE for this, as we might get an array for the $val, if the cookie was set using array notation.  This
-  // code snippit should fix that.
-  if (isset($_SERVER['HTTP_COOKIE'])) {
-      $cookies = explode(';', $_SERVER['HTTP_COOKIE']);
-      foreach($cookies as $cookie) {
-          $parts = explode('=', $cookie);
-          $name = trim($parts[0]);
-          // Only do this for non-mfa related cookies.
-          if (!str_starts_with($name, "flightpath_mfa_remember")) {
-            setcookie($name, '', time() - 3600);
-            setcookie($name, '', time() - 3600, '/');
-          }
-      }
-  }
-
 
 
   // I know this is repetitive, but I want to make ABSOLUTELY SURE

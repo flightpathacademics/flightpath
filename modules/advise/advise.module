@@ -1315,7 +1315,6 @@ function advise_display_popup_group_select() {
 
   if (!$group = $degree_plan->find_placeholder_group($group_id, $semester_num)) {
     fpm("Could not find group (id: $group_id) in semester (num: $semester_num).");
-    fpm($degree_plan);
     return;
   }
 
