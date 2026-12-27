@@ -453,7 +453,7 @@
   }
   
   #mobile-hamburger-menu a {
-    color: white;
+    color: var(--sidebar-text);
   }
   
   #mobile-hamburger-menu .sidebar-left-nav li {

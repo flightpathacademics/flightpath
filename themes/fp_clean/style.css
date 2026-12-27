@@ -4,13 +4,94 @@
  */
 
 
+/**
+ * The colors used in this theme.
+ * A custom theme can change any of these in its own custom.css file, inside of :root { }.
+ */
+:root {
+  /* Page and text */
+  --page-background: white;
+  --content-background: white;  /* Content box, dialogs, active tab, user menu */
+  --content-shadow: #777;
+  --text-color: #555;  /* Normal text */
+  --text-strong: black;
+  --text-muted: #999;
+  --link-color: #0080ff;
+  --menu-item-link: blue;  /* Admin menu links */
+  --border-color: #ccc;  /* Most thin lines and borders */
+
+  /* Header, sidebar, footer and tabs */
+  --header-border: #ddd;
+  --sidebar-background: #999;  /* Also the mobile menu */
+  --sidebar-hover-background: #777;
+  --sidebar-text: white;
+  --footer-background: #373b44;
+  --footer-border: #030304;
+  --footer-text: white;
+  --footer-link: #ccc;
+  --breadcrumb-link: #666;
+  --breadcrumb-link-hover: #333;
+  --tab-inactive-text: #888;
+  --pager-current-background: #bbb;
+  --pager-current-border: black;
+  --pager-current-text: white;
+  --section-title-background: #aaa;  /* Also dialog titles */
+  --section-title-border: #999;
+  --section-title-text: white;
+  --box-title-background: #999;
+
+  /* Buttons and forms */
+  --button-background: #0095ff;
+  --button-border: dodgerblue;
+  --button-text: white;
+  --button-disabled-background: #ccc;
+  --button-disabled-border: #999;
+  --cancel-button-background: crimson;
+  --cancel-button-border: brown;
+  --cancel-button-hover-background: pink;
+  --plain-button-background: white;  /* Buttons made by fp_render_button() */
+  --plain-button-border: #bbb;
+  --plain-button-hover-border: gray;
+  --input-border: #8e929c;
+  --input-shadow: rgb(0,0,0,0.15);
+  --small-input-border: #96a3dc;
+  --form-description-text: #444;
+  --login-background: whitesmoke;
+  --login-description-text: #777;
+
+  /* Messages */
+  --message-background: #ffffcc;
+  --message-border: #ffcc66;
+  --error-color: red;  /* Errors and required fields */
+  --warning-color: orange;  /* Catalog year alerts */
+  --update-message-border: maroon;
+
+  /* Courses and advising */
+  --course-eligible: black;
+  --course-completed: #1d7bff;
+  --course-enrolled: green;
+  --course-retake: #ff5559;
+  --course-locked: gray;
+  --course-row-line: black;
+  --highlight-background: #ffff99;  /* Hovered rows, and courses in several degrees */
+  --note-background: #fdffbb;  /* The .hypo boxes */
+
+  /* Used in several unrelated places */
+  --light-gray: #eee;  /* Read-only fields, permission rows, debug boxes, profile line */
+
+  /* Debug output */
+  --debug-border: #bbb;
+  --debug-variable-name: #404000;
+}
+
+
 body
 {
   font-family: "Segoe UI", Arial, Helvetica, sans-serif;
   padding: 0;
   margin: 0;
-  background-color: white;
-  color: #555;
+  background-color: var(--page-background);
+  color: var(--text-color);
   height: 100%;  /* required for modal dialog to work correctly */
 }
 
@@ -37,7 +118,7 @@ code {
 
 .top-banner {
 
-  background-color: white;
+  background-color: var(--page-background);
   margin: 0;
   border: 0;
   border-radius: 0;
@@ -196,14 +277,14 @@ table.tabs-search-table td.search-td {
   min-height: 400px;
   margin-left: auto;
   margin-right: auto;
-  background-color: white;
+  background-color: var(--content-background);
 
   border: 0;
   padding: 20px;
   padding-bottom: 50px;
   margin-bottom: 2px;
   border-radius: 0;
-  box-shadow: 0px 0px 50px #777;
+  box-shadow: 0px 0px 50px var(--content-shadow);
 
 
 }
@@ -221,8 +302,8 @@ table.tabs-search-table td.search-td {
   display: table;
   width: 100%;
 
-  color: white;
-  background-color: #373B44;
+  color: var(--footer-text);
+  background-color: var(--footer-background);
 
   margin-top: 50px;
   zzmargin-left: auto;
@@ -234,7 +315,7 @@ table.tabs-search-table td.search-td {
 
 
   min-height: 80px;
-  border-top: 1px solid #030304;
+  border-top: 1px solid var(--footer-border);
 
 }
 
@@ -259,11 +340,11 @@ table.tabs-search-table td.search-td {
 
 
 .fp-bottom-message a {
-  color: #ccc;
+  color: var(--footer-link);
 }
 
 .fp-bottom-message a:hover {
-  color: white;
+  color: var(--footer-text);
   text-decoration: underline;
 }
 
@@ -302,7 +383,7 @@ fieldset .fieldset-description,
 
 
 .selection_highlight {
-  background-color: #FFFF99 !important;
+  background-color: var(--highlight-background) !important;
 }
 
 
@@ -445,8 +526,8 @@ th {
 }
 
 .fp-messages {
-  border: 1px solid #FFCC66;
-  background-color: #FFFFCC;
+  border: 1px solid var(--message-border);
+  background-color: var(--message-background);
   padding: 5px 20px 5px 20px;
 
   margin: 5px;
@@ -464,7 +545,7 @@ th {
 
 
 .fp-message-error {
-  color: red;
+  color: var(--error-color);
 }
 
 .fp-message .fp-message-backtrace {
@@ -476,11 +557,11 @@ th {
 
 .fp-render-button
 {
-  background: url('images/buttonbg1.jpg') #fff bottom left repeat-x;
+  background: url('images/buttonbg1.jpg') var(--plain-button-background) bottom left repeat-x;
   padding: 5px;
   padding-left: 20px;
   padding-right: 20px;
-  border: 1px solid #BBBBBB;
+  border: 1px solid var(--plain-button-border);
   display: inline-block;
 
   margin-right: 10px;
@@ -488,13 +569,13 @@ th {
 }
 .fp-render-button:hover
 {
-  border: 1px solid #808080;
+  border: 1px solid var(--plain-button-hover-border);
 }
 
 .fp-render-button:active
 {
-  background: url('images/buttonbg1-down.jpg') #fff top left repeat-x;
-  border: 1px solid #808080;
+  background: url('images/buttonbg1-down.jpg') var(--plain-button-background) top left repeat-x;
+  border: 1px solid var(--plain-button-hover-border);
 }
 
 
@@ -513,8 +594,8 @@ th {
 
 div.updateMsg
 {
-  border: 5px solid maroon;
-  background-color: white;
+  border: 5px solid var(--update-message-border);
+  background-color: var(--content-background);
   width: 200px;
   text-align: center;
   font-weight: bold;
@@ -607,7 +688,7 @@ div.updateMsg
 a
 {
   text-decoration: none;
-  color: #0080ff;
+  color: var(--link-color);
 }
 
 a:hover
@@ -629,7 +710,7 @@ a:hover
  font-size: 8pt;
  border-style: solid;
  border-width: 1px;
- border-color: #96a3dc;
+ border-color: var(--small-input-border);
  }
 
 .smallbutton
@@ -660,7 +741,7 @@ a:hover
 
 td.underline
 {
-  border-bottom: 1px solid black;
+  border-bottom: 1px solid var(--course-row-line);
 }
 td.u
 {
@@ -685,14 +766,14 @@ td.u
  */
 .blueTitle
 {
-  color: white;
-  background-color: #999 !important;
+  color: var(--section-title-text);
+  background-color: var(--box-title-background) !important;
 }
 
 .hypo
 {
-  background-color: #FDFFBB;
-  color: black;
+  background-color: var(--note-background);
+  color: var(--text-strong);
 }
 
 .hypocolor
@@ -714,28 +795,28 @@ table.blueBorder
 
 .completed  /* student passed course  */
 {
- color: #1d7bff;
+ color: var(--course-completed);
  text-decoration:none;
 }
 
 
 .course-assigned-more-than-one-degree td /* the course has been assigned to multiple degrees */
 {
-  background-color: #FFFF99;
+  background-color: var(--highlight-background);
   text-decoration: none;
 }
 
 
 .eligible /* elegible courses (student may take) */
 {
- color: black;
+ color: var(--course-eligible);
  text-decoration:none;
 
 }
 
 .d  /*  developmental requirement */
 {
- color: black;
+ color: var(--text-strong);
  font-style:italic;
 
 }
@@ -743,18 +824,18 @@ table.blueBorder
 
 .locked  /* not elegible.  Student may not take this course. */
 {
- color: gray;
+ color: var(--course-locked);
  text-decoration:none;
 }
 
 .retake  /* student must re-take course.  Grade not good enough. */
 {
- color: #ff5559;
+ color: var(--course-retake);
  text-decoration:none;
 }
 .enrolled /* student is currently enrolled in course. */
 {
- color: green;
+ color: var(--course-enrolled);
  text-decoration:none;
 }
 
@@ -888,7 +969,7 @@ Main
 
 .fp-menu-item a {
   text-decoration: none;
-  color: blue;
+  color: var(--menu-item-link);
 }
 .fp-menu-item a:hover {
   text-decoration: underline;
@@ -896,7 +977,7 @@ Main
 
 .fp-warn-grant-full {
   font-size: 0.8em;
-  color: red;
+  color: var(--error-color);
 }
 
 
@@ -914,7 +995,7 @@ Admin-console related
 }
 
 .fp-user-management-permission-disabled {
-  background-color: #eee;
+  background-color: var(--light-gray);
   font-style: italic;
 }
 
@@ -924,7 +1005,7 @@ Admin-console related
 }
 
 .fp-user-management-permission-module-name {
-  background-color: #eee;
+  background-color: var(--light-gray);
   padding: 3px;
   margin-top: 10px;
   margin-bottom: 3px;
@@ -978,7 +1059,7 @@ label.label-for-checkbox
   font-size: 0.8em;
   padding-left: 10px;
   margin-top: 5px;
-  color: #444;
+  color: var(--form-description-text);
 }
 
 .form-element-description fieldset {
@@ -987,14 +1068,14 @@ label.label-for-checkbox
 }
 
 .form-required-ast {
-  color: red;
+  color: var(--error-color);
   font-weight: bold;
   font-size: 1.1em;
   padding-right: 5px;
 }
 
 .form-element-error {
-  border: 1px dotted red;
+  border: 1px dotted var(--error-color);
   padding: 5px;
 }
 
@@ -1016,8 +1097,8 @@ a.form-popup-description {
 }
 
 .fp-html-print-r-multi-row {
-  background-color: #eee;
-  border: 1px solid #bbb;
+  background-color: var(--light-gray);
+  border: 1px solid var(--debug-border);
   padding: 5px;
 }
 
@@ -1030,11 +1111,11 @@ a.form-popup-description {
 }
 
 .fp-html-print-r-single-row {
-  border-top: 1px solid #bbb;
+  border-top: 1px solid var(--debug-border);
 }
 
 .fp-html-print-r-var-name {
-  color: #404000;
+  color: var(--debug-variable-name);
   font-weight: bold;
 }
 
@@ -1066,11 +1147,11 @@ label {
  {
   font-size: 1.0em;
   font-weight: normal;
-  border: 1px solid #8E929C;
+  border: 1px solid var(--input-border);
   padding: 1rem;
   width: 100%;
   max-width: 500px;
-  box-shadow: 0px 1px 2px rgb(0,0,0,0.15);
+  box-shadow: 0px 1px 2px var(--input-shadow);
   border-radius: 4px;
   filter: none;
 }
@@ -1097,9 +1178,9 @@ label {
  {
   font-size: 1.0em;
   padding: 1rem;
-  background-color: #0095ff;
-  border: 1px solid #1E90FF;
-  color: white;
+  background-color: var(--button-background);
+  border: 1px solid var(--button-border);
+  color: var(--button-text);
   font-weight: 600;
   cursor: pointer;
 }
@@ -1111,8 +1192,8 @@ label {
 }
 
 .element-type-submit input.button-disabled {
-  background-color: #ccc !important;
-  border: 1px solid #999 !important;
+  background-color: var(--button-disabled-background) !important;
+  border: 1px solid var(--button-disabled-border) !important;
 }
 
 
@@ -1125,11 +1206,11 @@ label {
 
   font-size: 1.0em;
   font-weight: normal;
-  border: 1px solid #8E929C;
+  border: 1px solid var(--input-border);
   padding: 1rem;
   width: 100%;
   max-width: 500px;
-  box-shadow: 0px 1px 2px rgb(0,0,0,0.15);
+  box-shadow: 0px 1px 2px var(--input-shadow);
   border-radius: 4px;
   filter: none;
 }
@@ -1139,11 +1220,11 @@ label {
 
   font-size: 1.0em;
   font-weight: normal;
-  border: 1px solid #8E929C;
+  border: 1px solid var(--input-border);
   padding: 1rem;
   width: 100%;
   max-width: 250px;
-  box-shadow: 0px 1px 2px rgb(0,0,0,0.15);
+  box-shadow: 0px 1px 2px var(--input-shadow);
   border-radius: 4px;
   filter: none;
 }
@@ -1177,7 +1258,7 @@ input::placeholder {
 
 
 .readonly {
-  background-color: #eee;
+  background-color: var(--light-gray);
 }
 
 input[type=checkbox].readonly, input[type=radio].readonly {
@@ -1187,14 +1268,14 @@ input[type=checkbox].readonly, input[type=radio].readonly {
 
 input[type=submit].readonly {
   pointer-events: none;
-  background-color: #ccc;
+  background-color: var(--button-disabled-background);
 }
 
 
 .section-box-title {
-  background-color: #aaa;
-  border-bottom: 5px solid #999;
-  color: white;
+  background-color: var(--section-title-background);
+  border-bottom: 5px solid var(--section-title-border);
+  color: var(--section-title-text);
   text-align: center;
   padding: 2px;
   padding-bottom: 0;
@@ -1213,10 +1294,10 @@ input[type=submit].readonly {
 
 a.button {
     display: inline-block;
-    color: white;
+    color: var(--button-text);
     font-weight: 600;
-    border: 1px solid #1E90FF;
-    background-color: #0095ff;
+    border: 1px solid var(--button-border);
+    background-color: var(--button-background);
     padding: 9px;
     margin-bottom: 15px;
     text-decoration: none;
@@ -1228,17 +1309,17 @@ a.button:hover {
 }
 
 a.cancel-button {
-  background-color: crimson;
-  border-color: brown;
+  background-color: var(--cancel-button-background);
+  border-color: var(--cancel-button-border);
 }
 
 a.cancel-button:hover {
-  background-color: pink;
+  background-color: var(--cancel-button-hover-background);
 }
 
 
 div.pager-wrapper {
-    border-top: 1px solid #ccc;
+    border-top: 1px solid var(--border-color);
 }
 
 ul.pager {
@@ -1259,10 +1340,10 @@ ul.pager li {
 }
 
 ul.pager li.pager-current {
-    color: #fff;
+    color: var(--pager-current-text);
     padding: 0.5em;
-    background-color: #bbb;
-    border: 1px solid #000;
+    background-color: var(--pager-current-background);
+    border: 1px solid var(--pager-current-border);
 }
 
 
@@ -1305,7 +1386,7 @@ ___page--stats{}
 ___page--login{}
 
 .page--login {
-  background-color: #F5F5F5;
+  background-color: var(--login-background);
 }
 
 .page--login .top-banner {
@@ -1368,7 +1449,7 @@ ___page--login{}
 .page--login .form-element-description {
   padding-left: 0;
   font-family: inherit;
-  color: #777;
+  color: var(--login-description-text);
 }
 
 .page--login #login-form-forgot-password {
@@ -1376,7 +1457,7 @@ ___page--login{}
 }
 
 .page--login a {
-  color: black;
+  color: var(--text-strong);
 }
 
 .page--login #school-logo img {
@@ -1400,7 +1481,7 @@ ___page--login{}
 ___top_nav{}
 
 #header {
-  border-bottom: 1px solid #ddd;
+  border-bottom: 1px solid var(--header-border);
 }
 
 ul.top-nav-ul {
@@ -1417,7 +1498,7 @@ ul.top-nav-ul li {
   display: table-cell;
   padding-right: 30px;
   padding-left: 30px;
-  border-right: 1px solid #ccc;
+  border-right: 1px solid var(--border-color);
   height: 35px;
   vertical-align: middle;
 }
@@ -1436,7 +1517,7 @@ ul.top-nav-ul li.last {
 #header #top-nav form .smallinput {
   width: 265px;
   padding: 0.5em 1em;
-  border: 1px solid #ccc;
+  border: 1px solid var(--border-color);
   font-size: 0.9em;
   border-radius: 5px;
 }
@@ -1470,11 +1551,11 @@ ul.top-nav-ul li.user-options i {
   min-width: 200px;
   white-space: nowrap;
   text-overflow: ellipsis;
-  background-color: white;
-  color: black;
+  background-color: var(--content-background);
+  color: var(--text-strong);
   padding: 10px;
   font-size: 0.85em;
-  border: 1px solid #ccc;
+  border: 1px solid var(--border-color);
   position: absolute;
   right: 10px;
   top: 45px;
@@ -1543,7 +1624,7 @@ ___sidebar-left{}
 
   width: 120px;
 
-  background-color: #999999;
+  background-color: var(--sidebar-background);
 }
 
 ul.sidebar-left-nav {
@@ -1560,18 +1641,18 @@ ul.sidebar-left-nav li {
 }
 
 ul.sidebar-left-nav li .desc {
-  color: white;
+  color: var(--sidebar-text);
   font-weight: 700;
   font-size: 0.9em;
 }
 
 ul.sidebar-left-nav li:hover {
-  background-color: #777;
+  background-color: var(--sidebar-hover-background);
 }
 
 ul.sidebar-left-nav li i {
   font-size: 2.1em;
-  color: white;
+  color: var(--sidebar-text);
 }
 
 ul.sidebar-left-nav li.students i,
@@ -1597,12 +1678,12 @@ ___hamburger_menu{}
   position: absolute;
   top: 50px;
   left: 0px;
-  background-color: #999999;
+  background-color: var(--sidebar-background);
   width: 170px;
 }
 
 #mobile-hamburger-menu .logout {
-  border-top: 1px solid white;
+  border-top: 1px solid var(--sidebar-text);
 }
 
 .mobile-top-nav {
@@ -1616,7 +1697,7 @@ ___hamburger_menu{}
   float: none;
 
   font-size: 1.9em;
-  border-bottom: 1px solid white;
+  border-bottom: 1px solid var(--sidebar-text);
   padding-bottom: 10px;
 
 }
@@ -1658,7 +1739,7 @@ ___breadcrumbs{}
 }
 
 .breadcrumbs li a, .breadcrumbs li a:link, .breadcrumbs li a:visited {
-    color: #666;
+    color: var(--breadcrumb-link);
     display: block;
     float: left;
     font-size: 12px;
@@ -1675,13 +1756,13 @@ ___breadcrumbs{}
 }
 
 .breadcrumbs li a:hover{
-  color:#333;
+  color:var(--breadcrumb-link-hover);
   background-position:100% -48px;
   cursor:pointer;
 }
 
 .breadcrumbs li a:active{
-  color:#333;
+  color:var(--breadcrumb-link-hover);
   background-position:100% -96px;
 }
 
@@ -1698,7 +1779,7 @@ ul.tabs {
   padding: 0;
   padding-left: 20px;
   list-style: none;
-  border-bottom: 1px solid #ccc;
+  border-bottom: 1px solid var(--border-color);
 }
 
 ul.tabs li.tab {
@@ -1706,18 +1787,18 @@ ul.tabs li.tab {
   top: 1px;
   display: inline-block;
   padding: 3px 10px 3px 10px;
-  border-bottom: 1px solid #ccc;
+  border-bottom: 1px solid var(--border-color);
 }
 
 ul.tabs li.active {
-  border: 1px solid #ccc;
+  border: 1px solid var(--border-color);
   border-radius: 5px 5px 0px 0px;
-  border-bottom: 1px solid white;
-  background-color: white;
+  border-bottom: 1px solid var(--content-background);
+  background-color: var(--content-background);
 }
 
 ul.tabs li.active a {
-  color: black;
+  color: var(--text-strong);
   font-weight: bold;
   cursor: default;
 }
@@ -1727,7 +1808,7 @@ ul.tabs li.active a:hover {
 }
 
 ul.tabs li.inactive a {
-  color: #888;
+  color: var(--tab-inactive-text);
 }
 
 body.has-page-tabs .inner-page-content-wrapper {
@@ -1874,7 +1955,7 @@ table.fp-box-top {
 
 .sub-tabs .subtab-link-wrapper a {
   padding-left: 10px;
-  color: #999;
+  color: var(--text-muted);
 }
 
 .sub-tabs .subtab-link-wrapper a:hover {
@@ -1937,14 +2018,14 @@ ___popups_and_dialog{}
 
 
 .ui-dialog {
-  background-color: white;
+  background-color: var(--content-background);
 }
 
 
 .ui-dialog .ui-widget-content,
 .ui-widget-content
 {
-  background: white !important;
+  background: var(--content-background) !important;
 }
 
 .ui-dialog .ui-dialog-content {
@@ -1957,10 +2038,10 @@ ___popups_and_dialog{}
 }
 
 .ui-widget-header {
-  color: white;
-  background: #aaa;
+  color: var(--section-title-text);
+  background: var(--section-title-background);
   border: 0;
-  border-bottom: 5px solid #999;
+  border-bottom: 5px solid var(--section-title-border);
   border-radius: 0;
 }
 
@@ -2051,7 +2132,7 @@ ___student_mini_profile{}
   margin-left: 20px;
   margin-top: 20px;
   margin-bottom: 0px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--light-gray);
 }
 
 .student-mini-profile h2 {
@@ -2064,12 +2145,12 @@ ___student_mini_profile{}
 }
 
 .student-mini-profile .catalog-year-alert-early a {
-  color: orange;
+  color: var(--warning-color);
   padding-left: 10px;
 }
 
 .student-mini-profile .catalog-year-alert-too-far a {
-  color: orange;
+  color: var(--warning-color);
   padding-left: 10px;
 }
 
@@ -2096,7 +2177,7 @@ ___student_mini_profile{}
 }
 
 .student-mini-profile a {
-  color: #999;
+  color: var(--text-muted);
 }
 .student-mini-profile a:hover {
   color: inherit;
