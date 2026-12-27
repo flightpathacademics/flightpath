@@ -9,17 +9,17 @@
  * Returns the advising sessions which were just saved, as passed to the History tab in the URL.
  *
  * After an advising session is submitted, advise_init_screen() sends the user here with
- * adv_id_array_json (term_id => advising_session_id).  It comes from the URL, so it is decoded as
+ * adv_id_array_json (term_code => advising_session_id).  It comes from the URL, so it is decoded as
  * JSON (never unserialize()d), each id is cast to an integer, and only sessions which belong to
  * the student being viewed are kept.
  *
- * @param string $student_id
+ * @param string $student_cwid
  *   The CWID of the student whose History tab is being displayed.
  *
  * @return array
- *   term_id => advising_session_id, or an empty array.
+ *   term_code => advising_session_id, or an empty array.
  */
-function advise_get_just_saved_session_ids($student_id) {
+function advise_get_just_saved_session_ids($student_cwid) {
   $rtn = array();
 
   $json = $_REQUEST["adv_id_array_json"] ?? "";
@@ -32,7 +32,7 @@ function advise_get_just_saved_session_ids($student_id) {
     return $rtn;
   }
 
-  foreach ($decoded as $term_id => $aid) {
+  foreach ($decoded as $term_code => $aid) {
     if (!is_scalar($aid)) {
       continue;
     }
@@ -41,12 +41,12 @@ function advise_get_just_saved_session_ids($student_id) {
       continue;
     }
 
-    $owner = db_result(db_query("SELECT student_id FROM advising_sessions WHERE advising_session_id = ?", array($aid)));
-    if ((string) $owner === "" || (string) $owner !== (string) $student_id) {
+    $owner = db_result(db_query("SELECT student_cwid FROM advising_sessions WHERE advising_session_id = ?", array($aid)));
+    if ((string) $owner === "" || (string) $owner !== (string) $student_cwid) {
       continue;
     }
 
-    $rtn[(string) $term_id] = $aid;
+    $rtn[(string) $term_code] = $aid;
   }
 
   return $rtn;
@@ -58,11 +58,11 @@ function advise_get_just_saved_session_ids($student_id) {
  * Displays the history tab on screen.
  */
 function advise_display_history() {
-  global $current_student_id, $user;
+  global $current_student_cwid, $user;
 
-  $student_id = $current_student_id;
+  $student_cwid = $current_student_cwid;
   $db = get_global_database_handler();
-  $school_id = db_get_school_id_for_student_id($student_id);
+  $school_id = db_get_school_id_for_student_cwid($student_cwid);
   fp_set_title('');
 
   $extra_style = $ast = "";
@@ -76,17 +76,17 @@ function advise_display_history() {
 
 
   // If coming here from a save, display info here.
-  $advising_session_id_array = advise_get_just_saved_session_ids($student_id);
+  $advising_session_id_array = advise_get_just_saved_session_ids($student_cwid);
   if ($advising_session_id_array) {
     $acount = 0;
     $click_links = "";
 
-    foreach($advising_session_id_array as $term_id=>$value) {
-      $term_id = (string) $term_id;  // Make sure term_id is a standard string
-      $aid = $advising_session_id_array[$term_id];
+    foreach($advising_session_id_array as $term_code=>$value) {
+      $term_code = (string) $term_code;  // Make sure term_code is a standard string
+      $aid = $advising_session_id_array[$term_code];
       if ($aid != "")
       {
-        $term_name = get_term_description($term_id, FALSE, $school_id);
+        $term_name = get_term_description($term_code, FALSE, $school_id);
 
         $turl = fp_url("advise/popup-display-summary", "advising_session_id=$aid");
 
@@ -117,7 +117,7 @@ function advise_display_history() {
         align='left' style='border: 1px solid black;
               margin: 10px 0px 10px 0px; padding: 10px;
               font-size: 12pt; font-weight: bold;'>
-        " . t("You have successfully advised") . " " . $db->get_student_name($student_id) . " ($student_id).
+        " . t("You have successfully advised") . " " . $db->get_student_name($student_cwid) . " ($student_cwid).
         <br>" . t("Click to view a pop-up printable summary for:") . "
          <ul style='margin-top: 5px; margin-bottom: 5px;'>
         $click_links
@@ -145,9 +145,9 @@ function advise_display_history() {
   $rtn .= fp_render_section_title(t("Advising History"));
   $render_left = array();  // creating a new render array.
   $render_left["#id"] = "advise_history_left_column";
-  $render_left["#student_id"] = $student_id;
+  $render_left["#student_cwid"] = $student_cwid;
 
-  $school_id = db_get_school_id_for_student_id($student_id);
+  $school_id = db_get_school_id_for_student_cwid($student_cwid);
 
   $old_session_d_t = 0;
   $last_session_id = 0;
@@ -172,21 +172,22 @@ function advise_display_history() {
 
 
   // First, find all of the advising session "groups".  That is, advising sessions over multiple
-  // terms which were submitted together.
-  $res = db_query("SELECT * FROM advising_sessions
-                    WHERE student_id = ?
-                    AND is_draft = 0
-                    AND is_empty = 0
-                    AND delete_flag = 0
-                    GROUP BY advising_session_token
-                    ORDER BY `posted` DESC
-                     ", $student_id);
+  // terms which were submitted together.  We only need the first session from each group.
+  $res = db_query("SELECT a.* FROM advising_sessions a
+                    JOIN (SELECT MIN(advising_session_id) AS first_id FROM advising_sessions
+                          WHERE student_cwid = ?
+                          AND is_draft = 0
+                          AND is_empty = 0
+                          AND delete_flag = 0
+                          GROUP BY advising_session_token) f ON (f.first_id = a.advising_session_id)
+                    ORDER BY a.posted DESC
+                     ", $student_cwid);
   while($cur = db_fetch_array($res)) {
     $html = "";
     $is_empty = FALSE;
     $advtoken = $cur['advising_session_token'];
     $bool_is_empty = FALSE;
-    $faculty_id = $cur['faculty_id'];
+    $faculty_cwid = $cur['faculty_cwid'];
     $dt = date("m/d/Y g:ia",convert_time($cur['posted']));
 
     $group_link ="";
@@ -202,7 +203,7 @@ function advise_display_history() {
 
 
     $advised_by = "<div class='history-advised-row history-advised-row-$a_count'>
-            <strong>" . t("Advised by") . " " . fp_get_faculty_name($cur['faculty_id']) . "</strong>$group_link
+            <strong>" . t("Advised by") . " " . fp_get_faculty_name($cur['faculty_cwid']) . "</strong>$group_link
           </div>";
 
 
@@ -221,7 +222,7 @@ function advise_display_history() {
                       WHERE advising_session_token = ?
                       AND is_empty = 0
                       AND delete_flag = 0
-                      ORDER BY term_id DESC", array($advtoken));
+                      ORDER BY term_code DESC", array($advtoken));
     while ($cur2 = db_fetch_array($res2)) {
 
 
@@ -233,11 +234,11 @@ function advise_display_history() {
         // Deleting by GET link, so there must be a token in the URL.
         if (!fp_token_is_valid($_GET['token'] ?? '', $del_token_name)) {
           fp_add_expired_token_message();
-          fp_goto("history", "current_student_id=$current_student_id");
+          fp_goto("history", "current_student_cwid=$current_student_cwid");
           die; // redirect from fp_goto above anyway.
         }
 
-        if (user_has_permission('can_advise_students') && user_has_permission('can_delete_own_advising_session_3_months') && $cur2['faculty_id'] == $user->cwid) {
+        if (user_has_permission('can_advise_students') && user_has_permission('can_delete_own_advising_session_3_months') && $cur2['faculty_cwid'] == $user->cwid) {
 
           $del_range = strtotime("now -3 months");
           $then = intval($cur2["posted"]);
@@ -246,7 +247,7 @@ function advise_display_history() {
                       SET delete_flag = 1
                       WHERE advising_session_id = ?", array($cur2['advising_session_id']));
             fp_add_message(t("Advising session has been successfully deleted."));
-            fp_goto("history", "current_student_id=$current_student_id");
+            fp_goto("history", "current_student_cwid=$current_student_cwid");
             die; // redirect from fp_goto above anyway.
           }
 
@@ -259,13 +260,13 @@ function advise_display_history() {
 
       $turl = fp_url("advise/popup-display-summary", "advising_session_id={$cur2['advising_session_id']}");
       $advising_session_id_array[] = $cur2['advising_session_id'];
-      $term = get_term_description($cur2['term_id'], FALSE, $school_id);
+      $term = get_term_description($cur2['term_code'], FALSE, $school_id);
       $on_click = "popupLargeIframeDialog(\"" . $turl . "\",\"" . t("Advising Session @term - @date", array("@term" => $term, "@date" => $dt)) . "\",\"\");";
 
 
       $delete_html = "";
       // Should we show the "delete" link?
-      if (user_has_permission('can_advise_students') && user_has_permission('can_delete_own_advising_session_3_months') && $cur2['faculty_id'] == $user->cwid) {
+      if (user_has_permission('can_advise_students') && user_has_permission('can_delete_own_advising_session_3_months') && $cur2['faculty_cwid'] == $user->cwid) {
 
         $del_range = strtotime("now -3 months");
         $then = intval($cur["posted"]);
@@ -278,7 +279,7 @@ function advise_display_history() {
           $safe_term = str_replace('\\', "", $safe_term);
 
           $confirm_link = fp_get_js_confirm_link(t("Are you sure you wish to delete the advising session from @dt for @term?  \\n\\nThis action cannot be undone.", array("@dt" => $dt, "@term" => $safe_term)),
-                              "window.location=\"" . fp_url("history", "current_student_id=$current_student_id&deladv=" . $cur2['advising_session_id'] . "&token=" . fp_get_token($del_token_name)) . "\";", "<i class='fa fa-remove'></i>", "action-link-remove", t("Delete?"));
+                              "window.location=\"" . fp_url("history", "current_student_cwid=$current_student_cwid&deladv=" . $cur2['advising_session_id'] . "&token=" . fp_get_token($del_token_name)) . "\";", "<i class='fa fa-remove'></i>", "action-link-remove", t("Delete?"));
           $delete_html .= "<div class='delete-adv-wrapper'>
                       $confirm_link
                     </div>";
@@ -374,11 +375,11 @@ function advise_display_history() {
   // Prepare a render array for the right-hand side.
   $render_right = array();
   $render_right["#id"] = "advise_history_right_column";
-  $render_right["#student_id"] = $student_id;
+  $render_right["#student_cwid"] = $student_cwid;
 
   $html = "";
 
-  $old_term_id = "";
+  $old_term_code = "";
   $first_style = "first";
   $is_empty = true;
   $has_admin_category = false;
@@ -407,7 +408,7 @@ function advise_display_history() {
 
 // Use the function comments_get_comments instead of a direct query.
 
-  $res = comments_get_comments($student_id, FALSE, $access_types);
+  $res = comments_get_comments($student_cwid, FALSE, $access_types);
   foreach ($res as $cur)
   {
     $dt = format_date(convert_time($cur['posted']), 'custom', 'm/d/Y g:ia');
@@ -425,7 +426,7 @@ function advise_display_history() {
     $html .=  "<div $on_mouse_over class='history-comment-row' style='cursor:pointer; $first_style $extra_style'
           onClick='$on_click'>
           <div class=' ' style='padding-left: 20px; width:165px; display:inline-block;'>
-            " . fp_get_faculty_name($cur['faculty_id']) . "
+            " . fp_get_faculty_name($cur['faculty_cwid']) . "
           </div>
           <div class=' ' style='display: inline-block;'>
               $dt$ast
@@ -471,7 +472,7 @@ function advise_display_history() {
 
 
 
-  watchdog("advise", "display_history $current_student_id", array(), WATCHDOG_DEBUG);
+  watchdog("advise", "display_history $current_student_cwid", array(), WATCHDOG_DEBUG);
 
 
   return $rtn;
@@ -505,7 +506,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
 
   $bool_multiple = FALSE;
   $bool_show_transaction_details = TRUE;
-  $terms = $student_id = "";
+  $terms = $student_cwid = "";
   // If we have commas in our advising_session_id, it means we had more than one that were passed to us!  We want to show
   // them all.
 
@@ -555,12 +556,12 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
       $degree_title_line = rtrim($degree_title_line, ", ");
     }
 
-    $student = new Student($cur['student_id'], $db);
+    $student = new Student($cur['student_cwid'], $db);
 
-    $student_id = $cur['student_id'];
-    $school_id = db_get_school_id_for_student_id($student_id);
+    $student_cwid = $cur['student_cwid'];
+    $school_id = db_get_school_id_for_student_cwid($student_cwid);
 
-    $term = get_term_description($cur['term_id'], FALSE, $school_id);
+    $term = get_term_description($cur['term_code'], FALSE, $school_id);
     $terms .= "<div class='summary-term-desc-multi'>$term</div>";
 
     $what_if_message = "";
@@ -569,7 +570,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
       $official_degree_title = "";
       $odsverb = " is";
       $c = 0;
-      $majors = $db->get_student_majors_from_db($student->student_id);
+      $majors = $db->get_student_majors_from_db($student->student_cwid);
       foreach ($majors as $major_code) {
         if ($major_code == "") continue;
 
@@ -595,8 +596,8 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
 
     if (!$bool_minimal_text) {
       $txt .= "\n-----  " . t("Advising Summary for") . " $term -----\n";
-      $txt .= t("Student:") . " " . $db->get_student_name($cur['student_id'], false) . " ({$cur['student_id']}) \n";
-      $txt .= t("Advisor:") . " " . fp_get_faculty_name($cur['faculty_id']) . "\n";
+      $txt .= t("Student:") . " " . $db->get_student_name($cur['student_cwid'], false) . " ({$cur['student_cwid']}) \n";
+      $txt .= t("Advisor:") . " " . fp_get_faculty_name($cur['faculty_cwid']) . "\n";
       $txt .= t("Term:") . " " . $term . "\n";
     }
 
@@ -613,7 +614,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
           </tr>
           <tr>
           <td valign='top' width='15%'>" . t("Student:") . "</td>
-          <td valign='top' width='40%'>" . $db->get_student_name($cur['student_id'], false) . " ({$cur['student_id']})</td>
+          <td valign='top' width='40%'>" . $db->get_student_name($cur['student_cwid'], false) . " ({$cur['student_cwid']})</td>
           <td valign='top' rowspan='3'>
             <table width='100%' cellpadding='0' cellspacing='0'>
               <tr height='20'>
@@ -639,7 +640,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
         </tr>
         <tr>
           <td valign='top' width='10%'>" . t("Advisor:") . "</td>
-          <td valign='top'>" . fp_get_faculty_name($cur['faculty_id']) . "</td>
+          <td valign='top'>" . fp_get_faculty_name($cur['faculty_cwid']) . "</td>
 
           </tr>
           <tr>
@@ -729,9 +730,9 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
     $advised_courses_list->reset_counter();
     while ($advised_courses_list->has_more()) {
       $course = $advised_courses_list->get_next();
-      // set the catalogYear from the term_id.
-      $course->term_id = $cur['term_id'];
-      $course->set_catalog_year_from_term_id();
+      // set the catalogYear from the term_code.
+      $course->term_code = $cur['term_code'];
+      $course->set_catalog_year_from_term_code();
       $course->load_descriptive_data(false);
 
       $rtn .= "<tr>
@@ -795,7 +796,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
     return $txt;
   }
 
-  fp_set_title($db->get_student_name($student_id, FALSE) . " ($student_id) $term " . t("Advising Summary"));
+  fp_set_title($db->get_student_name($student_cwid, FALSE) . " ($student_cwid) $term " . t("Advising Summary"));
 
   watchdog("advise", "popup_display_summary advising_session_id:$advising_session_id", array(), WATCHDOG_DEBUG);
 

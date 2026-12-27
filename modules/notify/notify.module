@@ -11,13 +11,13 @@
  * If there is supposed to be an attachment, it's contents should be in $attachments.  At the moment, this is only used by email.
  * 
  */
-function notify_send_notification_to_user($user_id, $msg, $cid = 0, $content_type = "", $notification_type='default', $attachments = array()) {
+function notify_send_notification_to_user($uid, $msg, $cid = 0, $content_type = "", $notification_type='default', $attachments = array()) {
   
   // TODO:  As a safety measure, if the user is getting TOO MANY notifications, we should throttle it.  Could be a hacking
   // attempt or something similar.
    
   
-  $account = fp_load_user($user_id);
+  $account = fp_load_user($uid);
   $user_cwid = $account->cwid;
   // Let's find out what the user's default notification setting is.  Unless it's set to NONE, we will
   // use their email address.
@@ -48,20 +48,20 @@ function notify_send_notification_to_user($user_id, $msg, $cid = 0, $content_typ
 
   if ($method == 'email') {
     notify_by_mail($user_email, $subject, $msg, $attachments);  
-    notify_save_notification($user_id, $cid, $content_type, 'email', $user_email, $subject, $msg, $notification_type);
+    notify_save_notification($uid, $cid, $content_type, 'email', $user_email, $subject, $msg, $notification_type);
   }    
   if ($method == 'txt') {
     notify_by_sms($mobile_phone, $subject, $msg);
-    notify_save_notification($user_id, $cid, $content_type, 'txt', $mobile_phone, $subject, $msg, $notification_type);    
+    notify_save_notification($uid, $cid, $content_type, 'txt', $mobile_phone, $subject, $msg, $notification_type);    
   }
   
   if ($method == 'email_txt') {
     // Sending to both.
     notify_by_mail($user_email, $subject, $msg, $attachments);
-    notify_save_notification($user_id, $cid, $content_type, 'email', $user_email, $subject, $msg, $notification_type);
+    notify_save_notification($uid, $cid, $content_type, 'email', $user_email, $subject, $msg, $notification_type);
     
     notify_by_sms($mobile_phone, $subject, $msg);
-    notify_save_notification($user_id, $cid, $content_type, 'txt', $mobile_phone, $subject, $msg, $notification_type);
+    notify_save_notification($uid, $cid, $content_type, 'txt', $mobile_phone, $subject, $msg, $notification_type);
   }  
   
   
@@ -73,9 +73,9 @@ function notify_send_notification_to_user($user_id, $msg, $cid = 0, $content_typ
 /**
  * Actually writes our notification to our notification_history table.
  */
-function notify_save_notification($user_id, $cid = 0, $content_type = '', $method = '', $address_or_num = '', $subject = '', $msg = '', $type = 'default') {
-  db_query("INSERT INTO notification_history (cid, content_type, to_user_id, notification_method, to_address, subject, msg, notification_type, submitted)
-              VALUES (?,?,?,?,?,?,?,?,?) ", array($cid, $content_type, intval($user_id), $method, $address_or_num, $subject, $msg, $type, time()));
+function notify_save_notification($uid, $cid = 0, $content_type = '', $method = '', $address_or_num = '', $subject = '', $msg = '', $type = 'default') {
+  db_query("INSERT INTO notification_history (cid, content_type, to_uid, notification_method, to_address, subject, msg, notification_type, submitted)
+              VALUES (?,?,?,?,?,?,?,?,?) ", array($cid, $content_type, intval($uid), $method, $address_or_num, $subject, $msg, $type, time()));
 
   return db_insert_id();
 }

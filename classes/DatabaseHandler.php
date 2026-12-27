@@ -40,13 +40,13 @@ class DatabaseHandler extends stdClass
    *
    * @param int $sub_id
    *   The id of the row in the student_substitutions table.
-   * @param string|null $student_id
+   * @param string|null $student_cwid
    *   The student (cwid) the substitution must belong to.  Always supply this if the $sub_id could have come from
    *   the browser.  If NULL, a substitution for any student is returned.
    *
    * @return array
    */
-  function get_substitution_details($sub_id, $student_id = NULL)
+  function get_substitution_details($sub_id, $student_cwid = NULL)
   {
 
     $rtn_array = array();
@@ -57,12 +57,12 @@ class DatabaseHandler extends stdClass
     {
       $cur = $this->db_fetch_array($res);
 
-      if ($student_id !== NULL && (string) $cur["student_id"] !== (string) $student_id) {
+      if ($student_cwid !== NULL && (string) $cur["student_cwid"] !== (string) $student_cwid) {
         // This substitution is for a different student.
         return $rtn_array;
       }
 
-      $rtn_array["faculty_id"] = $cur["faculty_id"];
+      $rtn_array["faculty_cwid"] = $cur["faculty_cwid"];
       $rtn_array["remarks"] = trim($cur["sub_remarks"]);
       $rtn_array["sub_hours"] = $cur["sub_hours"];
       $rtn_array["required_course_id"] = $cur["required_course_id"];
@@ -86,7 +86,7 @@ class DatabaseHandler extends stdClass
     $rtn_array = array();
 
     $res = $this->db_query("SELECT * FROM student_developmentals
-                       WHERE student_id = ?
+                       WHERE student_cwid = ?
                        ", $student_cwid);
     while($cur = $this->db_fetch_array($res)) {
       $rtn_array[] = $cur["requirement"];
@@ -281,7 +281,7 @@ class DatabaseHandler extends stdClass
     {
       $server = @$_SERVER["SERVER_NAME"] . " - " . $GLOBALS['fp_system_settings']['base_url'];  // intentionally use the GLOBALS here, since it comes from settings.php file.
       $email_msg = t("A MYSQL error has occured in FlightPath.") . "
-User: $user->name ($user->id)
+User: $user->name ($user->uid)
 Server: $server
 
 Timestamp: $when_ts ($when_english)
@@ -767,7 +767,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
    * All the values can be left blank to mean "keep what is in there".  If they have values supplied in the arguments to this function,
    * then the new values will be used.
    */
-  function duplicate_advising_session($advising_session_id, $faculty_id = "", $student_id = "", $term_id = "", $degree_id = "", $is_whatif = "", $is_draft = "") {
+  function duplicate_advising_session($advising_session_id, $faculty_cwid = "", $student_cwid = "", $term_code = "", $degree_id = "", $is_whatif = "", $is_draft = "") {
     $now = time();
 
     // First, get the details of this particular advising session....
@@ -775,9 +775,9 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
     $cur = db_fetch_array($res);
 
     // Get our values....
-    $db_student_id = ($student_id == "") ? $cur["student_id"] : $student_id;
-    $db_faculty_id = ($faculty_id == "") ? $cur["faculty_id"] : $faculty_id;
-    $db_term_id = ($term_id == "") ? $cur["term_id"] : $term_id;
+    $db_student_cwid = ($student_cwid == "") ? $cur["student_cwid"] : $student_cwid;
+    $db_faculty_cwid = ($faculty_cwid == "") ? $cur["faculty_cwid"] : $faculty_cwid;
+    $db_term_code = ($term_code == "") ? $cur["term_code"] : $term_code;
     $db_degree_id = ($degree_id == "") ? $cur["degree_id"] : $degree_id;
     $db_major_code_csv = $cur["major_code_csv"];
     $db_catalog_year = $cur["catalog_year"];
@@ -789,9 +789,9 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
 
     // Okay, let's INSERT this record, and capture the new advising_session_id...
     $res = db_query("INSERT INTO advising_sessions
-              (student_id, faculty_id, term_id, degree_id, major_code_csv, catalog_year, posted, is_whatif, is_draft, is_empty, delete_flag)
+              (student_cwid, faculty_cwid, term_code, degree_id, major_code_csv, catalog_year, posted, is_whatif, is_draft, is_empty, delete_flag)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-              ", $db_student_id, $db_faculty_id, $db_term_id, $db_degree_id, $db_major_code_csv, $db_catalog_year, $db_posted, $db_is_whatif, $db_is_draft, $db_is_empty, $db_delete_flag);
+              ", $db_student_cwid, $db_faculty_cwid, $db_term_code, $db_degree_id, $db_major_code_csv, $db_catalog_year, $db_posted, $db_is_whatif, $db_is_draft, $db_is_empty, $db_delete_flag);
 
     $new_asid = db_insert_id();
 
@@ -799,8 +799,8 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
     $res = db_query("SELECT * FROM advised_courses WHERE advising_session_id = ?", $advising_session_id);
     while ($cur = db_fetch_array($res)) {
 
-      db_query("INSERT INTO advised_courses (advising_session_id, course_id, entry_value, semester_num, group_id, var_hours, term_id, degree_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)", $new_asid, $cur["course_id"], $cur["entry_value"], $cur["semester_num"], $cur["group_id"], $cur["var_hours"], $cur["term_id"], $cur["degree_id"]);
+      db_query("INSERT INTO advised_courses (advising_session_id, course_id, entry_value, semester_num, group_id, var_hours, term_code, degree_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)", $new_asid, $cur["course_id"], $cur["entry_value"], $cur["semester_num"], $cur["group_id"], $cur["var_hours"], $cur["term_code"], $cur["degree_id"]);
 
     }
 
@@ -811,16 +811,16 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
   }
 
 
-  function get_advising_session_id($faculty_id = "", $student_id = "", $term_id = "", $degree_id = "", $bool_what_if = false, $bool_draft = true, $bool_load_any_active_if_faculty_id_not_found = TRUE)
+  function get_advising_session_id($faculty_cwid = "", $student_cwid = "", $term_code = "", $degree_id = "", $bool_what_if = false, $bool_draft = true, $bool_load_any_active_if_faculty_cwid_not_found = TRUE)
   {
     $is_what_if = "0";
     $is_draft = "0";
     $draft_line = " and `is_draft`='0' ";
-    $faculty_line = " and `faculty_id`='$faculty_id' ";
+    $faculty_line = " and `faculty_cwid`='$faculty_cwid' ";
 
     $advising_session_id = 0;  // init
 
-    if ($faculty_id == 0 || $faculty_id == "")
+    if ($faculty_cwid == 0 || $faculty_cwid == "")
     { // If no faculty is specified, just get the first one to come up.
       $faculty_line = "";
     }
@@ -839,15 +839,15 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
 
     $query = "select * from advising_sessions
                 where
-                    student_id = ?
+                    student_cwid = ?
                 $faculty_line
-                and term_id = ?
+                and term_code = ?
                 and degree_id = ?
                 and is_whatif = ?
                 AND delete_flag = 0
                 $draft_line
                 order by `posted` desc limit 1";
-                $result = $this->db_query($query, array($student_id, $term_id, $degree_id, $is_what_if)) ;
+                $result = $this->db_query($query, array($student_cwid, $term_code, $degree_id, $is_what_if)) ;
                 if ($this->db_num_rows($result) > 0)
                 {
                   $cur = $this->db_fetch_array($result);
@@ -856,19 +856,19 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
                 }
 
 
-                if (intval($advising_session_id) < 1 && $bool_load_any_active_if_faculty_id_not_found) {
-                  // Meaning, we couldn't find a record for the supplied faculty_id.  Let's just load the most recent active one, regardless
-                  // of faculty_id.  Meaning, we need to make sure that is_draft = 0
+                if (intval($advising_session_id) < 1 && $bool_load_any_active_if_faculty_cwid_not_found) {
+                  // Meaning, we couldn't find a record for the supplied faculty_cwid.  Let's just load the most recent active one, regardless
+                  // of faculty_cwid.  Meaning, we need to make sure that is_draft = 0
                   $query = "select * from advising_sessions
                   where
-                      student_id = ?
-                  and term_id = ?
+                      student_cwid = ?
+                  and term_code = ?
                   and degree_id = ?
                   and is_whatif = ?
                   and is_draft = 0
                   AND delete_flag = 0
                   order by `posted` desc limit 1";
-                  $result = $this->db_query($query, array($student_id, $term_id, $degree_id, $is_what_if)) ;
+                  $result = $this->db_query($query, array($student_cwid, $term_code, $degree_id, $is_what_if)) ;
                   if ($this->db_num_rows($result) > 0) {
                     $cur = $this->db_fetch_array($result);
                     $advising_session_id = $cur["advising_session_id"];
@@ -1037,25 +1037,25 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
   }
 
 
-  function get_school_id_for_user_id($user_id) {
-    return intval(db_result(db_query("SELECT school_id FROM users WHERE user_id = ?", array($user_id))));
+  function get_school_id_for_uid($uid) {
+    return intval(db_result(db_query("SELECT school_id FROM users WHERE uid = ?", array($uid))));
   }
 
-  function get_school_id_for_student_id($cwid) {
+  function get_school_id_for_student_cwid($cwid) {
 
     // Save to cache for quick lookup
-    if (isset($GLOBALS['cache_school_id_for_student_id'][$cwid])) {
-      return $GLOBALS['cache_school_id_for_student_id'][$cwid];
+    if (isset($GLOBALS['cache_school_id_for_student_cwid'][$cwid])) {
+      return $GLOBALS['cache_school_id_for_student_cwid'][$cwid];
     }
 
     $rtn = intval(db_result(db_query("SELECT school_id FROM users WHERE cwid = ? AND is_student = 1", array($cwid))));
-    $GLOBALS['cache_school_id_for_student_id'][$cwid] = $rtn;
+    $GLOBALS['cache_school_id_for_student_cwid'][$cwid] = $rtn;
 
     return $rtn;
   }
 
 
-  function get_school_id_for_faculty_id($cwid) {
+  function get_school_id_for_faculty_cwid($cwid) {
     return intval(db_result(db_query("SELECT school_id FROM users WHERE cwid = ? AND is_faculty = 1", array($cwid))));
   }
 
@@ -1214,7 +1214,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
     // return FALSE if the student was not in the table.
 
     $res = $this->db_query("SELECT settings FROM student_settings
-              WHERE student_id = ?
+              WHERE student_cwid = ?
                ", $student_cwid) ;
     if ($this->db_num_rows($res) < 1)
     {
@@ -1436,7 +1436,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
       $catalog_year = $this->get_student_catalog_year($student_cwid);
 
       $res = $this->db_query("SELECT * FROM student_degrees a, degrees b
-                              WHERE student_id = ?
+                              WHERE student_cwid = ?
                               AND a.major_code = b.major_code
                               AND b.catalog_year = ?
                               ORDER BY b.advising_weight, b.major_code
@@ -1445,7 +1445,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
     else {
       // No need to join with degrees table...
       $res = $this->db_query("SELECT * FROM student_degrees a
-                              WHERE student_id = ?
+                              WHERE student_cwid = ?
                               ORDER BY major_code
                               ", $student_cwid);
     }

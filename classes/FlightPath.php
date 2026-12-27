@@ -36,7 +36,7 @@ class FlightPath extends stdClass
 
   function init($bool_init_advising_variables = false, $bool_ignore_what_if_advising_variables = false, $bool_load_full = true) {
 
-    global $current_student_id, $user, $student;
+    global $current_student_cwid, $user, $student;
     // This will initialize this flightPath object
     // based on what is available in the global variables.
     // Takes the place of what was going on at the beginning
@@ -46,7 +46,7 @@ class FlightPath extends stdClass
     {
       //$temp_screen = new AdvisingScreen();
       //$temp_screen->init_advising_variables($bool_ignore_what_if_advising_variables);
-      //advise_load_advising_variables_from_db($current_student_id, $user->id);
+      //advise_load_advising_variables_from_db($current_student_cwid, $user->uid);
       advise_init_advising_variables();
     }
 
@@ -56,9 +56,9 @@ class FlightPath extends stdClass
 
     $track_degree_ids = $GLOBALS["fp_advising"]["advising_track_degree_ids"];
 
-    $student_id = $GLOBALS["fp_advising"]["advising_student_id"];
-    $advising_term_id = $GLOBALS["fp_advising"]["advising_term_id"];
-    @$available_terms = $GLOBALS["fp_advising"]["available_advising_term_ids"];
+    $student_cwid = $GLOBALS["fp_advising"]["advising_student_cwid"];
+    $advising_term_code = $GLOBALS["fp_advising"]["advising_term_code"];
+    @$available_terms = $GLOBALS["fp_advising"]["available_advising_term_codes"];
 
     // Keep in mind-- at this point, major_coe might be a CSV of major codes.
 
@@ -85,15 +85,15 @@ class FlightPath extends stdClass
 
     if ($bool_load_full == true)
     {
-      $student = new Student($student_id);
+      $student = new Student($student_cwid);
     } else {
       $student = new Student();
-      $student->student_id = $student_id;
+      $student->student_cwid = $student_cwid;
 
     }
 
 
-    $student_school_id = $db->get_school_id_for_student_id($student_id);
+    $student_school_id = $db->get_school_id_for_student_cwid($student_cwid);
 
 
     $catalog_year = $student->catalog_year;
@@ -181,7 +181,7 @@ class FlightPath extends stdClass
         $this->student = $student;
         $degree_plan = fp_load_degree($degree_id, $db, FALSE, $student->array_significant_courses);
         //$degree_plan = new DegreePlan($degree_id, $db, FALSE, $student->array_significant_courses);
-        $degree_plan->add_semester_developmental($student->student_id);
+        $degree_plan->add_semester_developmental($student->student_cwid);
         //$this->degree_plan = $degree_plan;
 
         $degree_plans[$degree_plan->degree_id] = $degree_plan;
@@ -199,7 +199,7 @@ class FlightPath extends stdClass
       // Okay folks, here's the magic.  We need to combine the degree plans in this array
       // into 1 generated degree plan.
 
-      $combined_degree_plan = $this->combine_degree_plans($degree_plans, $student_id, $student_school_id);
+      $combined_degree_plan = $this->combine_degree_plans($degree_plans, $student_cwid, $student_school_id);
       $combined_degree_plan->db_allow_dynamic = 1;  // since they are combined, we must be allowing dynamic.
 
       $this->degree_plan = $combined_degree_plan;
@@ -212,7 +212,7 @@ class FlightPath extends stdClass
     }
 
     // Invoke a hook which lets other modules act on this student and degree plan we just loaded.
-    invoke_hook('init_flightpath_degree', array($this->student->student_id, &$this->degree_plan));
+    invoke_hook('init_flightpath_degree', array($this->student->student_cwid, &$this->degree_plan));
 
 
 
@@ -223,7 +223,7 @@ class FlightPath extends stdClass
     if (isset($this->degree_plan) && $this->degree_plan != null) {
       // Add degree_plan to a simple cache to make our lives easier later on.
       $_SESSION["fp_simple_degree_plan_cache_for_student" . $wi] = array(
-        "cwid" => $student_id,
+        "cwid" => $student_cwid,
         "degree_id" => $this->degree_plan->degree_id,
         "combined_degree_ids_array" => $this->degree_plan->combined_degree_ids_array,
         "is_combined_dynamic_degree_plan" => $this->degree_plan->is_combined_dynamic_degree_plan,
@@ -241,7 +241,7 @@ class FlightPath extends stdClass
    * This function is responsible for combining multiple degree plans into a single unified degree plan,
    * then returning it.
    */
-  function combine_degree_plans($degree_plans, $student_id, $school_id = 0) {
+  function combine_degree_plans($degree_plans, $student_cwid, $school_id = 0) {
 
     //DEV: return $degree_plans[0];
 
@@ -325,7 +325,7 @@ class FlightPath extends stdClass
     // Okay, now to put the finishing touches on the $new_degree_plan
 
     // Add in the "Developmental Req's" if required for this student.
-    $new_degree_plan->add_semester_developmental($student_id);
+    $new_degree_plan->add_semester_developmental($student_cwid);
 
     // Add in the "Courses added by advisor"
     $new_degree_plan->add_semester_courses_added();
@@ -1291,7 +1291,7 @@ class FlightPath extends stdClass
   }
 
 
-  function save_advising_session_from_post($faculty_id = 0, $bool_draft = true)
+  function save_advising_session_from_post($faculty_cwid = 0, $bool_draft = true)
   {
     global $user;
 
@@ -1304,10 +1304,10 @@ class FlightPath extends stdClass
     // This method will, only by looking at variables in the
     // POST, save an advising session into the database.
     $db = get_global_database_handler();
-    if ($faculty_id == 0) {
+    if ($faculty_cwid == 0) {
       // if none supplied, use the one from the session of
       // whomever is currently logged in.
-      $faculty_id = $user->cwid;
+      $faculty_cwid = $user->cwid;
     }
 
     $advising_session_token = $db->request_new_advising_session_token();
@@ -1324,12 +1324,12 @@ class FlightPath extends stdClass
 
 
     $bool_found_update_match = false;
-    $student_id = $this->student->student_id;
-    $school_id = db_get_school_id_for_student_id($student_id);
+    $student_cwid = $this->student->student_cwid;
+    $school_id = db_get_school_id_for_student_cwid($student_cwid);
     $degree_id = $this->degree_plan->degree_id;
     $major_code_csv = $this->degree_plan->get_major_code_csv();
     $catalog_year = $this->degree_plan->catalog_year;
-    $available_terms = variable_get_for_school("available_advising_term_ids", "0", $school_id);
+    $available_terms = variable_get_for_school("available_advising_term_codes", "0", $school_id);
     $bool_legacy_concentrations = (bool) variable_get("enable_legacy_concentrations", FALSE);
 
     // If this user cannot advise, then just return right now, before anything is written.
@@ -1338,7 +1338,7 @@ class FlightPath extends stdClass
     // and may never change the student's degrees, tracks or settings.
     $bool_can_advise = user_has_permission("can_advise_students");
     if (!$bool_can_advise) {
-      if (!$bool_draft || !advise_user_can_make_advising_selections($student_id)) {
+      if (!$bool_draft || !advise_user_can_make_advising_selections($student_cwid)) {
         return;
       }
     }
@@ -1350,8 +1350,8 @@ class FlightPath extends stdClass
       // have already been updated by this point, so we will
       // simply convert them to XML and store in the database.
       $result = $db->db_query("REPLACE INTO student_settings
-                  (student_id, settings, posted)
-                  VALUES ('?','?', '?' )  ", $student_id, serialize($this->student->array_settings), time());
+                  (student_cwid, settings, posted)
+                  VALUES ('?','?', '?' )  ", $student_cwid, serialize($this->student->array_settings), time());
 
       watchdog("update_student_settings", "Settings updated for this student.");
 
@@ -1364,8 +1364,8 @@ class FlightPath extends stdClass
       // Begin by deleting all the "editable" rows for this student
       // in student_degrees.
       db_query("DELETE FROM student_degrees
-                WHERE student_id = ?
-                AND is_editable = '1' ", array($student_id));
+                WHERE student_cwid = ?
+                AND is_editable = '1' ", array($student_cwid));
       // Now, go through our list of degree tracks ids we're adding back in, and add to the table.
       $temp = explode(",", $_POST["advising_track_degree_ids"]);
 
@@ -1387,15 +1387,15 @@ class FlightPath extends stdClass
         */
 
         db_query("INSERT INTO student_degrees
-                  (student_id, major_code, is_editable)
-                  VALUES (?, ?, '1')", array($student_id, $tmajor_code));
+                  (student_cwid, major_code, is_editable)
+                  VALUES (?, ?, '1')", array($student_cwid, $tmajor_code));
 
       }
 
       // Reset the SESSION variables and re-init, so we get the correct
       // major codes and track codes for this student.
-      $_SESSION["advising_track_degree_ids$student_id"] = "";
-      $_SESSION["advising_major_code$student_id"] = "";
+      $_SESSION["advising_track_degree_ids$student_cwid"] = "";
+      $_SESSION["advising_major_code$student_cwid"] = "";
       $_REQUEST["advising_major_code"] = "";
       $_REQUEST["advising_track_degree_ids"] = "";
 
@@ -1403,8 +1403,8 @@ class FlightPath extends stdClass
 
       // force re-build of cache
       //$_REQUEST["load_from_cache"] = "no";
-      //$_SESSION["cache_fp$student_id"] = "";
-      //$_SESSION["cache_what_if$student_id"] = "";
+      //$_SESSION["cache_fp$student_cwid"] = "";
+      //$_SESSION["cache_what_if$student_cwid"] = "";
       $GLOBALS["fp_advising"]["load_from_cache"] = "no";
 
       $this->init(TRUE);
@@ -1419,12 +1419,12 @@ class FlightPath extends stdClass
     {
       $temp = explode("~", (string) $_POST["log_addition"]);
       if ($temp[0] == "change_term") {
-        watchdog("change_term", "$student_id," . $temp[1]);
+        watchdog("change_term", "$student_cwid," . $temp[1]);
       }
 
       // Tracks are only changed for a user who can actually advise (see above).
       if ($temp[0] == "change_track" && $bool_can_advise){
-        watchdog("change_track", "$student_id," . $temp[1]);
+        watchdog("change_track", "$student_cwid," . $temp[1]);
       }
 
 
@@ -1445,16 +1445,16 @@ class FlightPath extends stdClass
     // let's delete
     // any draft copies already in existence, if we are saving a draft.
     $result = $db->db_query("DELETE FROM advising_sessions
-                  WHERE student_id = ?
+                  WHERE student_cwid = ?
                   AND is_draft = 1
-                  AND faculty_id = ?
+                  AND faculty_cwid = ?
                   AND degree_id = ?
-                  AND is_whatif = ? ", $student_id, $faculty_id, $degree_id, $is_what_if);
+                  AND is_whatif = ? ", $student_cwid, $faculty_cwid, $degree_id, $is_what_if);
 
 
     // Set all other advising sessions' "most_recent_session" flag to zero (0) for this student (but only if this is NOT an "is_draft" save!)
     if ($is_draft === 0) {
-      db_query("UPDATE advising_sessions SET most_recent_session = 0 WHERE student_id = ?", array($student_id));
+      db_query("UPDATE advising_sessions SET most_recent_session = 0 WHERE student_cwid = ?", array($student_cwid));
     }
 
 
@@ -1465,25 +1465,25 @@ class FlightPath extends stdClass
     $advising_session_id_array_count = array();
     $posted = time();
     $temp = explode(",",$available_terms);
-    foreach ($temp as $term_id)
+    foreach ($temp as $term_code)
     {
-      $term_id = trim($term_id);
+      $term_code = trim($term_code);
 
-      if ($term_id == "") { continue; }
+      if ($term_code == "") { continue; }
 
       // Okay, now create a new entry in the system for that term.
       // We create entries for all available terms, whether we
       // are going to use them later or not.
       $result = $db->db_query("INSERT INTO advising_sessions
-                (student_id, faculty_id, term_id, degree_id,
+                (student_cwid, faculty_cwid, term_code, degree_id,
                 major_code_csv,
                 catalog_year, posted, is_whatif, is_draft, advising_session_token, delete_flag, most_recent_session)
                 VALUES
                 (?,?,?,?,?,?,?,?,?,?, 0, 1)
-                ", $student_id, $faculty_id,$term_id,$degree_id, $major_code_csv, $catalog_year, $posted, $is_what_if, $is_draft, $advising_session_token);
+                ", $student_cwid, $faculty_cwid,$term_code,$degree_id, $major_code_csv, $catalog_year, $posted, $is_what_if, $is_draft, $advising_session_token);
       $advising_session_id = db_insert_id();
-      $advising_session_id_array[$term_id] = $advising_session_id;
-      $advising_session_id_array_count[$term_id] = 0;
+      $advising_session_id_array[$term_code] = $advising_session_id;
+      $advising_session_id_array_count[$term_code] = 0;
     }
 
 
@@ -1491,10 +1491,10 @@ class FlightPath extends stdClass
     if ($is_what_if == "1"){$wi = "_whatif";}
 
     if ($bool_draft) {
-      watchdog("save_adv_draft$wi", "$student_id,major_code_csv:$major_code_csv~adv_session_token:$advising_session_token");
+      watchdog("save_adv_draft$wi", "$student_cwid,major_code_csv:$major_code_csv~adv_session_token:$advising_session_token");
     }
     else {
-      watchdog("save_adv_active$wi", "$student_id,major_code_csv:$major_code_csv~adv_session_token:$advising_session_token");
+      watchdog("save_adv_active$wi", "$student_cwid,major_code_csv:$major_code_csv~adv_session_token:$advising_session_token");
     }
 
     // Go through the POST, looking for the
@@ -1530,7 +1530,7 @@ class FlightPath extends stdClass
       $group_id = str_replace("U", "_", trim($temp[3]));  // replace U with _, which was required for the submission to work (couldn't use the _ in group_id.)
       $var_hours = floatval($temp[4]) * 1;
       $random_id = trim($temp[5]);
-      $advised_term_id = trim($temp[6]);
+      $advised_term_code = trim($temp[6]);
       //$db_group_requirement_id = trim($temp[7]);
       $degree_id = trim($temp[7]);
       if ($degree_id == "group") {
@@ -1541,8 +1541,8 @@ class FlightPath extends stdClass
         if (isset($tt[1])) $degree_id = $tt[1];
       }
 
-      // There is a possibility that the advised_term_id value doesn't exist in the array, so coalesce to '' if so.
-      $advising_session_id = $advising_session_id_array[$advised_term_id] ?? '';
+      // There is a possibility that the advised_term_code value doesn't exist in the array, so coalesce to '' if so.
+      $advising_session_id = $advising_session_id_array[$advised_term_code] ?? '';
 
       $new_course = new Course($course_id);
       $new_course->load_descriptive_data();
@@ -1562,7 +1562,7 @@ class FlightPath extends stdClass
         $tsemester_num = $temp2[2];
         $tvar_hours = $temp2[3];
         $trandom_id = $temp2[4];
-        $tadvised_term_id = $temp2[5];
+        $tadvised_term_code = $temp2[5];
         $tdegree_id = $temp2[6];
 
         // Do we have a match?
@@ -1595,16 +1595,16 @@ class FlightPath extends stdClass
       // Okay, write it to the table...
       $result = $db->db_query("INSERT INTO advised_courses
                   ( advising_session_id, course_id, entry_value, semester_num,
-                    group_id, var_hours, term_id, degree_id)
+                    group_id, var_hours, term_code, degree_id)
                   VALUES
                   (?,?,?,?,?,?,?,?)
-                  ", array($advising_session_id, $course_id, $entry_value, $semester_num, $group_id, $var_hours, $advised_term_id, $degree_id));
+                  ", array($advising_session_id, $course_id, $entry_value, $semester_num, $group_id, $var_hours, $advised_term_code, $degree_id));
 
-      if (!isset($advising_session_id_array_count[$advised_term_id])) {
-        $advising_session_id_array_count[$advised_term_id] = 0;
+      if (!isset($advising_session_id_array_count[$advised_term_code])) {
+        $advising_session_id_array_count[$advised_term_code] = 0;
       }
 
-      $advising_session_id_array_count[$advised_term_id]++;
+      $advising_session_id_array_count[$advised_term_code]++;
 
     }
 
@@ -1620,23 +1620,23 @@ class FlightPath extends stdClass
       $group_id = $temp2[1];
       $semester_num = $temp2[2];
       $var_hours = $temp2[3];
-      $advised_term_id = $temp2[5];
+      $advised_term_code = $temp2[5];
       $degree_id = $temp2[6];
 
       $new_course = new Course($course_id);
       $new_course->load_descriptive_data();
       $entry_value = "$new_course->subject_id~$new_course->course_num";
 
-      $advising_session_id = $advising_session_id_array[$advised_term_id];
+      $advising_session_id = $advising_session_id_array[$advised_term_code];
 
       $result = $db->db_query("INSERT INTO advised_courses
                   (`advising_session_id`,`course_id`,`entry_value`,`semester_num`,
-                    `group_id`,`var_hours`,`term_id`,`degree_id`)
+                    `group_id`,`var_hours`,`term_code`,`degree_id`)
                   VALUES
                   ('?','?','?','?','?','?','?','?')
-                  ", $advising_session_id,$course_id,$entry_value,$semester_num,$group_id,$var_hours,$advised_term_id,$degree_id);
+                  ", $advising_session_id,$course_id,$entry_value,$semester_num,$group_id,$var_hours,$advised_term_code,$degree_id);
 
-      $advising_session_id_array_count[$advised_term_id]++;
+      $advising_session_id_array_count[$advised_term_code]++;
 
       if ($group_id != 0 && $group_id != '' && $group_id != NULL)
       {
@@ -1663,7 +1663,7 @@ class FlightPath extends stdClass
       $semester_num = intval($temp[3]) * 1;
 
       $sub_course_id = $temp[4];
-      $sub_term_id = $temp[5];
+      $sub_term_code = $temp[5];
       $sub_transfer_flag = $temp[6];
       $sub_hours = floatval($temp[7]) * 1;
       $sub_addition = $temp[8];
@@ -1703,7 +1703,7 @@ class FlightPath extends stdClass
       // This is to stop a bug from happening where sometimes, some people are able to substitute
       // a course for larger than the awarded hours.  I believe it is a javascript bug.
 
-      if ($test_c = $this->student->list_courses_taken->find_specific_course($sub_course_id, $sub_term_id, (bool) $sub_transfer_flag, true)) {
+      if ($test_c = $this->student->list_courses_taken->find_specific_course($sub_course_id, $sub_term_code, (bool) $sub_transfer_flag, true)) {
         // Are the hours out of whack?
         if (floatval($sub_hours) > floatval($test_c->get_hours_awarded($req_by_degree_id))) {
           // Yes!  Set it to the value of the hours_awarded.
@@ -1713,14 +1713,14 @@ class FlightPath extends stdClass
 
 
       $result = $db->db_query("INSERT INTO student_substitutions
-                  (`student_id`,`faculty_id`,`required_course_id`,`required_entry_value`,
+                  (`student_cwid`,`faculty_cwid`,`required_course_id`,`required_entry_value`,
                   `required_group_id`,`required_degree_id`,`required_semester_num`,`sub_course_id`,`sub_entry_value`,
-                  `sub_term_id`,`sub_transfer_flag`,`sub_hours`,`sub_remarks`,`posted`)
+                  `sub_term_code`,`sub_transfer_flag`,`sub_hours`,`sub_remarks`,`posted`)
                   VALUES
                   ('?','?','?','?','?','?','?','?','?','?','?','?','?','?')
-                  ", $student_id,$faculty_id,$course_id,$required_entry_value,$group_id,$req_by_degree_id,$semester_num,$sub_course_id,$sub_entry_value,$sub_term_id,$sub_transfer_flag,$sub_hours,$sub_remarks, time());
+                  ", $student_cwid,$faculty_cwid,$course_id,$required_entry_value,$group_id,$req_by_degree_id,$semester_num,$sub_course_id,$sub_entry_value,$sub_term_code,$sub_transfer_flag,$sub_hours,$sub_remarks, time());
 
-      watchdog("save_substitution", "$student_id,group_id:$group_id,insert_id:" . db_insert_id());
+      watchdog("save_substitution", "$student_cwid,group_id:$group_id,insert_id:" . db_insert_id());
 
     }
 
@@ -1734,9 +1734,9 @@ class FlightPath extends stdClass
       $result = $db->db_query("UPDATE student_substitutions
                   SET `delete_flag`='1'
                   WHERE `id`= ?
-                  AND `student_id` = ? ", array($sub_id, $student_id));
+                  AND `student_cwid` = ? ", array($sub_id, $student_cwid));
 
-      watchdog("remove_substitution", "$student_id,sub_id:$sub_id");
+      watchdog("remove_substitution", "$student_cwid,sub_id:$sub_id");
 
     }
 
@@ -1751,20 +1751,20 @@ class FlightPath extends stdClass
     {
       $temp = explode("~",trim($_POST["unassign_group"]));
       $course_id = $temp[0];
-      $term_id = $temp[1];
+      $term_code = $temp[1];
       $transfer_flag = $temp[2];
       $group_id = $temp[3];
       $degree_id = $temp[4];
 
       $result = db_query("INSERT INTO student_unassign_group
-                  (`student_id`,`faculty_id`,`course_id`,
-                  `term_id`,`transfer_flag`,`group_id`,`degree_id`,
+                  (`student_cwid`,`faculty_cwid`,`course_id`,
+                  `term_code`,`transfer_flag`,`group_id`,`degree_id`,
                   `posted`)
                   VALUES
                   (?,?,?,?,?,?,?,?)
-                  ", array($student_id,$faculty_id,$course_id,$term_id,$transfer_flag,$group_id,$degree_id,time()));
+                  ", array($student_cwid,$faculty_cwid,$course_id,$term_code,$transfer_flag,$group_id,$degree_id,time()));
 
-      watchdog("save_unassign_group", "$student_id,group_id:$group_id,degree_id:$degree_id");
+      watchdog("save_unassign_group", "$student_cwid,group_id:$group_id,degree_id:$degree_id");
 
     }
 
@@ -1779,9 +1779,9 @@ class FlightPath extends stdClass
       $result = $db->db_query("UPDATE student_unassign_group
                   SET `delete_flag`='1'
                   WHERE `id`=?
-                  AND `student_id` = ? ", array($unassign_id, $student_id));
+                  AND `student_cwid` = ? ", array($unassign_id, $student_cwid));
 
-      watchdog("restore_unassign_group", "$student_id,unassign_id:$unassign_id");
+      watchdog("restore_unassign_group", "$student_cwid,unassign_id:$unassign_id");
 
     }
 
@@ -1797,13 +1797,13 @@ class FlightPath extends stdClass
       $course_id = $temp[0];
 
       $result = $db->db_query("INSERT INTO student_unassign_transfer_eqv
-                  (`student_id`,`faculty_id`,`transfer_course_id`,
+                  (`student_cwid`,`faculty_cwid`,`transfer_course_id`,
                   `posted`)
                   VALUES
                   ('?','?','?','?')
-                  ", $student_id, $faculty_id, $course_id, time());
+                  ", $student_cwid, $faculty_cwid, $course_id, time());
 
-      watchdog("save_unassign_transfer", "$student_id,course_id:$course_id");
+      watchdog("save_unassign_transfer", "$student_cwid,course_id:$course_id");
 
     }
 
@@ -1816,9 +1816,9 @@ class FlightPath extends stdClass
       $result = $db->db_query("UPDATE student_unassign_transfer_eqv
                   SET `delete_flag`='1'
                   WHERE `id`=?
-                  AND `student_id` = ? ", array($unassign_id, $student_id));
+                  AND `student_cwid` = ? ", array($unassign_id, $student_cwid));
 
-      watchdog("restore_unassign_transfer", "$student_id,unassign_id:$unassign_id");
+      watchdog("restore_unassign_transfer", "$student_cwid,unassign_id:$unassign_id");
 
     }
 
@@ -1837,26 +1837,26 @@ class FlightPath extends stdClass
     // that advisingSessionID from the table.
     if ($is_draft == 0)
     {
-      foreach ($advising_session_id_array as $term_id => $advising_session_id)
+      foreach ($advising_session_id_array as $term_code => $advising_session_id)
       {
-        if ($advising_session_id_array_count[$term_id] == 0)
+        if ($advising_session_id_array_count[$term_code] == 0)
         {
 
           // This one is blank!  Delete it!
           $res = $db->db_query("UPDATE advising_sessions
                 SET is_empty = 1
                 WHERE advising_session_id = ? ", $advising_session_id);
-          $advising_session_id_array[$term_id] = "";
+          $advising_session_id_array[$term_code] = "";
         }
       }
     }
 
 
-    watchdog("advising", "Student has been advised: @student", array("@student" => $student_id));
+    watchdog("advising", "Student has been advised: @student", array("@student" => $student_cwid));
 
 
     // Call a hook so other modules can act when the advising session gets saved.
-    invoke_hook('save_advising_session_from_post', array($student_id, $is_draft, $advising_session_id_array));
+    invoke_hook('save_advising_session_from_post', array($student_cwid, $is_draft, $advising_session_id_array));
 
     // Instead of executing the page, we will issue a redirect using fp_goto.
     // This makes it so if the user hits "refresh", it will not re-submit a POST request.
@@ -1864,7 +1864,7 @@ class FlightPath extends stdClass
 
       // Goto the same page we are already on.  This mimics Drupal's Form API behavior.
       $q = $_REQUEST['q'];
-      fp_goto($q, "advising_major_code=&load_from_cache=no&advising_student_id=$student_id");
+      fp_goto($q, "advising_major_code=&load_from_cache=no&advising_student_cwid=$student_cwid");
 
     }
 
@@ -1875,7 +1875,7 @@ class FlightPath extends stdClass
 
 
 
-  function load_advising_session_from_database($faculty_id = 0, $term_id = "", $bool_what_if = false, $bool_draft = true, $advising_session_id = 0, $duplicate_for_faculty_id = 0)
+  function load_advising_session_from_database($faculty_cwid = 0, $term_code = "", $bool_what_if = false, $bool_draft = true, $advising_session_id = 0, $duplicate_for_faculty_cwid = 0)
   {
     global $user;
     // This method will load an advising session for a particular
@@ -1891,21 +1891,21 @@ class FlightPath extends stdClass
     if ($bool_draft == true){$is_draft = "1";}
 
     $degree_id = $this->degree_plan->degree_id;
-    $student_id = $this->student->student_id;
-    $school_id = db_get_school_id_for_student_id($student_id);
-    $available_terms = variable_get_for_school("available_advising_term_ids", "0", $school_id);
+    $student_cwid = $this->student->student_cwid;
+    $school_id = db_get_school_id_for_student_cwid($student_cwid);
+    $available_terms = variable_get_for_school("available_advising_term_codes", "0", $school_id);
 
 
     // If we are pulling up an active student record, then let's
     // delete any draft sessions for this faculty user and student, so as not to cause
-    // a bug later on when changing tabs.  We don't care if $faculty_id is set or not, just
+    // a bug later on when changing tabs.  We don't care if $faculty_cwid is set or not, just
     // the current user's CWID.
     if ($bool_draft == FALSE && $user->cwid != 0) {
       $res = db_query("DELETE FROM advising_sessions
-                        WHERE student_id = ?
-                        AND faculty_id = ?
+                        WHERE student_cwid = ?
+                        AND faculty_cwid = ?
                         AND is_draft = 1
-                         ", $student_id, $user->cwid);
+                         ", $student_cwid, $user->cwid);
     }
 
 
@@ -1918,12 +1918,12 @@ class FlightPath extends stdClass
     // First, find the advising session id...
     if ($advising_session_id < 1 && $available_terms == "")
     {
-      $advising_session_id = $this->db->get_advising_session_id($faculty_id, $student_id, $term_id, $degree_id, $bool_what_if, $bool_draft, TRUE);
+      $advising_session_id = $this->db->get_advising_session_id($faculty_cwid, $student_cwid, $term_code, $degree_id, $bool_what_if, $bool_draft, TRUE);
       $advising_session_line = " `advising_session_id`='$advising_session_id' ";
 
       // Create a duplicate of this session as a draft...
       if ($bool_draft == FALSE) {
-        $db->duplicate_advising_session($advising_session_id, $duplicate_for_faculty_id, "", "", "", "", 1);
+        $db->duplicate_advising_session($advising_session_id, $duplicate_for_faculty_cwid, "", "", "", "", 1);
       }
 
 
@@ -1936,14 +1936,14 @@ class FlightPath extends stdClass
       {
         $t_id = trim($temp[$t]);
 
-        $asid = $this->db->get_advising_session_id($faculty_id, $student_id, $t_id,$degree_id, $bool_what_if, $bool_draft, TRUE);
+        $asid = $this->db->get_advising_session_id($faculty_cwid, $student_cwid, $t_id,$degree_id, $bool_what_if, $bool_draft, TRUE);
         if ($asid != 0)
         {
           $advising_session_line .= " advising_session_id='$asid' || ";
 
           // Create a duplicate of this session as a draft...
           if ($bool_draft == FALSE) {
-            $db->duplicate_advising_session($asid, $duplicate_for_faculty_id, "", "", "", "", 1);
+            $db->duplicate_advising_session($asid, $duplicate_for_faculty_cwid, "", "", "", "", 1);
           }
 
 
@@ -1973,7 +1973,7 @@ class FlightPath extends stdClass
       $group_id = trim($cur["group_id"]);
       $degree_id = $cur["degree_id"];
       $var_hours = trim($cur["var_hours"]);
-      $advised_term_id = trim($cur["term_id"]);
+      $advised_term_code = trim($cur["term_code"]);
       $id = trim($cur["id"]);
 
       // Add this course to the generic list of advised courses.  Useful
@@ -1985,7 +1985,7 @@ class FlightPath extends stdClass
       if ($semester_num == DegreePlan::SEMESTER_NUM_FOR_COURSES_ADDED)
       {
         // This was a courses added by the advisor.
-        $this->assign_course_to_courses_added_list($course_id, $var_hours, $id, $advised_term_id);
+        $this->assign_course_to_courses_added_list($course_id, $var_hours, $id, $advised_term_code);
         continue;
       }
 
@@ -2035,7 +2035,7 @@ class FlightPath extends stdClass
               // then we should do that.
               if (variable_get_for_school("remove_advised_when_course_taken", "no", $school_id) == "yes") {
                 // First, see if this advised course has been attempted already.
-                if ($this->student->list_courses_taken->find_specific_course($course->course_id, $advised_term_id)) {
+                if ($this->student->list_courses_taken->find_specific_course($course->course_id, $advised_term_code)) {
                   // Yep, found it!  So, skip this one.
                   continue;
                 }
@@ -2077,7 +2077,7 @@ class FlightPath extends stdClass
 
 
                 $course->advised_hours = $var_hours;
-                $course->advised_term_id = $advised_term_id;
+                $course->advised_term_code = $advised_term_code;
                 $course->db_advised_courses_id = $id;
                 $course_list->dec_specified_repeats($course);
                 break;
@@ -2115,7 +2115,7 @@ class FlightPath extends stdClass
           // then we should do that.
           if (variable_get_for_school("remove_advised_when_course_taken", "no", $school_id) == "yes") {
             // First, see if this advised course has been attempted already.
-            if ($taken_course = $this->student->list_courses_taken->find_specific_course($course->course_id, $advised_term_id)) {
+            if ($taken_course = $this->student->list_courses_taken->find_specific_course($course->course_id, $advised_term_code)) {
               // Yep, found it!  So, skip this one.
               continue;
             }
@@ -2134,7 +2134,7 @@ class FlightPath extends stdClass
              * repeated.  Example: MUSC courses which are advised one term at a time.
              *
              *
-            $this->assign_course_to_courses_added_list($course_id, $var_hours, $id, $advised_term_id);
+            $this->assign_course_to_courses_added_list($course_id, $var_hours, $id, $advised_term_code);
             break;
              *
              * Strategy:  Find out how many courses are in this course_list by looking at the size of the list.  If it's > 1, then just continue.  If it == 1, then
@@ -2146,7 +2146,7 @@ class FlightPath extends stdClass
               continue;
             }
             else {
-              $this->assign_course_to_courses_added_list($course_id, $var_hours, $id, $advised_term_id);
+              $this->assign_course_to_courses_added_list($course_id, $var_hours, $id, $advised_term_code);
               break;
             }
 
@@ -2179,7 +2179,7 @@ class FlightPath extends stdClass
           }
 
           $course->advised_hours = $var_hours;
-          $course->advised_term_id = $advised_term_id;
+          $course->advised_term_code = $advised_term_code;
           $course->db_advised_courses_id = $id;
           if ($course->required_on_branch_id > 0)
           {
@@ -2262,7 +2262,7 @@ class FlightPath extends stdClass
 
 
 
-  function assign_course_to_courses_added_list($course_id, $var_hours = 0, $db_advised_courses_id = 0, $advised_term_id = 0)
+  function assign_course_to_courses_added_list($course_id, $var_hours = 0, $db_advised_courses_id = 0, $advised_term_code = 0)
   {
     // Set the supplied course as "advised to take" in the degree plan's
     // special added courses group, which is number -88.
@@ -2274,7 +2274,7 @@ class FlightPath extends stdClass
     $course->assigned_to_group_ids_array[DegreePlan::GROUP_ID_FOR_COURSES_ADDED] = DegreePlan::GROUP_ID_FOR_COURSES_ADDED;
     $course->advised_hours = $var_hours;
     $course->db_advised_courses_id = $db_advised_courses_id;
-    $course->advised_term_id = $advised_term_id;
+    $course->advised_term_code = $advised_term_code;
 
     if ($group = $this->degree_plan->find_group(DegreePlan::GROUP_ID_FOR_COURSES_ADDED))
     {

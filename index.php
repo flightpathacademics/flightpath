@@ -56,6 +56,9 @@ if (@$_GET['fp_session_str'] != '') {
   }
 }
 
+// Give this copy of FlightPath its own login cookie.  With PHP's default name, every FlightPath site on the same web
+// address (FlightPath 7 included) would share one login.
+session_name("FP8" . substr(hash("sha256", __DIR__), 0, 16));
 session_start();
 
 // Set headers for maximum security

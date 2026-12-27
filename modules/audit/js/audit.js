@@ -8,7 +8,7 @@
 /**
 Called from the popup when we wish to submit our approval form.
 */
-function auditPopupEditApprovalFormSubmit(approval_type, student_id) {
+function auditPopupEditApprovalFormSubmit(approval_type, student_cwid) {
   
   // Get values from the form.
   // Get the approval value  
@@ -20,7 +20,7 @@ function auditPopupEditApprovalFormSubmit(approval_type, student_id) {
   // Now, we will pass this information back to the opener webpage's hidden form and submit it.
   parent.$("#element-approval_type").val(approval_type);
   parent.$("#element-approval_value").val(approval_value);
-  parent.$("#element-approval_student_id").val(student_id);
+  parent.$("#element-approval_student_cwid").val(student_cwid);
   parent.$("#element-approval_comment").val(comment);
   
   parent.showUpdate(false);

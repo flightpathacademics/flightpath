@@ -17,8 +17,8 @@ define('TINYMCE_LIBRARY_FOLDER', 'lib/tinymce-8.12.0');
 function tinymce_init() {
   global $user;
   
-  // User id 0 is anonymous in software, === 2 in the database.
-  if (intval($user->id) === 0 || intval($user->id) === 2) return;
+  // The anonymous user is uid 0.
+  if (intval($user->uid) === 0) return;
   
   $bool_activate = FALSE;
   

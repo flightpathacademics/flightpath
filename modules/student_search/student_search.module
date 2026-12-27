@@ -224,7 +224,7 @@ function student_search_menu() {
 function student_search_student_select_switchboard() {
 
   // As in the advise_display_view, we need to "initialize" this student fresh...
-  global $user, $fp, $degree_plan, $screen, $current_student_id;
+  global $user, $fp, $degree_plan, $screen, $current_student_cwid;
 
 
   // Do we need to rebuild the course inventory cache?
@@ -241,7 +241,7 @@ function student_search_student_select_switchboard() {
   advise_init_screen();
 
 
-  $_SESSION["last_student_selected"] = $current_student_id;
+  $_SESSION["last_student_selected"] = $current_student_cwid;
 
   // At this point, we decide where they are going to be redirected to, using fp_goto.
   $goto_tab = @$user->settings['default_student_load_tab'];
@@ -372,7 +372,7 @@ function student_search_subtab_switchboard() {
  * fp_add_js.
  */
 function student_search_render_small_search() {
-  global $current_student_id;
+  global $current_student_cwid;
 
   $rtn = "";
 
@@ -381,7 +381,7 @@ function student_search_render_small_search() {
   $rtn .= "<form action='" . $url . "' method='post' id='small-search-form' >
                      <input type='text' class='smallinput' name='search_for' id='search_bar_value'  autocomplete='off' placeholder = '" . t("Search students by name or CWID") . "'>
                      <a href='javascript:void(0);' class='small-search-submit' onClick='this.closest(\"form\").submit();'><i class='fa fa-search'></i></a>
-                     <input type='hidden' name='current_student_id' value='$current_student_id'>
+                     <input type='hidden' name='current_student_cwid' value='$current_student_cwid'>
                      <input type='hidden' name='did_search' value='true'>
                     </form>
                     ";
@@ -419,20 +419,20 @@ function student_search_display_my_advisees($bool_only_return_adv_array = FALSE,
   if ($force_school_id != NULL) $school_id_list = intval($force_school_id);
 
 
-  $query = "SELECT u.user_id, f_name, u.cwid, l_name, major_code, rank_code, a.catalog_year, priority_value, u.school_id
+  // Use DISTINCT, since a student with more than one degree would be listed more than once.
+  $query = "SELECT DISTINCT u.uid, f_name, u.cwid, l_name, rank_code, a.catalog_year, priority_value, u.school_id
               FROM (users u, students a, advisor_student c, student_degrees d)
-              LEFT JOIN student_priority ON (student_priority.student_id = u.cwid)
+              LEFT JOIN student_priority ON (student_priority.student_cwid = u.cwid)
               WHERE
-                 c.faculty_id = :faculty_cwid
-                 AND c.student_id = a.cwid
-                 AND c.student_id = d.student_id
+                 c.faculty_cwid = :faculty_cwid
+                 AND c.student_cwid = a.cwid
+                 AND c.student_cwid = d.student_cwid
                  AND u.cwid = a.cwid
                  AND u.school_id IN ($school_id_list)
                  AND u.is_student = 1
                  AND u.is_disabled = 0
                  AND rank_code IN %RANKIN%
                     %EXTRA_STUDENTSEARCH_CONDITIONS%
-              GROUP BY u.cwid
               %ORDERBY%
               ";
 
@@ -472,7 +472,7 @@ function student_search_perm() {
       "title" => t("Administer Student Search"),
       "description" => t("Configure settings for the student search module.  This includes conditions which are added to database queries,
                         so only give to trusted users."),
-      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
+      "admin_restricted" => TRUE, // means only appears for admin (uid == 1)
     ),
     "display_search_subtab" => array(
       "title" => t("Display Search subtab"),
@@ -482,17 +482,6 @@ function student_search_perm() {
       "title" => t("Display My Advisees subtab"),
       "description" => t("The user may view the My Advisees subtab under the Advisees tab."),
     ),
-    /*
-    "display_my_majors_subtab" => array(
-      "title" => t("Display My Majors subtab"),
-      "description" => t("The user may view the My Majors subtab under the Advisees tab."),
-    ),
-    "display_majors_subtab" => array(
-      "title" => t("Display Majors subtab"),
-      "description" => t("The user may view the Majors (search) subtab under the Advisees tab."),
-    ),
-     *
-     */
   );
 }
 
@@ -585,165 +574,6 @@ function student_search_get_majors_for_fapi() {
 
 
   }
-
-  return $rtn;
-}
-
-
-
-
-
-/**
- * Display the majors search sub-tab, where we can select a major and see the students
- * assigned to it.
- *
- */
-function student_search_display_majors_search($limit = 20) {
-  global $user;
-
-  $rtn = "";
-
-
-  $_SESSION["student_search_last_tab"] = "majors-search";
-
-  $major_code = trim($_REQUEST["major_code"] ?? '');
-
-  $url = fp_url("student-search/majors-search");
-
-  $rtn .= "
-            <form method='POST' action='" . $url . "'
-              class='major-search-form'>
-            <label>" . t("Select an available major from the list below:") . "</label>
-            <br><select name='major_code'>
-              <option value=''>- " . t("Please Select") . " -</option>
-              ";
-
-
-  // Do we have any extra settings for this search?
-  $current_catalog_year = variable_get("current_catalog_year", 2006);
-  $cur_only = variable_get("student_search_major_search_cur_year", FALSE);
-  $extra_line = "";
-
-  $params = array();
-  if ($cur_only == TRUE) {
-    $extra_line = " AND catalog_year = :cur_cat_year ";
-    $params[":cur_cat_year"] = $current_catalog_year;
-  }
-
-
-
-  $res = db_query("SELECT * FROM degrees
-                   WHERE exclude = '0'
-                   $extra_line
-                   GROUP BY major_code
-                   ORDER BY title
-                   ", $params);
-  while ($cur = db_fetch_object($res)) {
-    $sel = ($major_code == $cur->major_code) ? "selected" : "";
-
-    $degree_class_details = fp_get_degree_classification_details($cur->degree_class);
-
-
-    // Exclude major codes if they are "degree options", meaning, the code has an
-    // underscore in it.
-    if (strpos($cur->major_code, "_")) continue;
-
-    // If the title is risking being too long, let's truncate it
-    $title = $cur->title;
-    $max_chars = 50;
-    if (strlen($title) > $max_chars) {
-      $title = trim(substr($title, 0, $max_chars)) . "...";
-    }
-
-    $rtn .= "<option value='$cur->major_code' $sel>$cur->major_code : $title ({$degree_class_details["title"]})</option>";
-  }
-
-
-  $rtn .= "
-            </select>
-            <input type='submit' value='" . t("Search") . "'>
-            </form>";
-
-
-
-
-  $rtn .= student_search_get_advanced_search_tips();
-
-  // Update the query to search for exact major code.
-  $query = "SELECT u.user_id, f_name, l_name, u.cwid, major_code, rank_code, a.catalog_year
-              FROM users u, students a, student_degrees b
-              WHERE
-                 major_code = :major_code
-                 AND u.cwid = a.cwid
-                 AND u.cwid = b.student_id
-                 AND u.is_student = 1
-                 AND u.is_disabled = 0
-              AND rank_code IN %RANKIN%
-              %EXTRA_STUDENTSEARCH_CONDITIONS%
-              ORDER BY %ORDERBY%
-              ";
-
-
-
-  $adv_array = student_search_query_advisees($query, array(":major_code" => $major_code), $limit);
-  $s = (count($adv_array) == 1) ? "" : "s";
-  $rtn .= student_search_render_advisees($adv_array, t("Major @major Results", array("@major" => $major_code)) . " &nbsp; ( " . count($adv_array) . " " . t("student$s") . " )");
-
-
-
-
-  return $rtn;
-
-
-}
-
-
-
-/**
- * Displays students belonging to the current user's major code.
- */
-function student_search_display_my_majors() {
-  global $user;
-  $rtn = "";
-
-
-
-
-  $_SESSION["student_search_last_tab"] = "my-majors";
-
-  $adv_array = array();
-
-  // Figure out this user's major_code from the faculty table.
-  $db = get_global_database_handler();
-  $faculty_user_major_code_csv = $db->get_faculty_major_code_csv($user->cwid);
-
-  $temp = explode(",", $faculty_user_major_code_csv);
-  foreach ($temp as $major_code) {
-    $major_code = trim($major_code);
-    if ($major_code == "") continue;
-
-    $query = "SELECT u.user_id, f_name, l_name, u.cwid, major_code, rank_code, a.catalog_year
-                FROM users u, students a, student_degrees b
-                WHERE
-                   substring_index(major_code, '|', 1) = :major_code
-                   AND u.cwid = a.cwid
-                   AND u.cwid = b.student_id
-                   AND u.is_student = 1
-                   AND u.is_disabled = 0
-                AND rank_code IN %RANKIN%
-                %EXTRA_STUDENTSEARCH_CONDITIONS%
-                GROUP BY u.cwid
-                %ORDERBY%
-                ";
-
-    $adv_array = student_search_query_advisees($query, array(":major_code" => $major_code));
-
-    $s = (count($adv_array) == 1) ? "" : "s";
-    $rtn .= student_search_render_advisees($adv_array, t("Major @major Results", array("@major" => $major_code)) . " &nbsp; ( " . count($adv_array) . " " . t("student$s") . " )");
-
-  }
-
-
 
   return $rtn;
 }
@@ -953,10 +783,6 @@ function student_search_search_form() {
     }
 
 
-    $group_by = " GROUP BY u.cwid ";
-
-
-
     ///////////////////////////////////////
     // Now THIS is odd... what is this strange piece of code here?
     // I'm no cryptographic genius, but it looks like it is set to display a message when
@@ -977,12 +803,13 @@ function student_search_search_form() {
     }
 
 
-    $query = "SELECT u.user_id, f_name, l_name, u.cwid, rank_code, a.catalog_year, u.school_id, priority_value
+    // Use DISTINCT, since a student with more than one matching degree would be listed more than once.
+    $query = "SELECT DISTINCT u.uid, f_name, l_name, u.cwid, rank_code, a.catalog_year, u.school_id, priority_value
               FROM (users u, students a, student_degrees c $other_table)
-              LEFT JOIN student_priority ON (student_priority.student_id = u.cwid)
+              LEFT JOIN student_priority ON (student_priority.student_cwid = u.cwid)
               WHERE
                  u.cwid = a.cwid
-                 AND u.cwid = c.student_id
+                 AND u.cwid = c.student_cwid
                  AND u.is_student = 1
                  AND u.school_id IN ($school_id_list)
                  AND u.is_disabled = 0
@@ -998,7 +825,6 @@ function student_search_search_form() {
       $query .= " AND is_active = 1 ";
     }
     $query .= "
-              $group_by
               %ORDERBY%
               ";
 
@@ -1066,43 +892,6 @@ function student_search_search_form_submit($form, $form_state) {
 
 
 
-/**
- * Simply returns the HTML to display the "advanced search tips" collapsible fieldset
- * and instructions.
- *
- */
-function student_search_get_advanced_search_tips() {
-  $rtn = "";
-
-// Display advanced tips
-  $advanced_tips_html = "
-          <div class='student-search-advanced-tips'>
-            " . t("@FlightPath displays students who are currently enrolled or are newly admitted for
-            an upcoming term. Use the following tips to expand your search options:", array("@FlightPath" => variable_get("system_name", "FlightPath"))) . "
-            <ul>
-              <li>" . t("To search for inactive students, as well as active, add an asterisk (*)
-                  after your search.
-                  <br>&nbsp; &nbsp; &nbsp;
-                        Ex:  <em>smith*</em> &nbsp; &nbsp; or &nbsp; &nbsp; <em>10035744*</em>") . "
-              </li>
-              <li>" . t("Search by major by typing major=CODE in the search box.
-                  <br>&nbsp; &nbsp; &nbsp;
-                        Ex:  <em>major=ENGL</em>  &nbsp; &nbsp; or &nbsp; &nbsp;  <em>major=ENGL*</em>") . "
-              </li>
-            </ul>
-          </div>";
-
-
-  $rtn .= "<div class='student-search-advanced-tips-wrapper'>
-             <label>" . t("Can't find the student you're looking for?") . "</label>
-              " . fp_render_c_fieldset($advanced_tips_html, t("View advanced search tips"), TRUE) . "
-           </div>";
-
-  return $rtn;
-}
-
-
-
 function student_search_get_advisee_table_headers($bool_show_priority = TRUE) {
   $table_headers = array();
   $table_headers[] = array("label" => "&nbsp;");
@@ -1139,14 +928,14 @@ function student_search_render_advisees($adv_array, $title) {
     // Since there was only 1 result, we want to redirect this person directly.
     // Draw this person's name...
     $details = reset($adv_array);
-    $student_id = $details["student_id"];
+    $student_cwid = $details["student_cwid"];
     $first_name = $details["first_name"];
     $last_name = $details["last_name"];
 
     $rtn .= "<div class='hypo' style='border: 1px solid black;
               margin: 10px 0px 10px 0px; padding: 10px;
               font-size: 12pt; font-weight: bold;'>
-        " .t("Loading") . " $first_name $last_name ($student_id).
+        " .t("Loading") . " $first_name $last_name ($student_cwid).
           &nbsp; " . t("Please wait...") . "
         </div>";
     $bool_redirect_one = TRUE;
@@ -1171,7 +960,7 @@ function student_search_render_advisees($adv_array, $title) {
 
   foreach ($adv_array as $t => $details) {
 
-    $student_id = $adv_array[$t]["student_id"];
+    $student_cwid = $adv_array[$t]["student_cwid"];
     $first_name = $adv_array[$t]["first_name"];
     $last_name = $adv_array[$t]["last_name"];
     $major = $adv_array[$t]["major"];
@@ -1221,13 +1010,13 @@ function student_search_render_advisees($adv_array, $title) {
 
     // Add in the query part.
     $query = "";
-    $query .= "advising_student_id=$student_id&current_student_id=$student_id&advising_major_code=$major&advising_what_if=$advising_what_if";
+    $query .= "advising_student_cwid=$student_cwid&current_student_cwid=$student_cwid&advising_major_code=$major&advising_what_if=$advising_what_if";
     $query .= "&what_if_major_code=$what_if_major_code&what_if_track_code=$what_if_track_code&what_if_catalog_year=$what_if_catalog_year&advising_load_active=yes&clear_session=yes";
 
     $url = fp_url($path, $query);
 
     // old onCLick:
-    //<!-- onClick='selectStudent(\"$student_id\",\"$major\",\"$what_if_major_code\",\"$what_if_track_code\")' -->
+    //<!-- onClick='selectStudent(\"$student_cwid\",\"$major\",\"$what_if_major_code\",\"$what_if_track_code\")' -->
 
     $disp_major = "";
     $temp = csv_to_array($major);
@@ -1261,7 +1050,7 @@ function student_search_render_advisees($adv_array, $title) {
       <tr class='search-result-row' $on_mouse  onClick='showUpdate(true); window.location=\"$url\"; '>
 
             <td class='ss-advised-image'>$advised_image</td>
-            <td class='ss-student-id'>$student_id</td>
+            <td class='ss-student-id'>$student_cwid</td>
             <td class='ss-student-name'>$student_name</td>";
     if (module_enabled("schools")) {
       $rtn  .= "<td class='ss-student-school'>" . schools_get_school_code_for_id($school_id) . "</td>";
@@ -1367,51 +1156,51 @@ function student_search_query_advisees($sql, $params = array(), $limit = 20, $bo
   while ($cur = db_fetch_array($result))
   {
 
-    $student_id = trim($cur["cwid"]);
+    $student_cwid = trim($cur["cwid"]);
 
     // If this user does NOT have the "view any advising session" and DOES have the "view advisee advising sessions only",
     // then see if this student is in their advisees list before continuing.
     if (!user_has_permission("view_any_advising_session") && user_has_permission("view_advisee_advising_session")) {
-      if (!in_array($student_id, $faculty_advisees)) {
+      if (!in_array($student_cwid, $faculty_advisees)) {
         // Nope, this student is NOT one of their advisees!  Skip it.
         continue;
       }
     }
 
-    $rtn_array[$student_id]["student_id"] = $student_id;
-    $rtn_array[$student_id]["school_id"] = intval($cur['school_id']);
-    $rtn_array[$student_id]["first_name"] = $cur["f_name"];
-    $rtn_array[$student_id]["last_name"] = $cur["l_name"];
-    $rtn_array[$student_id]["rank"] = $cur["rank_code"];
-    $rtn_array[$student_id]["catalog_year"] = $cur["catalog_year"];
-    $rtn_array[$student_id]["priority_value"] = $cur["priority_value"];
+    $rtn_array[$student_cwid]["student_cwid"] = $student_cwid;
+    $rtn_array[$student_cwid]["school_id"] = intval($cur['school_id']);
+    $rtn_array[$student_cwid]["first_name"] = $cur["f_name"];
+    $rtn_array[$student_cwid]["last_name"] = $cur["l_name"];
+    $rtn_array[$student_cwid]["rank"] = $cur["rank_code"];
+    $rtn_array[$student_cwid]["catalog_year"] = $cur["catalog_year"];
+    $rtn_array[$student_cwid]["priority_value"] = $cur["priority_value"];
     //$rtn_array[$r]["major"] = $cur["major_code"];
     // Need to get the major_code_csv for this student.
     // Are there more majors for this user?
     $major = "";
     // Get a CSV of this student's majors
-    $major = fp_get_student_majors($student_id, TRUE, FALSE, FALSE);
+    $major = fp_get_student_majors($student_cwid, TRUE, FALSE, FALSE);
 
-    $rtn_array[$student_id]["major"] = $major;
+    $rtn_array[$student_cwid]["major"] = $major;
 
 
 
     // We should also mark if the student has been advised for this semester
     // or not.
 
-    // Get the current default advising term id.
-    $term_id = variable_get_for_school("advising_term_id", "", $cur['school_id']);
+    // Get the current default advising term code.
+    $term_code = variable_get_for_school("advising_term_code", "", $cur['school_id']);
 
 
     $advised_image = "";
     $advising_session_id = "";
     $res2 = db_query("SELECT * FROM advising_sessions WHERE
-                      student_id = ? AND
-                      term_id = ?
+                      student_cwid = ? AND
+                      term_code = ?
                AND is_draft = 0
                AND is_empty = 0
                AND delete_flag = 0
-              ORDER BY posted DESC", $student_id, $term_id);
+              ORDER BY posted DESC", $student_cwid, $term_code);
     if (db_num_rows($res2) > 0) {
       $cur = db_fetch_array($res2);
 
@@ -1421,20 +1210,20 @@ function student_search_query_advisees($sql, $params = array(), $limit = 20, $bo
       { // Last advising was a What If advising.
         $advised_image = "<span title='This student was last advised in What If mode.'><img src='" . fp_theme_location() . "/images/small_check.gif'><sup>wi</sup></span>";
         $db_major_code_csv = $cur["major_code_csv"];
-        $rtn_array[$student_id]["what_if_major_code"] = $db_major_code_csv;
+        $rtn_array[$student_cwid]["what_if_major_code"] = $db_major_code_csv;
         // Capture the catalog year that was saved with what_if
-        $rtn_array[$student_id]["what_if_catalog_year"] = $cur["catalog_year"];
-        $rtn_array[$student_id]["last_advised_what_if"] = TRUE;
+        $rtn_array[$student_cwid]["what_if_catalog_year"] = $cur["catalog_year"];
+        $rtn_array[$student_cwid]["last_advised_what_if"] = TRUE;
 
       }
     }
 
 
-    $rtn_array[$student_id]["advising_session_id"] = $advising_session_id;
-    $rtn_array[$student_id]["advised_image"] = $advised_image;
+    $rtn_array[$student_cwid]["advising_session_id"] = $advising_session_id;
+    $rtn_array[$student_cwid]["advised_image"] = $advised_image;
     // Modules may add their own marker here (see hook_student_search_query_advisees_alter).  It is kept
     // apart from advised_image, since a non-blank advised_image is what counts the student as "advised".
-    $rtn_array[$student_id]["advised_extra_html"] = "";
+    $rtn_array[$student_cwid]["advised_extra_html"] = "";
 
     $r++;
   }

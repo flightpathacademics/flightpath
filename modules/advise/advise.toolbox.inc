@@ -9,7 +9,7 @@
 
  
 function advise_display_popup_toolbox_transfers() {
-  global $screen, $current_student_id;  
+  global $screen, $current_student_cwid;  
   advise_init_screen();      
   fp_add_js(fp_get_module_path("advise") . "/js/advise.js");   
   $rtn = "";
@@ -20,7 +20,7 @@ function advise_display_popup_toolbox_transfers() {
 }
 
 function advise_display_popup_toolbox_substitutions() {
-  global $screen, $current_student_id;  
+  global $screen, $current_student_cwid;  
   advise_init_screen();
   fp_add_js(fp_get_module_path("advise") . "/js/advise.js");
   
@@ -32,7 +32,7 @@ function advise_display_popup_toolbox_substitutions() {
 }
 
 function advise_display_popup_toolbox_moved() {
-  global $screen, $current_student_id;  
+  global $screen, $current_student_cwid;  
   advise_init_screen();
   fp_add_js(fp_get_module_path("advise") . "/js/advise.js");
   
@@ -44,7 +44,7 @@ function advise_display_popup_toolbox_moved() {
 } 
 
 function advise_display_popup_toolbox_courses() {
-  global $screen, $current_student_id;  
+  global $screen, $current_student_cwid;  
   advise_init_screen();
   fp_add_js(fp_get_module_path("advise") . "/js/advise.js");
   

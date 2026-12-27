@@ -669,8 +669,10 @@ function admin_duplicate_year_form_validate($form, &$form_state) {
 
   $values = $form_state["values"];
 
-  // Check to make sure they entered the transfer passcode correctly.
-  if ($values["passcode"] != variable_get("admin_transfer_passcode", sha1(mt_rand()))) {
+  // Check to make sure they entered the transfer passcode correctly.  If the passcode has never
+  // been set, nothing the user enters can match.
+  $passcode = (string) variable_get("admin_transfer_passcode", sha1(mt_rand()));
+  if (!hash_equals($passcode, (string) @$values["passcode"])) {
 
     form_error("passcode", t("Sorry, but the password you entered is not correct.  Check with the FlightPath administrator
                               (or check the admin settings pages) to learn the password."));
@@ -1169,27 +1171,27 @@ function admin_advising_settings_form($school_id = 0) {
 
 
 
-  $form["available_advising_term_ids" . $fs] = array(
+  $form["available_advising_term_codes" . $fs] = array(
     "type" => "textarea",
     "rows" => 2,
-    "label" => t("Available advising term id(s)"),
-    "value" => fp_space_csv(variable_get_for_school("available_advising_term_ids", "", $school_id, TRUE)),
+    "label" => t("Available advising term code(s)"),
+    "value" => fp_space_csv(variable_get_for_school("available_advising_term_codes", "", $school_id, TRUE)),
     "description" => t("These are the terms for which advisors may advise a student to take
                         a course.  They should follow the structure established on the
                         school data settings page.
-                        Separate term id's by commas. Ex: 200940, 200941, 200960. Make sure to enter
+                        Separate term codes by commas. Ex: 200940, 200941, 200960. Make sure to enter
                         in the order that they should appear in FlightPath."),
   );
 
 
-  $form["advising_term_id" . $fs] = array(
+  $form["advising_term_code" . $fs] = array(
     "type" => "textarea",
     "rows" => 2,
-    "label" => t("Default advising term id"),
-    "value" => fp_space_csv(variable_get_for_school("advising_term_id", "", $school_id, TRUE)),
-    "description" => t("Of the available term ids above, this is the default that FlightPath
+    "label" => t("Default advising term code"),
+    "value" => fp_space_csv(variable_get_for_school("advising_term_code", "", $school_id, TRUE)),
+    "description" => t("Of the available term codes above, this is the default that FlightPath
                         is set to when an advisor logs in. Ex: 200940.
-                        <br><strong>Only enter one Term ID in this box.</strong>"),
+                        <br><strong>Only enter one term code in this box.</strong>"),
   );
 
 
@@ -1221,7 +1223,7 @@ function admin_advising_settings_form($school_id = 0) {
     "rows" => 2,
     "label" => t("NOT released grades terms"),
     "value" => fp_space_csv(variable_get_for_school("not_released_grades_terms", "", $school_id, TRUE)),
-    "description" => t("Enter the term_id's, separated by commas,
+    "description" => t("Enter the term_code's, separated by commas,
                         which are NOT released and should NOT be visible to either advisors or students.
                         Coures in these terms will only show midterm grades or no grades at all.
                         Ex: 201240, 201240:S1") . "<br>" . t("If left blank, grades will be visible to
@@ -1306,8 +1308,10 @@ function admin_apply_draft_changes_form_validate($form, &$form_state) {
 
   $values = $form_state["values"];
 
-  // Check to make sure they entered the transfer passcode correctly.
-  if ($values["passcode"] != variable_get("admin_transfer_passcode", sha1(mt_rand()))) {
+  // Check to make sure they entered the transfer passcode correctly.  If the passcode has never
+  // been set, nothing the user enters can match.
+  $passcode = (string) variable_get("admin_transfer_passcode", sha1(mt_rand()));
+  if (!hash_equals($passcode, (string) @$values["passcode"])) {
 
     form_error("passcode", t("Sorry, but the password you entered is not correct.  Check with the FlightPath administrator
                               (or check the admin settings pages) to learn the password."));
@@ -1689,10 +1693,10 @@ function admin_rebuild_course_inventory_cache_perform_batch_operation(&$batch) {
  *   The catalog year, or "" if none was requested and $bool_set_earliest_if_blank is FALSE.
  */
 function admin_get_de_catalog_year($bool_set_earliest_if_blank = TRUE, $school_id = 0) {
-  global $current_student_id;
+  global $current_student_cwid;
   $db = get_global_database_handler();
-  if ($current_student_id) {
-    $school_id = $db->get_school_id_for_student_id($current_student_id);
+  if ($current_student_cwid) {
+    $school_id = $db->get_school_id_for_student_cwid($current_student_cwid);
   }
 
 
@@ -1801,7 +1805,7 @@ function admin_perm() {
     ),
     "can_edit_advising_settings" => array(
       "title" => t("Edit advising settings"),
-      "description" => t("The user may edit advising settings, like available term IDs and the current catalog year."),
+      "description" => t("The user may edit advising settings, like available term codes and the current catalog year."),
     ),
     "display_watchdog" => array(
       "title" => t("View watchdog (log) entries"),
@@ -1922,7 +1926,7 @@ function admin_display_watchdog_entry($wid) {
 
       <div class='watchdog-field'>
         <label>User:</label>
-        " . fp_no_html_xss($cur->user_name) . " | id: $cur->user_id | cwid: " . fp_no_html_xss($cur->cwid) . " | is_student: $cur->is_student | is_faculty: $cur->is_faculty
+        " . fp_no_html_xss($cur->user_name) . " | id: $cur->uid | cwid: " . fp_no_html_xss($cur->cwid) . " | is_student: $cur->is_student | is_faculty: $cur->is_faculty
       </div>
 
       <div class='watchdog-field'>
@@ -2370,8 +2374,8 @@ function admin_display_main() {
     $rtn .= "<div class='admin-advising-settings'><!--SCHOOL_NAME-->
 
          <ul>
-          <li>" . t("Available terms for advising: %v", array("%v" => fp_space_csv(variable_get_for_school("available_advising_term_ids", "", $school_id)))) . "</li>
-          <li>" . t("Default advising term: %v", array("%v" => fp_space_csv(variable_get_for_school("advising_term_id", "", $school_id)))) . "</li>
+          <li>" . t("Available terms for advising: %v", array("%v" => fp_space_csv(variable_get_for_school("available_advising_term_codes", "", $school_id)))) . "</li>
+          <li>" . t("Default advising term: %v", array("%v" => fp_space_csv(variable_get_for_school("advising_term_code", "", $school_id)))) . "</li>
           <li>" . t("Current catalog year: %v", array("%v" => variable_get_for_school("current_catalog_year", "", $school_id))) . "</li>
           <li>" . t("Current draft catalog year: %v", array("%v" => variable_get_for_school("current_draft_catalog_year", "", $school_id))) . "</li>
           <li>" . t("Not released grades terms: %v", array("%v" => fp_space_csv(variable_get_for_school("not_released_grades_terms", "", $school_id)))) . "</li>

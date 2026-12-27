@@ -9,16 +9,16 @@ function course_search_install() {
     $query = "
         CREATE TABLE `course_rotation_schedule` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `faculty_id` varchar(30) NOT NULL DEFAULT '',
+  `faculty_cwid` varchar(30) NOT NULL DEFAULT '',
   `course_id` int(11) NOT NULL DEFAULT 0,
-  `term_id` varchar(20) NOT NULL DEFAULT '',
+  `term_code` varchar(20) NOT NULL DEFAULT '',
   `entry_value` varchar(20) NOT NULL DEFAULT '',
   `posted` int(10) unsigned NOT NULL DEFAULT 0,  
   `capacity` int(11) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `capacity` (`capacity`),
   KEY `course_id` (`course_id`),
-  KEY `term_id` (`term_id`),
+  KEY `term_code` (`term_code`),
   KEY `posted` (`posted`)  
 ); ";
   

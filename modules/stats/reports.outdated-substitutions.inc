@@ -140,22 +140,24 @@ function stats_report_outdated_substitutions_csv_preview($batch_id, $download_li
  */
 function stats_report_outdated_substitutions_form_submit($form, $form_state) {
   $school_id = intval(@$form_state['values']['school_id']);
-  $student_ids = array();
+  $student_cwids = array();
   $params = array(':school_id' => $school_id);
-  $res = db_query("SELECT DISTINCT a.cwid
+  // Get each student once, sorted by name.
+  $res = db_query("SELECT a.cwid
                    FROM students a
                    INNER JOIN users b ON a.cwid = b.cwid
-                   INNER JOIN student_substitutions s ON a.cwid = s.student_id
+                   INNER JOIN student_substitutions s ON a.cwid = s.student_cwid
                    WHERE b.school_id = :school_id
                    AND a.is_active = 1
                    AND s.delete_flag = 0
-                   ORDER BY b.l_name, b.f_name, a.cwid", $params);
+                   GROUP BY a.cwid
+                   ORDER BY MIN(b.l_name), MIN(b.f_name), a.cwid", $params);
   while ($cur = db_fetch_array($res)) {
-    $student_ids[] = $cur['cwid'];
+    $student_cwids[] = $cur['cwid'];
   }
 
   $batch = array(
-    'operation' => array('stats_report_outdated_substitutions_batch_operation', array($student_ids, $school_id)),
+    'operation' => array('stats_report_outdated_substitutions_batch_operation', array($student_cwids, $school_id)),
     'title' => t('Outdated Substitutions Report'),
     'progress_message' => t('Checking @current of @total students for outdated substitutions.'),
     'success_message' => t('The outdated substitutions report completed successfully.'),
@@ -170,15 +172,15 @@ function stats_report_outdated_substitutions_form_submit($form, $form_state) {
  *
  * @param array $batch
  *   The Batch API state, passed by reference.
- * @param array $student_ids
+ * @param array $student_cwids
  *   CWIDs ordered for processing.
  * @param int $school_id
  *   The school being reported on.
  */
-function stats_report_outdated_substitutions_batch_operation(&$batch, $student_ids, $school_id) {
+function stats_report_outdated_substitutions_batch_operation(&$batch, $student_cwids, $school_id) {
   if (!isset($batch['results']['total'])) {
     $batch['results']['current'] = 0;
-    $batch['results']['total'] = count($student_ids);
+    $batch['results']['total'] = count($student_cwids);
     $batch['results']['student_index'] = 0;
     $batch['results']['finished'] = FALSE;
     batch_append_to_batch_file($batch, fp_array_to_csv_row(array(
@@ -187,17 +189,17 @@ function stats_report_outdated_substitutions_batch_operation(&$batch, $student_i
   }
 
   $student_index = $batch['results']['student_index'];
-  if ($student_index < count($student_ids)) {
-    $student_id = $student_ids[$student_index];
-    //watchdog('stats', 'Outdated substitutions report: processing CWID @cwid.', array('@cwid' => $student_id), WATCHDOG_DEBUG);
-    $student = new Student($student_id, NULL, $school_id);
+  if ($student_index < count($student_cwids)) {
+    $student_cwid = $student_cwids[$student_index];
+    //watchdog('stats', 'Outdated substitutions report: processing CWID @cwid.', array('@cwid' => $student_cwid), WATCHDOG_DEBUG);
+    $student = new Student($student_cwid, NULL, $school_id);
     $student->load_student_substitutions();
     $degree_plan = stats_report_outdated_substitutions_get_degree_plan($student);
     $flightpath = new FlightPath($student, $degree_plan);
     $flightpath->flag_outdated_substitutions();
 
     $csv = '';
-    $substitution_posted_dates = stats_report_outdated_substitutions_get_posted_dates($student->student_id);
+    $substitution_posted_dates = stats_report_outdated_substitutions_get_posted_dates($student->student_cwid);
     $student->list_substitutions->reset_counter();
     while ($student->list_substitutions->has_more()) {
       $substitution = $student->list_substitutions->get_next();
@@ -220,7 +222,7 @@ function stats_report_outdated_substitutions_batch_operation(&$batch, $student_i
         $posted_date = format_date(convert_time($posted), 'custom', 'm/d/Y g:ia');
       }
       $csv .= fp_array_to_csv_row(array(
-        $student->student_id,
+        $student->student_cwid,
         $student->name,
         $posted_date,
         $student->catalog_year,
@@ -277,7 +279,7 @@ function stats_report_outdated_substitutions_get_degree_plan($student) {
     }
 
     $degree_plan = fp_load_degree($degree_id, $db, FALSE, $student->array_significant_courses);
-    $degree_plan->add_semester_developmental($student->student_id);
+    $degree_plan->add_semester_developmental($student->student_cwid);
     $degree_plans[$degree_plan->degree_id] = $degree_plan;
   }
 
@@ -286,14 +288,14 @@ function stats_report_outdated_substitutions_get_degree_plan($student) {
   }
   else if (count($degree_plans) > 1) {
     $flightpath = new FlightPath();
-    $degree_plan = $flightpath->combine_degree_plans($degree_plans, $student->student_id, $student->school_id);
+    $degree_plan = $flightpath->combine_degree_plans($degree_plans, $student->student_cwid, $student->school_id);
     $degree_plan->db_allow_dynamic = 1;
   }
   else {
     $degree_plan = new DegreePlan();
   }
 
-  invoke_hook('init_flightpath_degree', array($student->student_id, &$degree_plan));
+  invoke_hook('init_flightpath_degree', array($student->student_cwid, &$degree_plan));
 
   return $degree_plan;
 }
@@ -356,18 +358,18 @@ function stats_report_outdated_substitutions_get_degree_title($degree_id) {
 /**
  * Loads substitution posted timestamps for one student.
  *
- * @param string $student_id
+ * @param string $student_cwid
  *   The student's CWID.
  *
  * @return array
  *   Posted timestamps keyed by substitution ID.
  */
-function stats_report_outdated_substitutions_get_posted_dates($student_id) {
+function stats_report_outdated_substitutions_get_posted_dates($student_cwid) {
   $posted_dates = array();
   $res = db_query('SELECT id, posted
                    FROM student_substitutions
-                   WHERE student_id = ?
-                   AND delete_flag = 0', $student_id);
+                   WHERE student_cwid = ?
+                   AND delete_flag = 0', $student_cwid);
   while ($cur = db_fetch_array($res)) {
     $posted_dates[$cur['id']] = $cur['posted'];
   }

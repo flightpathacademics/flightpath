@@ -18,8 +18,8 @@ CREATE TABLE `content__appointment` (
   `vid` int(10) unsigned NOT NULL, 
   `field__appointment_datetime` datetime DEFAULT NULL,
   `field__appointment_duration_minutes` int(11) DEFAULT NULL,
-  `field__faculty_id` varchar(255) DEFAULT NULL,
-  `field__student_id` varchar(255) DEFAULT NULL,
+  `field__faculty_cwid` varchar(255) DEFAULT NULL,
+  `field__student_cwid` varchar(255) DEFAULT NULL,
   `field__appointment_type` varchar(255) DEFAULT NULL,
   `field__appointment_msg` longtext DEFAULT NULL,
   `field__video_data` longtext DEFAULT NULL,
@@ -27,8 +27,8 @@ CREATE TABLE `content__appointment` (
   KEY `cid` (`cid`),
   KEY `field__appointment_datetime` (`field__appointment_datetime`),
   KEY `field__duration_minutes` (`field__appointment_duration_minutes`),
-  KEY `faculty_id` (`field__faculty_id`),
-  KEY `student_id` (`field__student_id`),
+  KEY `faculty_cwid` (`field__faculty_cwid`),
+  KEY `student_cwid` (`field__student_cwid`),
   KEY `appointment_type` (`field__appointment_type`)
 );  
   ";
@@ -39,7 +39,7 @@ CREATE TABLE `content__appointment` (
 CREATE TABLE `content__schedule_event_type` (
   `cid` int(10) unsigned NOT NULL,
   `vid` int(10) unsigned NOT NULL,
-  `field__faculty_id` varchar(255) DEFAULT NULL,
+  `field__faculty_cwid` varchar(255) DEFAULT NULL,
   `field__enabled` varchar(50) DEFAULT NULL,
   `field__event_duration_minutes` int(11) DEFAULT NULL,
   `field__event_buffer_minutes` int(11) DEFAULT NULL,
@@ -49,7 +49,7 @@ CREATE TABLE `content__schedule_event_type` (
   `field__video_meeting` varchar(50) DEFAULT NULL,
   PRIMARY KEY (`vid`),
   KEY `cid` (`cid`),
-  KEY `field__faculty_id` (`field__faculty_id`),
+  KEY `field__faculty_cwid` (`field__faculty_cwid`),
   KEY `field__event_duration_minutes` (`field__event_duration_minutes`),
   KEY `field__event_buffer_minutes` (`field__event_buffer_minutes`),
   KEY `field__prevent_less_than_hours` (`field__prevent_less_than_hours`),
@@ -64,7 +64,7 @@ CREATE TABLE `content__schedule_event_type` (
 CREATE TABLE `content__schedule_unavailable_time` (
   `cid` int(10) unsigned NOT NULL,
   `vid` int(10) unsigned NOT NULL,
-  `field__faculty_id` varchar(255) DEFAULT NULL,
+  `field__faculty_cwid` varchar(255) DEFAULT NULL,
   `field__days` text DEFAULT NULL,
   `field__time_selector` varchar(255) DEFAULT NULL,
   `field__day_start_hour` varchar(255) DEFAULT NULL,
@@ -77,7 +77,7 @@ CREATE TABLE `content__schedule_unavailable_time` (
   KEY `field__start_time` (`field__start_time`),
   KEY `field__end_time` (`field__end_time`),
   KEY `field__ics_url` (`field__ics_url`(700)),
-  KEY `field__faculty_id` (`field__faculty_id`),
+  KEY `field__faculty_cwid` (`field__faculty_cwid`),
   KEY `field__time_selector` (`field__time_selector`),
   KEY `field__day_start_hour` (`field__day_start_hour`),
   KEY `field__day_stop_hour` (`field__day_stop_hour`)
@@ -85,66 +85,8 @@ CREATE TABLE `content__schedule_unavailable_time` (
   ";
   db_query($q);
 
-
-
-
-
-
-
-
-    
-  // Booking an appointment requires can_schedule_appointments_with_staff.
-  calendar_grant_schedule_permission_if_unassigned();
-
 }
   
-
-/**
- * Gives can_schedule_appointments_with_staff to "authenticated user" (rid 2), unless some role has it.
- *
- * Until schema 1 that permission was never checked, and anyone (even logged out) could book an
- * appointment.  Booking now needs it, so this keeps booking working for logged-in users on sites
- * which never granted it.  Sites which already gave it to some role are left alone.
- *
- * @return bool
- *   TRUE if the permission was granted.
- */
-function calendar_grant_schedule_permission_if_unassigned() {
-  $count = intval(db_result(db_query("SELECT COUNT(*) FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'")));
-  if ($count > 0) {
-    return FALSE;
-  }
-
-  db_query("INSERT INTO role_permissions (rid, perm) VALUES (2, 'can_schedule_appointments_with_staff')");
-  watchdog("calendar", "Gave can_schedule_appointments_with_staff to the authenticated user role, since no role had it.  Booking an appointment now requires it.");
-
-  return TRUE;
-}
-
-
-
-/**
- * Implements hook_update.  Called when the schema in calendar.info is newer than the one installed.
- *
- * @param int $old_schema
- * @param int $new_schema
- */
-function calendar_update($old_schema, $new_schema) {
-
-  if (intval($old_schema) < 1) {
-    // Booking an appointment now requires can_schedule_appointments_with_staff (and a login).
-    calendar_grant_schedule_permission_if_unassigned();
-  }
-
-    
-}
-
-
-
-
-
-
-
 
 
 

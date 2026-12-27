@@ -72,7 +72,7 @@ function hook_sidebar_left_links_alter($bool_for_hamburger_menu, &$links) {
 
 
 /**
- * This accepts a CWID (student_id or faculty_id), and returns back a
+ * This accepts a CWID (student_cwid or faculty_cwid), and returns back a
  * URL to the user's image, or FALSE if it cannot find one.
  *
  * type can be either "student" or "faculty"
@@ -175,10 +175,10 @@ function hook_alter_student_profile_items($bool_mini, &$extra_profile_items) {
 
 
   // Option 2:  You can also make use of fp_push_and_balance_profile_items() as demonstrated below:
-  global $current_student_id;
+  global $current_student_cwid;
 
-  $user_id = db_get_user_id_from_cwid($current_student_id, 'student');
-  $start_term = trim(user_get_attribute($user_id, 'start_term', ''));
+  $uid = db_get_uid_from_cwid($current_student_cwid, 'student');
+  $start_term = trim(user_get_attribute($uid, 'start_term', ''));
 
   if ($start_term) {
 
@@ -246,14 +246,14 @@ function hook_courselist_find_match_allow_course(Course $candidate_course, Cours
 
 /**
  * This hook is called right before retrieving the plain English description
- * for a term_id.  It allows modules to change the term_id.
+ * for a term_code.  It allows modules to change the term_code.
  *
- * Notice that term_id and $bool_abbreviate are passed by reference!
+ * Notice that term_code and $bool_abbreviate are passed by reference!
  */
-function hook_alter_term_id_prior_to_description(&$term_id, &$bool_abbreviate, $school_id = 0) {
-  if ($term_id == "201740") {
-    // change term_id to something else.
-    $term_id = "555570";
+function hook_alter_term_code_prior_to_description(&$term_code, &$bool_abbreviate, $school_id = 0) {
+  if ($term_code == "201740") {
+    // change term_code to something else.
+    $term_code = "555570";
   }
 }
 
@@ -403,7 +403,7 @@ function hook_status() {
  * This happens BEFORE any of the student's courses are assigned to the degree plan.
  *
  */
-function hook_init_flightpath_degree($student_id, &$degree_plan) {
+function hook_init_flightpath_degree($student_cwid, &$degree_plan) {
   // Perform actions
 
   // Nothing is returned, since we are using pass-by-reference
@@ -622,7 +622,7 @@ function hook_exit() {
  * you wish to this object.
  */
 function hook_user_login(&$account) {
-  if ($account->uid = 9) {
+  if ($account->uid == 9) {
     $account->this_is_jeff = TRUE;
   }
 }
@@ -652,7 +652,7 @@ function hook_user_logout() {
  * $rtn["machine_name_of_perm"] = array(
  *   "title" => "Human readable title for perm",
  *   "description" => "Optional longer description of what perm allows.",
- *   "admin_restricted" => FALSE, // Optional.  If TRUE, only admin (user_id 1) can grant this permission to other roles.
+ *   "admin_restricted" => FALSE, // Optional.  If TRUE, only admin (uid 1) can grant this permission to other roles.
  * );
  *
  * @return array
@@ -674,7 +674,7 @@ function hook_perm() {
     "administer_modules" => array(
       "title" => t("Administer modules"),
       "description" => t("This will allow a user to install, enable, disable, and uninstall modules."),
-      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
+      "admin_restricted" => TRUE, // means only appears for admin (uid == 1)
     ),
 
     "run_cron" => array(
@@ -693,7 +693,7 @@ function hook_perm() {
       "title" => t("View debug output from the fpm() function"),
       "description" => t("The user may view debug output from the fpm() function.
                         Useful for developers."),
-      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
+      "admin_restricted" => TRUE, // means only appears for admin (uid == 1)
     ),
 
   );
@@ -1248,17 +1248,17 @@ function hook_menu_handle_replacement_pattern($str) {
  * an active advising session, substitution or unassignment for them, so it is up to the module
  * to decide what happens with the draft (see hook_save_advising_session_from_post).
  *
- * @param string $student_id
+ * @param string $student_cwid
  *   The CWID of the student whose degree plan is being displayed or saved.
  *
  * @return bool
  *   Return TRUE to allow the user.  Any other value means "no opinion".
  */
-function hook_advise_user_can_make_advising_selections($student_id) {
+function hook_advise_user_can_make_advising_selections($student_cwid) {
   global $user;
 
   // Example: let students plan their own courses, when not in What If mode.
-  if ($user->is_student && $user->cwid == $student_id && @$GLOBALS["fp_advising"]["advising_what_if"] != "yes") {
+  if ($user->is_student && $user->cwid == $student_cwid && @$GLOBALS["fp_advising"]["advising_what_if"] != "yes") {
     return TRUE;
   }
 
@@ -1276,14 +1276,14 @@ function hook_advise_user_can_make_advising_selections($student_id) {
  * marker in the same column, append it to "advised_extra_html" instead.
  *
  * @param array $advisees
- *   Passed by reference.  An array of students keyed by CWID, each an array with "student_id",
+ *   Passed by reference.  An array of students keyed by CWID, each an array with "student_cwid",
  *   "school_id", "first_name", "last_name", "rank", "catalog_year", "major", "advised_image",
  *   "advised_extra_html" and so on.
  */
 function hook_student_search_query_advisees_alter(&$advisees) {
 
-  foreach ($advisees as $student_id => $details) {
-    $advisees[$student_id]["advised_extra_html"] .= "<sup title='" . t("Needs attention") . "'>!</sup>";
+  foreach ($advisees as $student_cwid => $details) {
+    $advisees[$student_cwid]["advised_extra_html"] .= "<sup title='" . t("Needs attention") . "'>!</sup>";
   }
 
 }
@@ -1308,7 +1308,7 @@ function hook_student_search_query_advisees_alter(&$advisees) {
  *   this array will contain the database ID's to the rows added to the advising_sessions table.
  *
  */
-function hook_save_advising_session_from_post ($student_id, $is_draft, $adv_id_array) {
+function hook_save_advising_session_from_post ($student_cwid, $is_draft, $adv_id_array) {
 
   foreach ($adv_id_array as $id) {
     // Perform extra actions on those advising sessions.

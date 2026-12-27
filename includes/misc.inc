@@ -117,7 +117,7 @@ if (!function_exists('str_contains')) {
 /**
  * Returns back a FAPI-compatible array of all term codes for the specified years, inclusive
  */
-function fp_get_terms_by_year_range($start_year, $end_year, $school_id = 0, $bool_include_term_id_in_description = TRUE) {
+function fp_get_terms_by_year_range($start_year, $end_year, $school_id = 0, $bool_include_term_code_in_description = TRUE) {
 
   // Let the user select a term for this school (starting at now - $min years, and going out to now + max years)
   $options = array();
@@ -125,13 +125,13 @@ function fp_get_terms_by_year_range($start_year, $end_year, $school_id = 0, $boo
 
   for ($year = $start_year; $year <= $end_year; $year++) {
     foreach ($temp as $k => $details) {
-      $term_id = $year . $k;
+      $term_code = $year . $k;
 
       // Adding year as the first element causes it to separate out the terms by year in the pulldown.  Makes it cleaner.
-      $options[$year][$term_id] = "[$term_id] &nbsp;" . get_term_description($term_id, FALSE, $school_id);
+      $options[$year][$term_code] = "[$term_code] &nbsp;" . get_term_description($term_code, FALSE, $school_id);
 
-      if (!$bool_include_term_id_in_description) {
-        $options[$year][$term_id] = get_term_description($term_id, FALSE, $school_id);
+      if (!$bool_include_term_code_in_description) {
+        $options[$year][$term_code] = get_term_description($term_code, FALSE, $school_id);
       }
 
     }
@@ -531,7 +531,16 @@ function _fp_error_handler($error_level, $message, $filename, $line, $context = 
     $watchdog_severity = WATCHDOG_ALERT;
   }
 
-  $arr = debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT, 10);  // limit of 10 levels deep so as not to eat up all the memory.
+  $arr = debug_backtrace(0, 10);  // limit of 10 levels deep so as not to eat up all the memory.
+
+  // The arguments can lead to nearly everything in memory (a student and their entire degree plan, for example), so
+  // only keep the beginning of them.
+  foreach ($arr as $c => $trace) {
+    if (isset($trace['args'])) {
+      $items_left = 50;
+      $arr[$c]['args'] = _fp_shorten_for_log($trace['args'], $items_left);
+    }
+  }
 
   // Before we display or log this backtrace, make sure no passwords are in plain text.
   $arr = _fp_hide_passwords_in_backtrace($arr);
@@ -563,17 +572,17 @@ function _fp_error_handler($error_level, $message, $filename, $line, $context = 
   $hostname = php_uname('n') . ' - ' . $GLOBALS['fp_system_settings']['base_url'];
 
   $user_name = '';
-  $user_id = 0;
+  $uid = 0;
   if (!$user) {
     $user_name = 'Anonymous';
   }
   else {
     $user_name = $user->name;
-    $user_id = $user->id;
+    $uid = $user->uid;
   }
 
   $msg = "";
-  $msg .= "USER:   $user_name ($user_id) \n";
+  $msg .= "USER:   $user_name ($uid) \n";
   $msg .= "SERVER:   $hostname \n";
   $msg .= "DATE:     " . format_date(convert_time(time())) . "\n";
   $msg .= "SEVERITY: $derr_name \n";
@@ -598,7 +607,7 @@ function _fp_error_handler($error_level, $message, $filename, $line, $context = 
 
   watchdog($watchdog_type, $msg, array(), $watchdog_severity);
 
-  if (@intval($user_id) !== 1) {
+  if (@intval($uid) !== 1) {
     // We are NOT the admin user (user id 1).  (No need to email, since it would appear on screen with the fpm() calls earlier.
 
     // Should we email someone of php errors?
@@ -621,6 +630,46 @@ function _fp_error_handler($error_level, $message, $filename, $line, $context = 
   }
 
 } // _fp_error_handler
+
+
+/**
+ * Returns a short copy of a value, which is safe to print even if the original is enormous.
+ *
+ * Objects are replaced by the name of their class, and long strings are cut off.
+ *
+ * @param mixed $value
+ * @param int $items_left
+ *   How many more array items may be copied.  This is shared by all of the arrays inside of $value, so even an array
+ *   which contains itself comes to an end.
+ *
+ * @return mixed
+ */
+function _fp_shorten_for_log($value, &$items_left) {
+  if (is_object($value)) {
+    return "--OBJECT: " . get_class($value) . "--";
+  }
+
+  if (is_string($value) && strlen($value) > 200) {
+    // Do not leave half of an accented character at the end, since the database might refuse it.
+    return preg_replace('/[\xC0-\xFF][\x80-\xBF]*$/', '', substr($value, 0, 200)) . "... (" . strlen($value) . " characters)";
+  }
+
+  if (!is_array($value)) {
+    return $value;
+  }
+
+  $rtn = array();
+  foreach ($value as $k => $v) {
+    if ($items_left < 1) {
+      $rtn["..."] = "--" . count($value) . " ITEMS, NOT ALL SHOWN--";
+      break;
+    }
+    $items_left--;
+    $rtn[$k] = _fp_shorten_for_log($v, $items_left);
+  }
+
+  return $rtn;
+}
 
 
 /**
@@ -2154,13 +2203,13 @@ function fp_get_degree_classification_details($degree_class = "MAJOR", $bool_ret
 
 
 /**
- * Return an array version of the term_id_structure field from the admin settings
+ * Return an array version of the term_code_structure field from the admin settings
  *
  */
 function get_term_structures($school_id = 0) {
   $rtn = array();
 
-  $temp = trim(variable_get_for_school("term_id_structure", "", $school_id));
+  $temp = trim(variable_get_for_school("term_code_structure", "", $school_id));
   if ($temp == '') return array();  // return an empty array, as this isn't filled out yet.
 
   $structures = explode("\n", $temp);
@@ -2293,7 +2342,7 @@ function fp_set_page_sub_tabs($tab_array) {
  * Convenience function to set the basic advising breadcrumbs
  */
 function fp_set_standard_advising_breadcrumbs() {
-  global $screen, $current_student_id;
+  global $screen, $current_student_cwid;
 
   // Let's set our breadcrumbs
   $db = get_global_database_handler();
@@ -2303,9 +2352,9 @@ function fp_set_standard_advising_breadcrumbs() {
     'path' => 'student-search',
   );
   $crumbs[] = array(
-    'text' => $db->get_student_name($current_student_id) . " ($current_student_id)",
+    'text' => $db->get_student_name($current_student_cwid) . " ($current_student_cwid)",
     'path' => 'student-profile',
-    'query' => "current_student_id=$current_student_id",
+    'query' => "current_student_cwid=$current_student_cwid",
   );
   fp_set_breadcrumbs($crumbs);
 }
@@ -3164,32 +3213,32 @@ function base_path() {
 
 
 /**
- * Convert a term ID into a description.  Ex: 20095 = Spring of 2009.
+ * Convert a term code into a description.  Ex: 20095 = Spring of 2009.
  */
-function get_term_description($term_id, $bool_abbreviate = FALSE, $school_id = 0) {
+function get_term_description($term_code, $bool_abbreviate = FALSE, $school_id = 0) {
     // Describe the term in plain english, for displays.
     // Ex:  "Fall of 2002."
     $rtn = "";
 
-    if (!$term_id) $term_id = '';
+    if (!$term_code) $term_code = '';
 
     // If already in our GLOBALS cache, then just return that.
-    if (isset($GLOBALS['fp_cache_get_term_description'][$term_id][intval($bool_abbreviate)][$school_id])) {
-      return $GLOBALS['fp_cache_get_term_description'][$term_id][intval($bool_abbreviate)][$school_id];
+    if (isset($GLOBALS['fp_cache_get_term_description'][$term_code][intval($bool_abbreviate)][$school_id])) {
+      return $GLOBALS['fp_cache_get_term_description'][$term_code][intval($bool_abbreviate)][$school_id];
     }
 
 
-    // See if any modules would like to act on the term_id before we proceed.
-    invoke_hook("alter_term_id_prior_to_description", array(&$term_id, &$bool_abbreviate, $school_id));
+    // See if any modules would like to act on the term_code before we proceed.
+    invoke_hook("alter_term_code_prior_to_description", array(&$term_code, &$bool_abbreviate, $school_id));
 
 
-    if (strstr($term_id, "1111")) {
+    if (strstr($term_code, "1111")) {
       return "(data unavailable at this time)";
     }
 
-    $year4 = intval(trim(substr($term_id, 0, 4)));
-    $year2 = intval(trim(substr($term_id, 2, 2)));
-    $ss = trim(substr($term_id, 4, strlen($term_id) - 4));
+    $year4 = intval(trim(substr($term_code, 0, 4)));
+    $year2 = intval(trim(substr($term_code, 2, 2)));
+    $ss = trim(substr($term_code, 4, strlen($term_code) - 4));
 
     $year4p1 = $year4 + 1;
     $year4m1 = $year4 - 1;
@@ -3198,13 +3247,13 @@ function get_term_description($term_id, $bool_abbreviate = FALSE, $school_id = 0
     $year2p1 = @fp_number_pad($year2 + 1, 2);
     $year2m1 = @fp_number_pad($year2 - 1, 2);
 
-    // Let's look at the term_idStructure setting and attempt to match
+    // Let's look at the term_code_structure setting and attempt to match
     // what we have been supplied.
     // We expect this structure to look something like:
     // [Y4]60, Spring, Spring of [Y4], Spr '[Y2]
     // [Y4]40, Fall, Fall of [Y4-1], Fall '[Y2-1]
 
-    $temp = @variable_get_for_school("term_id_structure", '', $school_id);
+    $temp = @variable_get_for_school("term_code_structure", '', $school_id);
     $structures = explode("\n", $temp);
 
     foreach ($structures as $structure) {
@@ -3222,8 +3271,8 @@ function get_term_description($term_id, $bool_abbreviate = FALSE, $school_id = 0
       $full_description = @trim($tokens[2]);
       $abbr_description = @trim($tokens[3]);
 
-      // Does our term_id match the termDef?
-      if ($term_def == $term_id) {
+      // Does our term_code match the termDef?
+      if ($term_def == $term_code) {
         if ($bool_abbreviate) {
           return $abbr_description;
         }
@@ -3234,13 +3283,13 @@ function get_term_description($term_id, $bool_abbreviate = FALSE, $school_id = 0
 
     }
 
-    // No descr could be found, so just display the term_id itself.
+    // No descr could be found, so just display the term_code itself.
     if (trim($rtn) == "") {
-      $rtn = $term_id;
+      $rtn = $term_code;
     }
 
     // Save to our GLOBALS cache
-    $GLOBALS['fp_cache_get_term_description'][$term_id][intval($bool_abbreviate)][$school_id] = $rtn;
+    $GLOBALS['fp_cache_get_term_description'][$term_code][intval($bool_abbreviate)][$school_id] = $rtn;
 
     return $rtn;
   }
@@ -3252,7 +3301,7 @@ function get_term_description($term_id, $bool_abbreviate = FALSE, $school_id = 0
 /**
  * Redirect the user's browser to the specified internal path + query.
  *
- * We will automatically add the current_student_id variable, if it is not present
+ * We will automatically add the current_student_cwid variable, if it is not present
  * in the query.
  *
  * Example uses:
@@ -3261,7 +3310,7 @@ function get_term_description($term_id, $bool_abbreviate = FALSE, $school_id = 0
  *  - fp_goto("test/123", "selection=yes&fruit=apple");
  */
 function fp_goto($path, $query = "") {
-  global $current_student_id;
+  global $current_student_cwid;
 
 
   // Were we sent an array instead of separate values?  That's OK if so, let's separate them back out.
@@ -3272,9 +3321,9 @@ function fp_goto($path, $query = "") {
   }
 
 
-  if ($current_student_id != "" && !strstr($query, "current_student_id=")) {
-    // If the query doesn't contain the current_student_id, then add it in.
-    $query .= "&current_student_id=$current_student_id";
+  if ($current_student_cwid != "" && !strstr($query, "current_student_cwid=")) {
+    // If the query doesn't contain the current_student_cwid, then add it in.
+    $query .= "&current_student_cwid=$current_student_cwid";
   }
 
   // If courses were added to the course inventory during this page request (for example, we just loaded a student),
@@ -3532,7 +3581,7 @@ function fp_recalculate_alert_count_by_type($account = NULL) {
   global $user;
   if ($account === NULL) $account = $user;
 
-  if ($account->id == 0) return FALSE;
+  if ($account->uid == 0) return FALSE;
 
 
   $res = invoke_hook("get_alert_count_by_type", array($account));
@@ -3579,7 +3628,7 @@ function fp_get_alert_count_by_type($account = NULL) {
   global $user;
   if ($account === NULL) $account = $user;
 
-  if ($account->id == 0) return FALSE;
+  if ($account->uid == 0) return FALSE;
 
   if (!isset($_SESSION['fp_alert_count_by_type_last_check'])) {
     $_SESSION['fp_alert_count_by_type_last_check'] = 0;
@@ -3995,7 +4044,7 @@ function user_has_role($role, $account = NULL) {
   if ($account == NULL) $account = $user;
 
   // Admin always = TRUE
-  if ($account->id == 1) return TRUE;
+  if ($account->uid == 1) return TRUE;
 
   // Check for other users...
   if (in_array($role, $account->roles)) return TRUE;
@@ -4024,7 +4073,7 @@ function user_has_permission($permission = "", $account = NULL) {
   }
 
   // If the user is admin (id == 1) then they always have access.
-  if ($account->id == 1) return TRUE;
+  if ($account->uid == 1) return TRUE;
 
   if (!isset($account->permissions) || !is_array($account->permissions)) return FALSE;   // not set up yet; anonymous user most likely.
 

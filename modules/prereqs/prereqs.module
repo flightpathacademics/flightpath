@@ -484,9 +484,9 @@ function prereqs_get_prereq_warnings_for_course(Course $course, ?Student $studen
     $warning_msg = variable_get("prereqs_lock_msg_avail", "This course is not listed as being available for the selected advising term (@term).  Are you sure you wish to advise the student to enroll in it?");
 
     // Find out what the rotation schedule is for this course.
-    $advising_term_id = fp_trim(@$GLOBALS["fp_advising"]["advising_term_id"]);
+    $advising_term_code = fp_trim(@$GLOBALS["fp_advising"]["advising_term_code"]);
     // Get the advising year from the term.
-    $year = substr($advising_term_id, 0, 4);
+    $year = substr($advising_term_code, 0, 4);
     $rotation_schedule = course_search_get_course_rotation_schedule($course->course_id, $year, 5);
 
     // Is the "not anticipated" flag set?
@@ -498,12 +498,12 @@ function prereqs_get_prereq_warnings_for_course(Course $course, ?Student $studen
     }
 
 
-    if (!in_array($advising_term_id, $rotation_schedule)) {
+    if (!in_array($advising_term_code, $rotation_schedule)) {
       // The course is NOT listed for this advising term!  Therefor, it SHOULD have a warning!
 
-        $rtn["avail"]["plain_text"] = t($warning_msg, array("@term" => htmlentities(get_term_description($advising_term_id, $bool_use_term_abbreviation, $school_id), ENT_QUOTES)));
+        $rtn["avail"]["plain_text"] = t($warning_msg, array("@term" => htmlentities(get_term_description($advising_term_code, $bool_use_term_abbreviation, $school_id), ENT_QUOTES)));
 
-    } // !in_array advising_term_id in rotation_schedule
+    } // !in_array advising_term_code in rotation_schedule
 
 
 
@@ -840,10 +840,10 @@ function prereqs_content_alter(&$render, $content_id) {
 
     // What is the current advising term?
     //fpm($GLOBALS["fp_advising"]);
-    $advising_term_id = $GLOBALS["fp_advising"]["advising_term_id"];
+    $advising_term_code = $GLOBALS["fp_advising"]["advising_term_code"];
 
     // Get the advising year from the term.
-    $year = substr($advising_term_id, 0, 4);
+    $year = substr($advising_term_code, 0, 4);
 
     $rotation_schedule = course_search_get_course_rotation_schedule($course->course_id, $year, 5);
     $bool_not_anticipated = course_search_get_course_rotation_schedule_not_anticipated($course->course_id);
@@ -858,9 +858,9 @@ function prereqs_content_alter(&$render, $content_id) {
 
     if (!$bool_not_anticipated) {
       $x = "";
-      foreach ($rotation_schedule as $term_id)
+      foreach ($rotation_schedule as $term_code)
       {
-        $x .= " <span class='term-rot-avail'>" . htmlentities(get_term_description($term_id, $bool_use_term_abbreviation, $school_id), ENT_QUOTES) . "</span><span class='comma'>,</span>";
+        $x .= " <span class='term-rot-avail'>" . htmlentities(get_term_description($term_code, $bool_use_term_abbreviation, $school_id), ENT_QUOTES) . "</span><span class='comma'>,</span>";
       }
 
       $x = rtrim($x, "<span class='comma'>,</span>");

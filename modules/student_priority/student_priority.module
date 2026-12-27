@@ -37,21 +37,21 @@ function student_priority_menu() {
  *
  * This is only for faculty/staff, the same as the academic priority on the student's Profile tab.
  *
- * @param string $student_id
+ * @param string $student_cwid
  *   If blank, the current student is used.
  *
  * @return bool
  */
-function student_priority_can_access_calculations($student_id = "") {
+function student_priority_can_access_calculations($student_cwid = "") {
   global $user;
 
   // User 1 is always allowed.
-  if (intval($user->id) !== 1 && empty($user->is_faculty)) {
+  if (intval($user->uid) !== 1 && empty($user->is_faculty)) {
     return FALSE;
   }
 
   // Make sure we are allowed to access this student.
-  return system_can_access_student($student_id);
+  return system_can_access_student($student_cwid);
 }
 
 
@@ -60,9 +60,9 @@ function student_priority_can_access_calculations($student_id = "") {
  */
 function student_priority_display_priority_calculations_page() {
 
-  global $current_student_id, $user;
+  global $current_student_cwid, $user;
 
-  $student_id = $current_student_id;
+  $student_cwid = $current_student_cwid;
   $rtn = "";
 
   fp_add_css(fp_get_module_path('student_profile') . '/css/style.css');
@@ -76,7 +76,7 @@ function student_priority_display_priority_calculations_page() {
 
   if (@$_GET['window_mode'] == 'popup') {
 
-    $rtn .= "<a class='tests-expand-link' href='javascript:parent.window.location=\"" . fp_url("student-profile/priority-calculations", "current_student_id=$current_student_id") . "\"; void(0);'><i class='fa fa-expand'></i> " . t("View full page") . "</a>";
+    $rtn .= "<a class='tests-expand-link' href='javascript:parent.window.location=\"" . fp_url("student-profile/priority-calculations", "current_student_cwid=$current_student_cwid") . "\"; void(0);'><i class='fa fa-expand'></i> " . t("View full page") . "</a>";
   }
 
   $rtn .= "<p>" . t("This system is able to make calculations as to the student's \"Academic Priority\", or, how at-risk the
@@ -103,7 +103,7 @@ function student_priority_display_priority_calculations_page() {
 
 
 
-  $calcs = student_priority_get_calculations_for_student($student_id, TRUE);
+  $calcs = student_priority_get_calculations_for_student($student_cwid, TRUE);
 
   foreach ($calcs['calc_test_results'] as $machine_name => $details) {
     $result = $result_label = $details['result'];
@@ -202,7 +202,7 @@ function student_priority_display_priority_calculations_page() {
  * TODO: If we have have a student specified, then see if we have a special priority value for them?
  *
  */
-function student_priority_get_student_academic_priority_label($priority_val, $student_id = NULL) {
+function student_priority_get_student_academic_priority_label($priority_val, $student_cwid = NULL) {
 
   $academic_priority_label = array(
     "high" => "High",
@@ -235,18 +235,18 @@ function student_priority_get_student_academic_priority_label($priority_val, $st
  * Queries for the academic priority value, and if its older than the set number of seconds, we will re-calculate for
  * this student.  Set to zero to force it to recalculate every time.
  */
-function student_priority_get_academic_priority_value($student_id, $recalculate_if_older_than = 86400) {
+function student_priority_get_academic_priority_value($student_cwid, $recalculate_if_older_than = 86400) {
 
   $check_ts = time() - $recalculate_if_older_than;
 
 
 
-  $val = db_result(db_query('SELECT priority_value FROM student_priority WHERE student_id = ? AND updated > ?', array($student_id, $check_ts)));
+  $val = db_result(db_query('SELECT priority_value FROM student_priority WHERE student_cwid = ? AND updated > ?', array($student_cwid, $check_ts)));
 
   if (!$val) {
     // Recalculate!
     //fpm('recalculating');
-    $calcs = student_priority_get_calculations_for_student($student_id, TRUE);
+    $calcs = student_priority_get_calculations_for_student($student_cwid, TRUE);
     $rtn = $calcs['percent'];
 
     return $rtn;
@@ -268,21 +268,21 @@ function student_priority_get_academic_priority_value($student_id, $recalculate_
  */
 function student_priority_get_calculations_for_student($student_cwid, $bool_save_to_student = FALSE) {
 
-  global $current_student_id, $user, $student;
+  global $current_student_cwid, $user, $student;
 
   if (!isset($student) || $student == null || !is_object($student)) {
-    $student = new Student($current_student_id);
+    $student = new Student($current_student_cwid);
   }
 
   $rtn = array();
 
   //load student as object for use in the calculation tests.
   $use_student = $student;
-  if ($student_cwid != $current_student_id) {
+  if ($student_cwid != $current_student_cwid) {
     $use_student = new Student($student_cwid);
   }
 
-  $student_user_id = db_get_user_id_from_cwid($use_student->student_id, 'student');
+  $student_uid = db_get_uid_from_cwid($use_student->student_cwid, 'student');
 
   $calc_test_results = array();
   $total = 0;
@@ -331,7 +331,7 @@ function student_priority_get_calculations_for_student($student_cwid, $bool_save
 
     // Are we instead looking for a user attribute?
     if (isset($details['result_from_user_attribute'])) {
-      $val = user_get_attribute($student_user_id, $details['result_from_user_attribute']);
+      $val = user_get_attribute($student_uid, $details['result_from_user_attribute']);
       if ($val == '') {
          $val = 'SKIP';
       }
@@ -394,14 +394,14 @@ function student_priority_get_calculations_for_student($student_cwid, $bool_save
 
   // Should we save the value to the student_priority table?
   if ($bool_save_to_student) {
-    db_query('REPLACE INTO student_priority (student_id, priority_value, results, updated)
+    db_query('REPLACE INTO student_priority (student_cwid, priority_value, results, updated)
                 VALUES (?, ?, ?, ?) ', array($student_cwid, $percent, serialize($rtn), time()));
   }
 
   return $rtn;
 
 
-} // student_priority_get_calculations_for_student($student_nid)
+} // student_priority_get_calculations_for_student($student_cwid)
 
 
 

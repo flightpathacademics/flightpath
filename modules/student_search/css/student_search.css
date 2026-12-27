@@ -8,19 +8,6 @@ table .student-first-name {
   min-width: 110px;
 }
 
-.major-search-form {
-
-  text-align: center;
-  padding-top: 30px;
-  padding-bottom: 30px;
-
-}
-
-.major-search-form label {
-  font-size: 0.8em;
-  font-weight: bold;
-}
-
 .student_search_advisee_results {
   cursor: pointer;
   font-size: 10pt;

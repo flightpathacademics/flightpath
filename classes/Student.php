@@ -3,20 +3,20 @@
 
 class Student extends stdClass
 {
-  public $student_id, $name, $major_code_array, $major_code_csv, $gpa, $cumulative_hours, $catalog_year;
+  public $student_cwid, $name, $major_code_array, $major_code_csv, $gpa, $cumulative_hours, $catalog_year;
   public $list_courses_taken, $list_courses_advised, $list_courses_added, $db, $rank, $db_rank, $is_active;
   public $list_standardized_tests, $list_substitutions;
   public $list_transfer_eqvs_unassigned;
   public $array_settings, $array_significant_courses, $array_hide_grades_terms, $school_id;
 
-  function __construct($student_id = "", ?DatabaseHandler $db = NULL, $school_id = NULL)
+  function __construct($student_cwid = "", ?DatabaseHandler $db = NULL, $school_id = NULL)
   {
 
-    $this->student_id = $student_id;
+    $this->student_cwid = $student_cwid;
 
     if ($school_id === NULL) {
       // Lookup this student's school_id if it was not supplied.
-      $school_id = intval(db_result(db_query("SELECT school_id FROM users WHERE cwid = ? AND is_student = 1", array($student_id))));
+      $school_id = intval(db_result(db_query("SELECT school_id FROM users WHERE cwid = ? AND is_student = 1", array($student_cwid))));
     }
 
 
@@ -70,7 +70,7 @@ class Student extends stdClass
     $this->list_standardized_tests = new ObjList();
     $this->array_settings = array();
 
-    if ($this->student_id != "")
+    if ($this->student_cwid != "")
     {
       $this->determine_terms_to_hide_grades();
       $this->load_transfer_eqvs_unassigned();
@@ -121,19 +121,19 @@ class Student extends stdClass
 
 
     // Look in the database of advised courses for ANY course advised in
-    // the range of advisingTermIDs.
-    $advising_term_ids = variable_get_for_school("available_advising_term_ids", "0", $this->school_id);;
+    // the range of advisingTermCodes.
+    $advising_term_codes = variable_get_for_school("available_advising_term_codes", "0", $this->school_id);;
 
-    $temp = explode(",",$advising_term_ids);
-    foreach ($temp as $term_id)
+    $temp = explode(",",$advising_term_codes);
+    foreach ($temp as $term_code)
     {
-      $term_id = trim($term_id);
+      $term_code = trim($term_code);
       $res = $this->db->db_query("SELECT * FROM advising_sessions a,
               advised_courses b
-              WHERE a.student_id = ?
+              WHERE a.student_cwid = ?
               AND a.advising_session_id = b.advising_session_id
-              AND a.term_id = ?
-              AND a.is_draft = 0 ", $this->student_id, $term_id);
+              AND a.term_code = ?
+              AND a.is_draft = 0 ", $this->student_cwid, $term_code);
       while ($cur = $this->db->db_fetch_array($res))
       {
         $this->array_significant_courses[$cur["course_id"]] = true;
@@ -144,7 +144,7 @@ class Student extends stdClass
     // Now, look for any course which a substitution might have been
     // performed for...
     $res = $this->db->db_query("SELECT * FROM student_substitutions
-                    WHERE student_id = ? ", $this->student_id);
+                    WHERE student_cwid = ? ", $this->student_cwid);
     while ($cur = $this->db->db_fetch_array($res)) {
       $this->array_significant_courses[$cur["required_course_id"]] = true;
     }
@@ -169,8 +169,8 @@ class Student extends stdClass
     // student.
     $res = $this->db->db_query("SELECT settings FROM student_settings
                   WHERE
-                  student_id = ?
-                  ", $this->student_id);
+                  student_cwid = ?
+                  ", $this->student_cwid);
     $cur = $this->db->db_fetch_array($res);
 
     if ($cur) {
@@ -184,9 +184,9 @@ class Student extends stdClass
   function load_transfer_eqvs_unassigned()
   {
     $res = $this->db->db_query("SELECT `id`, transfer_course_id FROM student_unassign_transfer_eqv
-                  WHERE student_id = ?
+                  WHERE student_cwid = ?
                   AND delete_flag=0
-                  ORDER BY id ", $this->student_id);
+                  ORDER BY id ", $this->student_cwid);
     while($cur = $this->db->db_fetch_array($res))
     {
       $new_course = new Course();
@@ -231,12 +231,12 @@ class Student extends stdClass
     // or the bare degree plan.
     $res = db_query("SELECT * FROM student_unassign_group
                      WHERE
-                      student_id = ?
-                      AND delete_flag='0' ", $this->student_id);
+                      student_cwid = ?
+                      AND delete_flag='0' ", $this->student_cwid);
     while($cur = db_fetch_array($res))
     {
 
-      if ($taken_course = $this->list_courses_taken->find_specific_course($cur['course_id'], $cur['term_id'], (bool) $cur['transfer_flag'], TRUE, NULL, $cur['degree_id']))
+      if ($taken_course = $this->list_courses_taken->find_specific_course($cur['course_id'], $cur['term_code'], (bool) $cur['transfer_flag'], TRUE, NULL, $cur['degree_id']))
       {
         // Add the group_id to this courses' list of unassigned groups.
         $new_group = new Group();
@@ -266,9 +266,9 @@ class Student extends stdClass
     $old_row = "";
 
     $res = db_query("SELECT * FROM student_tests
-                     WHERE student_id = ?
+                     WHERE student_cwid = ?
                      AND school_id = ?
-                     ORDER BY date_taken DESC, test_id, category_id ", $this->student_id, $this->school_id);
+                     ORDER BY date_taken DESC, test_id, category_id ", $this->student_cwid, $this->school_id);
     while($cur = db_fetch_array($res)) {
 
       $c++;
@@ -339,27 +339,27 @@ class Student extends stdClass
 
     $res = $this->db->db_query("SELECT * FROM
             student_substitutions
-            WHERE student_id = ?
-            AND delete_flag='0' ", $this->student_id);
+            WHERE student_cwid = ?
+            AND delete_flag='0' ", $this->student_cwid);
     while($cur = $this->db->db_fetch_array($res))
     {
 
       $sub_id = $cur["id"];
       $sub_course_id = $cur["sub_course_id"];
-      $sub_term_id = $cur["sub_term_id"];
+      $sub_term_code = $cur["sub_term_code"];
       $sub_bool_transfer = (bool) $cur["sub_transfer_flag"];
       $sub_hours = $cur["sub_hours"] * 1;
       $sub_remarks = trim($cur["sub_remarks"]);
-      $faculty_id = $cur["faculty_id"];
+      $faculty_cwid = $cur["faculty_cwid"];
       $req_by_degree_id = $cur["required_degree_id"];
       $db_required_degree_id = $req_by_degree_id;
       $db_required_group_id = $cur["required_group_id"];
 
-      if (strstr($sub_term_id, "9999"))
+      if (strstr($sub_term_code, "9999"))
       {
         // was an unknown semester.  Let's set it lower so
         // it doesn't screw up my sorting.
-        $sub_term_id = Course::COURSE_UNKNOWN_TERM_ID;
+        $sub_term_code = Course::COURSE_UNKNOWN_TERM_CODE;
       }
 
 
@@ -368,7 +368,7 @@ class Student extends stdClass
       // has taken.  If the subHours is less than the hours_awarded for the
       // particular course, it means the course has been split up!
 
-      if($taken_course = $this->list_courses_taken->find_specific_course($sub_course_id, $sub_term_id, $sub_bool_transfer, true, null, $req_by_degree_id))
+      if($taken_course = $this->list_courses_taken->find_specific_course($sub_course_id, $sub_term_code, $sub_bool_transfer, true, null, $req_by_degree_id))
       {
 
         // If this takenCourse is a transfer credit, then we want to remove
@@ -482,7 +482,7 @@ class Student extends stdClass
 
 
         $substitution->remarks = $sub_remarks;
-        $substitution->faculty_id = $faculty_id;
+        $substitution->faculty_cwid = $faculty_cwid;
         $substitution->db_substitution_id = $sub_id;
         $substitution->assigned_to_degree_id = $req_by_degree_id;
         $substitution->db_required_degree_id = $req_by_degree_id;
@@ -507,27 +507,27 @@ class Student extends stdClass
   function load_student_data() {
 
     $cur = null;
-    if (isset($GLOBALS['load_student_data'][$this->student_id])) {
-      $cur = $GLOBALS['load_student_data'][$this->student_id];
+    if (isset($GLOBALS['load_student_data'][$this->student_cwid])) {
+      $cur = $GLOBALS['load_student_data'][$this->student_cwid];
     }
     else {
-      $res = $this->db->db_query("SELECT * FROM students WHERE cwid = ? ", array($this->student_id));
+      $res = $this->db->db_query("SELECT * FROM students WHERE cwid = ? ", array($this->student_cwid));
       $cur = $this->db->db_fetch_array($res);
-      $GLOBALS['load_student_data'][$this->student_id] = $cur;
+      $GLOBALS['load_student_data'][$this->student_cwid] = $cur;
     }
 
     if ($cur) {
       $this->is_active = intval($cur['is_active']);
       $this->cumulative_hours = $cur['cumulative_hours'];
-      $this->school_id = $this->db->get_school_id_for_student_id($this->student_id);
+      $this->school_id = $this->db->get_school_id_for_student_cwid($this->student_cwid);
       $this->gpa = $cur['gpa'];
       $this->db_rank = $cur['rank_code'];
       $this->catalog_year = $cur['catalog_year'];
       $this->rank = $this->get_rank_description($this->db_rank);
-      $this->name = $this->db->get_student_name($this->student_id);
+      $this->name = $this->db->get_student_name($this->student_cwid);
     }
 
-    $this->major_code_array = fp_get_student_majors($this->student_id, FALSE);
+    $this->major_code_array = fp_get_student_majors($this->student_cwid, FALSE);
     $this->major_code_csv = '';
     foreach ($this->major_code_array as $k => $v) {
       $this->major_code_csv .= $k . ',';
@@ -663,8 +663,8 @@ class Student extends stdClass
     // contains SQL queries to fully create the list_courses_taken.
     $res = $this->db->db_query("SELECT *  FROM student_courses
                                WHERE
-                                student_id = ?
-                                ", $this->student_id);
+                                student_cwid = ?
+                                ", $this->student_cwid);
 
     while($cur = $this->db->db_fetch_array($res)) {
 
@@ -678,7 +678,7 @@ class Student extends stdClass
       }
 
       // Are these grades (terms) not released yet?
-      if (in_array($cur["term_id"], $not_released_grades_terms)) {
+      if (in_array($cur["term_code"], $not_released_grades_terms)) {
         $cur["grade"] = "";
       }
 
@@ -694,12 +694,12 @@ class Student extends stdClass
       $new_course->course_num = $cur["course_num"];
       $new_course->db_grade = $cur["grade"];
       $new_course->grade = fp_translate_numeric_grade($cur['grade'], $this->school_id);
-      $new_course->term_id = $cur["term_id"];
+      $new_course->term_code = $cur["term_code"];
       $new_course->level_code = $cur["level_code"];
 
       // Is this grade supposed to be hidden from students (and this user is probably
       // a student)
-      if (in_array($new_course->term_id, $this->array_hide_grades_terms)
+      if (in_array($new_course->term_code, $this->array_hide_grades_terms)
         && !user_has_permission("can_advise_students"))
       {
         $new_course->bool_hide_grade = true;
@@ -739,7 +739,7 @@ class Student extends stdClass
                         FROM student_transfer_courses a,
                              transfer_courses b
                         WHERE a.transfer_course_id = b.transfer_course_id
-                        AND a.student_id = ?", $this->student_id);
+                        AND a.student_cwid = ?", $this->student_cwid);
 
     while($cur = $this->db->db_fetch_array($res))
     {
@@ -799,13 +799,13 @@ class Student extends stdClass
       $t_course->bool_taken = true;
 
 
-      $new_course->term_id = $cur['term_id'];
-      if (strstr(fp_trim(@$new_course->term_id), "9999")) {
+      $new_course->term_code = $cur['term_code'];
+      if (strstr(fp_trim(@$new_course->term_code), "9999")) {
         // was an unknown semester.  Let's set it lower so
         // it doesn't screw up my sorting.
-        $new_course->term_id = Course::COURSE_UNKNOWN_TERM_ID;
+        $new_course->term_code = Course::COURSE_UNKNOWN_TERM_CODE;
       }
-      $t_course->term_id = $new_course->term_id;
+      $t_course->term_code = $new_course->term_code;
       $new_course->display_status = "completed";
 
       $this->list_courses_taken->add($new_course);
@@ -828,8 +828,8 @@ class Student extends stdClass
     $rtn = FALSE;
 
     // To help speed things up, let's see if we have cached this course already.
-    if (isset($GLOBALS['fp_temp_cache_' . $this->student_id][$this->school_id]['best_grade_for_course'][$course->course_id])) {
-      return $GLOBALS['fp_temp_cache_' . $this->student_id][$this->school_id]['best_grade_for_course'][$course->course_id];
+    if (isset($GLOBALS['fp_temp_cache_' . $this->student_cwid][$this->school_id]['best_grade_for_course'][$course->course_id])) {
+      return $GLOBALS['fp_temp_cache_' . $this->student_cwid][$this->school_id]['best_grade_for_course'][$course->course_id];
     }
 
     $c = $this->list_courses_taken->find_best_grade_match($course);
@@ -839,7 +839,7 @@ class Student extends stdClass
     }
 
     // Set into our cache
-    $GLOBALS['fp_temp_cache_' . $this->student_id][$this->school_id]['best_grade_for_course'][$course->course_id] = $rtn;
+    $GLOBALS['fp_temp_cache_' . $this->student_cwid][$this->school_id]['best_grade_for_course'][$course->course_id] = $rtn;
 
 
     return $rtn;
@@ -855,7 +855,7 @@ class Student extends stdClass
    * Find a transfer eqv for this student, for this course in question.
    *
    */
-  function get_transfer_course_eqv($transfer_course_id, $bool_ignore_unassigned = false, $require_valid_term_id = "", $require_hours = -1)
+  function get_transfer_course_eqv($transfer_course_id, $bool_ignore_unassigned = false, $require_valid_term_code = "", $require_hours = -1)
   {
 
     // First, make sure that this transfer course hasn't
@@ -872,10 +872,10 @@ class Student extends stdClass
     $require_hours = floatval($require_hours);
 
     $valid_term_line = "";
-    if ($require_valid_term_id != "") {
+    if ($require_valid_term_code != "") {
       // We are requesting eqv's only from a particular valid term, so, amend
       // the query.
-      $valid_term_line = "AND valid_term_id = $require_valid_term_id ";
+      $valid_term_line = "AND valid_term_code = $require_valid_term_code ";
     }
 
 
@@ -883,9 +883,9 @@ class Student extends stdClass
     $res = $this->db->db_query("
                         SELECT local_course_id FROM transfer_eqv_per_student
                         WHERE transfer_course_id = ?
-                        AND student_id = ?
-                        AND broken_id = 0
-                        $valid_term_line  ", $transfer_course_id, $this->student_id);
+                        AND student_cwid = ?
+                        AND broken_code = 0
+                        $valid_term_line  ", $transfer_course_id, $this->student_cwid);
 
     if ($cur = $this->db->db_fetch_array($res)) {
       $local_course_id = $cur['local_course_id'];

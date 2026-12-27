@@ -509,10 +509,10 @@ table td.actions {
 
 ___forms{}
 
-.calendar-faculty_id {
+.calendar-faculty_cwid {
   font-size: 1.2em;
 }
-.calendar-faculty_id label {
+.calendar-faculty_cwid label {
   display: inline-block;
   margin-right: 20px; 
 }

@@ -1,4 +1,4 @@
 name = Comments
 description = This module lets you save advising comments for a student.
-core = 7.x
+core = 8.x
 requires = advise 

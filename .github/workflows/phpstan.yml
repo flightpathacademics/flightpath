@@ -3,10 +3,10 @@ name: PHPStan
 on:
   push:
     branches:
-      - flightpath-7.x
+      - flightpath-8.x
   pull_request:
     branches:
-      - flightpath-7.x
+      - flightpath-8.x
 
 permissions:
   contents: read

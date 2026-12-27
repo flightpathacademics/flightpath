@@ -315,7 +315,7 @@ function user_edit_user_attributes_form() {
 
   $form = array();
 
-  $user_id = intval($_REQUEST['user_id']);
+  $uid = intval($_REQUEST['uid']);
   $student_cwid = @strip_tags($_REQUEST["student_cwid"]);  // now getting it from argument
   $faculty_cwid = @strip_tags($_REQUEST["faculty_cwid"]);  // now getting it from argument
   $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
@@ -324,14 +324,14 @@ function user_edit_user_attributes_form() {
 
   $attributes = user_get_registered_attributes();
 
-  $account = fp_load_user($user_id);
+  $account = fp_load_user($uid);
 
   fp_set_title(t("Edit User Attributes @name", array("@name" => "$account->f_name $account->l_name ($account->cwid)")));
 
 
-  $form['user_id'] = array(
+  $form['uid'] = array(
     'type' => 'hidden',
-    'value' => $user_id,
+    'value' => $uid,
   );
 
   // Set up sub tabs.
@@ -349,7 +349,7 @@ function user_edit_user_attributes_form() {
 
     $tab_array[2]["title"] = t("Edit User Attributes");
     $tab_array[2]["active"] = TRUE;
-    $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=" . urlencode($user_type) . "&student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
+    $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "uid=$uid&user_type=" . urlencode($user_type) . "&student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
   }
   else if ($faculty_cwid != '') {
 
@@ -364,12 +364,12 @@ function user_edit_user_attributes_form() {
 
     $tab_array[2]["title"] = t("Edit User Attributes");
     $tab_array[2]["active"] = TRUE;
-    $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=" . urlencode($user_type) . "&faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
+    $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "uid=$uid&user_type=" . urlencode($user_type) . "&faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
 
   }
   fp_set_page_sub_tabs($tab_array);
 
-  if (!user_may_edit_user_in_school($user_id)) {
+  if (!user_may_edit_user_in_school($uid)) {
     $form["mark_no_access"] = array(
       "value" => "<p>" . t("You may not edit this account.  It belongs to a school you do not manage users for.") . "</p>",
     );
@@ -426,7 +426,7 @@ function user_edit_user_attributes_form() {
 
         // Set the value properly...
         if ($field_details['type'] != 'cfieldset') {
-          $value = user_get_attribute($user_id, $field_name, '');
+          $value = user_get_attribute($uid, $field_name, '');
           $form[$field_name]['value'] = $value;
           // If this is a datetime-local field, then the value needs to be adjusted for it to work correctly. (it was stored as UTC in database)
           if ($form[$field_name]['type'] == 'datetime-local') {
@@ -446,7 +446,7 @@ function user_edit_user_attributes_form() {
           // If this is a fieldset, then we need to assign values to its ELEMENTS.  If not empty, then OPEN the cfieldset!
           foreach ($form[$field_name]['elements'] as $c => $efields) {
             foreach ($efields as $efield_name => $efield_details) {
-              $value = user_get_attribute($user_id, $field_name, '');
+              $value = user_get_attribute($uid, $field_name, '');
               $efield_details['value'] = $value;
               // If this is a datetime-local field, then the value needs to be adjusted for it to work correctly.
               if ($efield_details['type'] == 'datetime-local') {
@@ -476,7 +476,7 @@ function user_edit_user_attributes_form() {
       else if (user_has_permission("view_attribute_$name")) {
         // We may only view
 
-        $value = user_get_attribute($user_id, $field_name, '');
+        $value = user_get_attribute($uid, $field_name, '');
         $display_value = filter_markup($value, 'plain');
 
         // Is there any special way this value is meant to be displayed?
@@ -543,10 +543,10 @@ function user_edit_user_attributes_form_submit($form, $form_state) {
   }
 
   $values = $form_state['values'];
-  $user_id = intval($values['user_id']);
+  $uid = intval($values['uid']);
 
-  // The user_id is a hidden field, so check it again.
-  if (!user_may_edit_user_in_school($user_id)) {
+  // The uid is a hidden field, so check it again.
+  if (!user_may_edit_user_in_school($uid)) {
     fp_add_message(t("You may not edit this account.  It belongs to a school you do not manage users for."), "error");
     return;
   }
@@ -567,7 +567,7 @@ function user_edit_user_attributes_form_submit($form, $form_state) {
       $fieldname = $name . "__" . $attr_key;
       if (user_has_permission("edit_attribute_" . $name)) {
         $val = @trim($values[$fieldname]);
-        user_set_attribute($user_id, $fieldname, $val);
+        user_set_attribute($uid, $fieldname, $val);
       };
 
     }
@@ -593,9 +593,9 @@ function user_edit_user_attributes_form_submit($form, $form_state) {
  * We want to see if any modules have registered attributes which are visible or editible in the student profile box.
  */
 function user_alter_student_profile_items($bool_mini, &$extra_profile_items, $bool_balance = TRUE, $alt_section = "") {
-  global $current_student_id;
+  global $current_student_cwid;
 
-  $user_id = db_get_user_id_from_cwid($current_student_id, 'student');
+  $uid = db_get_uid_from_cwid($current_student_cwid, 'student');
 
   $attributes = user_get_registered_attributes();
   if (count($attributes) === 0) return;  // nothing to do.
@@ -618,7 +618,7 @@ function user_alter_student_profile_items($bool_mini, &$extra_profile_items, $bo
 
 
     foreach ($definition['display'] as $attr_key => $details) {
-      $value = user_get_attribute($user_id, $attr . "__" . $attr_key, '');
+      $value = user_get_attribute($uid, $attr . "__" . $attr_key, '');
       $display_value = filter_markup($value, 'plain');
 
       // Is there any special way this value is meant to be displayed?
@@ -648,7 +648,7 @@ function user_alter_student_profile_items($bool_mini, &$extra_profile_items, $bo
       $bool_added_edit = FALSE;
 
       $edit_link = "";
-      $url = fp_url("user/$user_id/edit-attribute/$attr", "window_mode=popup");
+      $url = fp_url("user/$uid/edit-attribute/$attr", "window_mode=popup");
       $title = t("Edit ") . $definition['title'];
       $title = htmlentities($title, ENT_QUOTES);
       if (user_has_permission("edit_attribute_$attr")) {
@@ -758,24 +758,24 @@ function user_get_registered_attributes() {
  * with the account: a student's attributes may be edited by anyone who may access that student,
  * any other account's only by a user with manage_users.  User 1 may only be edited by user 1.
  *
- * @param int|string $user_id
+ * @param int|string $uid
  *   The id of the user whose attribute would be edited (from the URL).
  * @param string $attribute_name
  *   The registered attribute's machine name (from the URL).
  *
  * @return bool
  */
-function user_can_edit_attribute($user_id = 0, $attribute_name = "") {
+function user_can_edit_attribute($uid = 0, $attribute_name = "") {
   global $user;
 
   if (!user_has_permission("access_logged_in_content")) {
     return FALSE;
   }
 
-  if (!is_scalar($user_id) || !preg_match('/^[0-9]+$/', (string) $user_id) || intval($user_id) <= 0) {
+  if (!is_scalar($uid) || !preg_match('/^[0-9]+$/', (string) $uid) || intval($uid) <= 0) {
     return FALSE;
   }
-  $user_id = intval($user_id);
+  $uid = intval($uid);
 
   if (!is_string($attribute_name) || $attribute_name === "") {
     return FALSE;
@@ -789,12 +789,12 @@ function user_can_edit_attribute($user_id = 0, $attribute_name = "") {
     return FALSE;
   }
 
-  if ($user_id === 1 && intval($user->id) !== 1) {
+  if ($uid === 1 && intval($user->uid) !== 1) {
     return FALSE;
   }
 
-  $account = fp_load_user($user_id);
-  if (!$account || intval($account->id) !== $user_id) {
+  $account = fp_load_user($uid);
+  if (!$account || intval($account->uid) !== $uid) {
     return FALSE;
   }
 
@@ -816,23 +816,23 @@ function user_can_edit_attribute($user_id = 0, $attribute_name = "") {
  * attribute name from the URL.  They are kept as "value" elements, so the submit handler uses
  * these, never posted copies.
  *
- * @param int $user_id
+ * @param int $uid
  * @param string $attribute_name
  *
  * @return array
  */
-function user_edit_attribute_form($user_id = 0, $attribute_name = "") {
+function user_edit_attribute_form($uid = 0, $attribute_name = "") {
 
 
   $form = array();
 
-  $user_id = intval($user_id);
-  if ($user_id === 0) {
+  $uid = intval($uid);
+  if ($uid === 0) {
     fp_add_message(t("Could not find user."), 'error');
     return $form;
   }
 
-  $account = fp_load_user($user_id);
+  $account = fp_load_user($uid);
 
   if (isset($_GET['tabs']) && $_GET['tabs'] === 'false') { // the string "false", not FALSE
     fp_add_body_class('user-tabs-false');
@@ -872,9 +872,9 @@ function user_edit_attribute_form($user_id = 0, $attribute_name = "") {
     "value" => $name,
   );
 
-  $form["user_id"] = array(
+  $form["uid"] = array(
     "type" => "value",
-    "value" => $account->id,
+    "value" => $account->uid,
   );
 
 
@@ -927,7 +927,7 @@ function user_edit_attribute_form($user_id = 0, $attribute_name = "") {
 
       if ($field_details['type'] != 'cfieldset') {
 
-        $value = user_get_attribute($user_id, $field_name, '');
+        $value = user_get_attribute($uid, $field_name, '');
 
         $form[$field_name]['value'] = $value;
 
@@ -953,7 +953,7 @@ function user_edit_attribute_form($user_id = 0, $attribute_name = "") {
         foreach ($form[$field_name]['elements'] as $c => $efields) {
           foreach ($efields as $efield_name => $efield_details) {
 
-            $value = user_get_attribute($user_id, $field_name, '');
+            $value = user_get_attribute($uid, $field_name, '');
 
             $efield_details['value'] = $value;
 
@@ -997,7 +997,7 @@ function user_edit_attribute_form($user_id = 0, $attribute_name = "") {
   );
 
 
-  watchdog('user', "edit_attribute_form user_id:$user_id name:$name", array(), WATCHDOG_DEBUG);
+  watchdog('user', "edit_attribute_form uid:$uid name:$name", array(), WATCHDOG_DEBUG);
 
 
   return $form;
@@ -1018,18 +1018,18 @@ function user_edit_attribute_form_submit($form, $form_state) {
   $values = $form_state['values'];
   // Use the user id and attribute name from the form as it was rendered, and check access again.
   $name = (string) ($form['attribute_name']['value'] ?? '');
-  $user_id = intval($form['user_id']['value'] ?? 0);
+  $uid = intval($form['uid']['value'] ?? 0);
 
-  if (!user_can_edit_attribute($user_id, $name)) {
+  if (!user_can_edit_attribute($uid, $name)) {
     fp_add_message(t("You do not have permission to edit this attribute."), "error");
-    watchdog('user', "Refused attribute edit. user_id:$user_id name:$name", array(), WATCHDOG_ALERT);
+    watchdog('user', "Refused attribute edit. uid:$uid name:$name", array(), WATCHDOG_ALERT);
     return FALSE;
   }
 
   // Find and save the values from the form....
   foreach ($values as $key => $val) {
     if (strpos((string) $key, $name . "__") === 0) {
-      user_set_attribute($user_id, $key, $val);
+      user_set_attribute($uid, $key, $val);
     }
   }
 
@@ -1214,7 +1214,7 @@ function user_user_settings_form() {
 
 
   $options = array('email' => t("Email"));
-  $phone_number = user_get_attribute($user->id, 'mobile_phone', '');
+  $phone_number = user_get_attribute($user->uid, 'mobile_phone', '');
   if (variable_get('sms_project_id', '') != '' && $phone_number != "") {
     $options['txt'] = t("Text Message");
     $options['email_txt'] = t("Both email and text message");
@@ -1291,7 +1291,7 @@ function user_user_settings_form_validate($form, $form_state) {
 
 
     // Did we get the current password right?
-    $res = db_query("SELECT * FROM users WHERE user_id = ? ", $user->id);
+    $res = db_query("SELECT * FROM users WHERE uid = ? ", $user->uid);
 
     $cur = db_fetch_array($res);
 
@@ -1324,7 +1324,7 @@ function user_user_settings_form_submit($form, $form_state) {
   $default_notification_method = trim($form_state['values']['default_notification_method'] ?? '');
   $advisee_alert_send_email = $form_state['values']['advisee_alert_send_email'] ?? '';
 
-  $phone_number = user_get_attribute($user->id, 'mobile_phone', '');
+  $phone_number = user_get_attribute($user->uid, 'mobile_phone', '');
   $phone_number = engagements_convert_to_valid_phone_number($phone_number);
 
   $sms_opt_out = fp_trim(@$form_state['values']['sms_opt_out__' . $phone_number]);
@@ -1332,8 +1332,8 @@ function user_user_settings_form_submit($form, $form_state) {
   if ($sms_opt_out === 'yes' && $phone_number) {
 
     db_query("DELETE FROM sms_do_not_txt WHERE phone_number = ?", array($phone_number));
-    db_query("INSERT INTO sms_do_not_txt (user_id, cwid, phone_number, prev_notification_method, updated)
-                    VALUES (?, ?, ?, ?, ?)", array($user->id, $user->cwid, $phone_number, $default_notification_method, time()));
+    db_query("INSERT INTO sms_do_not_txt (uid, cwid, phone_number, prev_notification_method, updated)
+                    VALUES (?, ?, ?, ?, ?)", array($user->uid, $user->cwid, $phone_number, $default_notification_method, time()));
 
     $default_notification_method = 'email';
 
@@ -1356,21 +1356,21 @@ function user_user_settings_form_submit($form, $form_state) {
 
     db_query("UPDATE users
                 SET password = ?
-                WHERE user_id = ? ", array($new_pass, $user->id));
+                WHERE uid = ? ", array($new_pass, $user->uid));
     fp_add_message(t("Password has been updated successfully."));
-    watchdog("user_self_edit", "User with user_id @uid changed password", array("@uid" => $user->id));
+    watchdog("user_self_edit", "User with uid @uid changed password", array("@uid" => $user->uid));
   }
 
 
 
-  user_set_setting($user->id, "timezone", $timezone);
-  user_set_setting($user->id, "hide_charts", $hide_charts);
-  user_set_setting($user->id, "default_student_load_tab", $default_student_load_tab);
-  user_set_setting($user->id, "default_notification_method", $default_notification_method);
-  user_set_setting($user->id, "advisee_alert_send_email", $advisee_alert_send_email);
-  user_set_setting($user->id, "sms_opt_out__" . $phone_number, $sms_opt_out);
+  user_set_setting($user->uid, "timezone", $timezone);
+  user_set_setting($user->uid, "hide_charts", $hide_charts);
+  user_set_setting($user->uid, "default_student_load_tab", $default_student_load_tab);
+  user_set_setting($user->uid, "default_notification_method", $default_notification_method);
+  user_set_setting($user->uid, "advisee_alert_send_email", $advisee_alert_send_email);
+  user_set_setting($user->uid, "sms_opt_out__" . $phone_number, $sms_opt_out);
   if (user_has_permission('change_own_image')) {
-    user_set_setting($user->id, "image_url", $image_url);
+    user_set_setting($user->uid, "image_url", $image_url);
   }
 
 
@@ -1379,7 +1379,7 @@ function user_user_settings_form_submit($form, $form_state) {
   unset($values['new_password1']);
   unset($values['new_password2']);
   unset($values['current_password']);
-  watchdog("user_self_edit", "User with user_id @uid updated other values: @other", array("@uid" => $user->id, "@other" => ppm($values, TRUE)));
+  watchdog("user_self_edit", "User with uid @uid updated other values: @other", array("@uid" => $user->uid, "@other" => ppm($values, TRUE)));
 
 } // user_settings_form_submit
 
@@ -1388,8 +1388,8 @@ function user_user_settings_form_submit($form, $form_state) {
 /**
  * Very similar to variable_set
  */
-function user_set_setting($user_id, $name, $value) {
-  db_query("REPLACE INTO user_settings (user_id, name, value, updated) VALUES (?, ?, ?, ?)", array($user_id, $name, $value, time()));
+function user_set_setting($uid, $name, $value) {
+  db_query("REPLACE INTO user_settings (uid, name, value, updated) VALUES (?, ?, ?, ?)", array($uid, $name, $value, time()));
 }
 
 
@@ -1397,8 +1397,8 @@ function user_set_setting($user_id, $name, $value) {
 /**
  * Very similar to variable_get
  */
-function user_get_setting($user_id, $name, $default_value = "") {
-  $val = db_result(db_query("SELECT value FROM user_settings WHERE user_id = ? AND name = ?", array($user_id, $name)));
+function user_get_setting($uid, $name, $default_value = "") {
+  $val = db_result(db_query("SELECT value FROM user_settings WHERE uid = ? AND name = ?", array($uid, $name)));
 
   if (!$val) {
     $val = $default_value;
@@ -1413,8 +1413,8 @@ function user_get_setting($user_id, $name, $default_value = "") {
 /**
  * Very similar to variable_set
  */
-function user_set_attribute($user_id, $name, $value) {
-  db_query("REPLACE INTO user_attributes (user_id, name, value, updated) VALUES (?, ?, ?, ?)", array($user_id, $name, $value, time()));
+function user_set_attribute($uid, $name, $value) {
+  db_query("REPLACE INTO user_attributes (uid, name, value, updated) VALUES (?, ?, ?, ?)", array($uid, $name, $value, time()));
 }
 
 
@@ -1422,8 +1422,8 @@ function user_set_attribute($user_id, $name, $value) {
 /**
  * Very similar to variable_get
  */
-function user_get_attribute($user_id, $name, $default_value = "") {
-  $val = db_result(db_query("SELECT value FROM user_attributes WHERE user_id = ? AND name = ?", array($user_id, $name)));
+function user_get_attribute($uid, $name, $default_value = "") {
+  $val = db_result(db_query("SELECT value FROM user_attributes WHERE uid = ? AND name = ?", array($uid, $name)));
 
   if (!$val) {
     $val = $default_value;
@@ -1438,9 +1438,8 @@ function user_get_attribute($user_id, $name, $default_value = "") {
 /**
  * Returns TRUE if the user_tokens table exists.
  *
- * The table is created by the system module's schema 10 update.  Until an administrator
- * runs the database updates, the user_token_*() functions do nothing, instead of
- * causing database errors.
+ * The table is created when FlightPath is installed.  If it is missing, the user_token_*()
+ * functions do nothing, instead of causing database errors.
  *
  * @return bool
  *   TRUE if the table exists.
@@ -1478,7 +1477,7 @@ function user_token_hash($token) {
 /**
  * Creates a random token for a user and stores its hash in the user_tokens table.
  *
- * @param int $user_id
+ * @param int $uid
  *   The user the token belongs to.
  * @param string $type
  *   What the token is for, such as "mfa_device".  At most 32 characters.
@@ -1491,7 +1490,7 @@ function user_token_hash($token) {
  *   The 64-character token, or FALSE if the user_tokens table does not exist yet.
  *   Only its hash is stored, so this is the only time the token is available.
  */
-function user_token_create($user_id, $type, $lifetime, $data = array()) {
+function user_token_create($uid, $type, $lifetime, $data = array()) {
   if (!user_token_table_is_ready()) {
     return FALSE;
   }
@@ -1499,8 +1498,8 @@ function user_token_create($user_id, $type, $lifetime, $data = array()) {
   $token = bin2hex(random_bytes(32));
   $now = time();
 
-  db_query("INSERT INTO user_tokens (token_hash, user_id, type, created, expires, data)
-            VALUES (?, ?, ?, ?, ?, ?)", array(user_token_hash($token), intval($user_id), $type, $now, $now + intval($lifetime), json_encode($data)));
+  db_query("INSERT INTO user_tokens (token_hash, uid, type, created, expires, data)
+            VALUES (?, ?, ?, ?, ?, ?)", array(user_token_hash($token), intval($uid), $type, $now, $now + intval($lifetime), json_encode($data)));
 
   return $token;
 }
@@ -1563,12 +1562,12 @@ function user_token_delete($token, $type) {
 /**
  * Returns the name of the variable which holds when a user's login block ends.
  *
- * @param int $user_id
+ * @param int $uid
  *
  * @return string
  */
-function user_flood_block_variable_name($user_id) {
-  return "user_flood_block_login_" . intval($user_id) . "_until";
+function user_flood_block_variable_name($uid) {
+  return "user_flood_block_login_" . intval($uid) . "_until";
 }
 
 
@@ -1578,12 +1577,12 @@ function user_flood_block_variable_name($user_id) {
  *
  * Its value is array("count" => failures so far, "last" => timestamp of the latest failure).
  *
- * @param int $user_id
+ * @param int $uid
  *
  * @return string
  */
-function user_flood_failures_variable_name($user_id) {
-  return "user_flood_failed_logins_" . intval($user_id);
+function user_flood_failures_variable_name($uid) {
+  return "user_flood_failed_logins_" . intval($uid);
 }
 
 
@@ -1594,18 +1593,18 @@ function user_flood_failures_variable_name($user_id) {
  * Otherwise, many guesses sent at the same moment could all be checked before any of them is counted.
  * The lock lasts until user_flood_unlock(), or until the page request ends.
  *
- * @param int $user_id
+ * @param int $uid
  *
  * @return bool
  *   FALSE if we waited, but never got our turn.
  */
-function user_flood_lock($user_id) {
-  $user_id = intval($user_id);
-  if ($user_id <= 0) {
+function user_flood_lock($uid) {
+  $uid = intval($uid);
+  if ($uid <= 0) {
     return TRUE;
   }
 
-  $got_lock = db_result(db_query("SELECT GET_LOCK(CONCAT('fp_flood_', MD5(CONCAT(DATABASE(), '_', ?))), 10)", array($user_id)));
+  $got_lock = db_result(db_query("SELECT GET_LOCK(CONCAT('fp_flood_', MD5(CONCAT(DATABASE(), '_', ?))), 10)", array($uid)));
 
   // While we waited, another login attempt may have changed the counts.  So, forget what variable_get() remembers
   // from earlier in this page request, to make it look in the database again.
@@ -1625,17 +1624,17 @@ function user_flood_lock($user_id) {
 /**
  * Lets the next login attempt for an account have its turn.  See user_flood_lock().
  *
- * @param int $user_id
+ * @param int $uid
  */
-function user_flood_unlock($user_id) {
-  $user_id = intval($user_id);
-  if ($user_id <= 0) {
+function user_flood_unlock($uid) {
+  $uid = intval($uid);
+  if ($uid <= 0) {
     return;
   }
 
   // A lock must be released as many times as we asked for it.
   for ($t = 0; $t < 10; $t++) {
-    $released = db_result(db_query("SELECT RELEASE_LOCK(CONCAT('fp_flood_', MD5(CONCAT(DATABASE(), '_', ?))))", array($user_id)));
+    $released = db_result(db_query("SELECT RELEASE_LOCK(CONCAT('fp_flood_', MD5(CONCAT(DATABASE(), '_', ?))))", array($uid)));
     if (intval($released) !== 1) {
       break;
     }
@@ -1651,25 +1650,25 @@ function user_flood_unlock($user_id) {
  * If this returns TRUE, other login attempts for the account wait until this one is finished: that is,
  * until user_flood_login_register_failure(), user_flood_clear(), or the end of the page request.
  *
- * @param int $user_id
+ * @param int $uid
  *
  * @return bool
  */
-function user_flood_login_begin($user_id) {
-  $user_id = intval($user_id);
-  if ($user_id <= 0) {
+function user_flood_login_begin($uid) {
+  $uid = intval($uid);
+  if ($uid <= 0) {
     return TRUE;
   }
 
-  if (!user_flood_lock($user_id)) {
+  if (!user_flood_lock($uid)) {
     // So many attempts are waiting that we never got our turn.
     return FALSE;
   }
 
   // Is the account blocked right now, because of too many failed logins?
-  $until = intval(variable_get(user_flood_block_variable_name($user_id), 0));
+  $until = intval(variable_get(user_flood_block_variable_name($uid), 0));
   if ($until > time()) {
-    user_flood_unlock($user_id);
+    user_flood_unlock($uid);
     return FALSE;
   }
 
@@ -1687,23 +1686,23 @@ function user_flood_login_begin($user_id) {
  * A successful login or a password reset clears both (user_flood_clear()), and user_cron()
  * deletes them once they have expired.
  *
- * @param int $user_id
- *   The id (users.user_id) of the account someone failed to log in to.
+ * @param int $uid
+ *   The id (users.uid) of the account someone failed to log in to.
  *
  * @return bool
  *   TRUE if the account is now blocked.
  */
-function user_flood_login_register_failure($user_id) {
-  $user_id = intval($user_id);
-  if ($user_id <= 0) {
+function user_flood_login_register_failure($uid) {
+  $uid = intval($uid);
+  if ($uid <= 0) {
     return FALSE;
   }
 
   // Only one failure may be counted at a time, or some would be missed.
-  user_flood_lock($user_id);
+  user_flood_lock($uid);
 
   $now = time();
-  $name = user_flood_failures_variable_name($user_id);
+  $name = user_flood_failures_variable_name($uid);
   $failures = variable_get($name, array());
   if (!is_array($failures) || intval($failures["last"] ?? 0) < $now - USER_FLOOD_LOGIN_FAILURE_WINDOW) {
     $failures = array("count" => 0, "last" => 0);
@@ -1713,15 +1712,15 @@ function user_flood_login_register_failure($user_id) {
   $failures["last"] = $now;
 
   if ($failures["count"] >= USER_FLOOD_LOGIN_MAX_FAILURES) {
-    variable_set(user_flood_block_variable_name($user_id), $now + USER_FLOOD_LOGIN_BLOCK_SECONDS);
+    variable_set(user_flood_block_variable_name($uid), $now + USER_FLOOD_LOGIN_BLOCK_SECONDS);
     variable_delete($name);
-    user_flood_unlock($user_id);
-    watchdog("login", "Too many failed logins for user_id @uid.  Logins are blocked for @sec seconds.", array("@uid" => $user_id, "@sec" => USER_FLOOD_LOGIN_BLOCK_SECONDS), WATCHDOG_ALERT);
+    user_flood_unlock($uid);
+    watchdog("login", "Too many failed logins for uid @uid.  Logins are blocked for @sec seconds.", array("@uid" => $uid, "@sec" => USER_FLOOD_LOGIN_BLOCK_SECONDS), WATCHDOG_ALERT);
     return TRUE;
   }
 
   variable_set($name, $failures);
-  user_flood_unlock($user_id);
+  user_flood_unlock($uid);
 
   return FALSE;
 }
@@ -1733,17 +1732,17 @@ function user_flood_login_register_failure($user_id) {
  *
  * Called after a successful login and when the user resets their password.
  *
- * @param int $user_id
+ * @param int $uid
  */
-function user_flood_clear($user_id) {
-  $user_id = intval($user_id);
-  if ($user_id <= 0) {
+function user_flood_clear($uid) {
+  $uid = intval($uid);
+  if ($uid <= 0) {
     return;
   }
 
-  variable_delete(user_flood_block_variable_name($user_id));
-  variable_delete(user_flood_failures_variable_name($user_id));
-  user_flood_unlock($user_id);
+  variable_delete(user_flood_block_variable_name($uid));
+  variable_delete(user_flood_failures_variable_name($uid));
+  user_flood_unlock($uid);
 }
 
 
@@ -1756,7 +1755,7 @@ function user_flood_clear($user_id) {
  * The times are kept in the variable user_flood_event_EVENT_USERID, as array("times" => array of timestamps,
  * "expires" => when all of them can be forgotten).  Delete it to start the count again.
  *
- * @param int $user_id
+ * @param int $uid
  * @param string $event
  *   Lowercase letters and underscores only, or user_cron() will not clean up after it.  Ex: "mfa_code"
  * @param int $max
@@ -1769,14 +1768,14 @@ function user_flood_clear($user_id) {
  * @return bool
  *   FALSE if it has already happened too many times.
  */
-function user_flood_allow_event($user_id, $event, $max, $seconds, $bool_count_it = TRUE) {
-  $user_id = intval($user_id);
-  if ($user_id <= 0 || !user_flood_lock($user_id)) {
+function user_flood_allow_event($uid, $event, $max, $seconds, $bool_count_it = TRUE) {
+  $uid = intval($uid);
+  if ($uid <= 0 || !user_flood_lock($uid)) {
     return FALSE;
   }
 
   // Find the times which are recent enough to still count.
-  $name = "user_flood_event_" . $event . "_" . $user_id;
+  $name = "user_flood_event_" . $event . "_" . $uid;
   $times = array();
   $saved = variable_get($name, array());
   if (is_array($saved) && isset($saved["times"]) && is_array($saved["times"])) {
@@ -1793,7 +1792,7 @@ function user_flood_allow_event($user_id, $event, $max, $seconds, $bool_count_it
     variable_set($name, array("times" => $times, "expires" => time() + intval($seconds)));
   }
 
-  user_flood_unlock($user_id);
+  user_flood_unlock($uid);
 
   return $bool_allowed;
 }
@@ -1912,7 +1911,7 @@ function user_perm() {
     "can_edit_permissions" => array(
       "title" => t("Edit permissions"),
       "description" => t("The user may assign permissions to different roles in the system."),
-      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
+      "admin_restricted" => TRUE, // means only appears for admin (uid == 1)
     ),
     "manage_users" => array(
       "title" => t("Manage users"),
@@ -1922,7 +1921,7 @@ function user_perm() {
     "delete_users" => array(
       "title" => t("Delete users"),
       "description" => t("This is a powerful permission!  It allows the user delete users from the system."),
-      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
+      "admin_restricted" => TRUE, // means only appears for admin (uid == 1)
     ),
     "change_own_password" => array(
       "title" => t("Change own password?"),
@@ -2036,8 +2035,8 @@ function user_permissions_form() {
       $extra_desc = "";
       $attributes = array();
 
-      if (isset($perm_details['admin_restricted']) && intval($perm_details['admin_restricted']) === 1 && intval($user->id) !== 1) {
-        // This permission is restricted to admin only.  Meaning only user_id 1 is allowed to grant it.
+      if (isset($perm_details['admin_restricted']) && intval($perm_details['admin_restricted']) === 1 && intval($user->uid) !== 1) {
+        // This permission is restricted to admin only.  Meaning only uid 1 is allowed to grant it.
         $extra_desc = "<div class='restricted-permissions'>" . t("Sorry, you cannot access this permission.") . "</div>";
         $attributes['disabled'] = 'disabled';
       }
@@ -2155,7 +2154,7 @@ function user_permissions_form_submit($form, $form_submit) {
   }
 
   // Only user 1 may grant or remove admin_restricted permissions.
-  $bool_is_admin = (intval($user->id) === 1);
+  $bool_is_admin = (intval($user->uid) === 1);
 
   // The permissions to save, keyed by "rid___perm" so each is only saved once.
   $grants = array();
@@ -2361,7 +2360,7 @@ function user_edit_user_advisees_form() {
   $form = array();
 
   $faculty_cwid = strip_tags((string) $_REQUEST["faculty_cwid"]);
-  $user_id = db_get_user_id_from_cwid($faculty_cwid);
+  $uid = db_get_uid_from_cwid($faculty_cwid);
   $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
 
 
@@ -2382,7 +2381,7 @@ function user_edit_user_advisees_form() {
     if (@$def['settings']['user_type'] == 'faculty' || @$def['settings']['user_type'] == 'all') {
       $tab_array[2]["title"] = t("Edit User Attributes");
       $tab_array[2]["active"] = FALSE;
-      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=faculty&faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
+      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "uid=$uid&user_type=faculty&faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       break;
     }
   }
@@ -2407,7 +2406,7 @@ function user_edit_user_advisees_form() {
     return $form;
   }
 
-  if (!user_may_edit_user_in_school($user_id)) {
+  if (!user_may_edit_user_in_school($uid)) {
     $form["mark_no_access"] = array(
       "value" => "<p>" . t("You may not edit this account.  It belongs to a school you do not manage users for.") . "</p>",
     );
@@ -2416,9 +2415,9 @@ function user_edit_user_advisees_form() {
 
 
 
-  $form["user_id"] = array(
+  $form["uid"] = array(
     "type" => "hidden",
-    "value" => $user_id,
+    "value" => $uid,
   );
 
   $form["perform_action2"] = array(
@@ -2448,12 +2447,12 @@ function user_edit_user_advisees_form() {
   $contents = "";
   $db = get_global_database_handler();
   // begin by reading what's already there.
-  $res = db_query("SELECT * FROM advisor_student WHERE faculty_id = ? ", $faculty_cwid);
+  $res = db_query("SELECT * FROM advisor_student WHERE faculty_cwid = ? ", $faculty_cwid);
   while ($cur = db_fetch_array($res)) {
-    $contents .= trim($cur["student_id"]);
+    $contents .= trim($cur["student_cwid"]);
     // If this student exists, get their name and other info as well, to help with display.
-    $name = $db->get_student_name($cur["student_id"]);
-    $student_majors = $db->get_student_majors_from_db($cur["student_id"], TRUE);
+    $name = $db->get_student_name($cur["student_cwid"]);
+    $student_majors = $db->get_student_majors_from_db($cur["student_cwid"], TRUE);
     $majors = "";
     foreach ($student_majors as $code => $details) {
 
@@ -2513,7 +2512,7 @@ function user_edit_user_advisees_form_validate($form, $form_state) {
       // $line should now contain the CWID
 
       // Otherwise, check that it exists.
-      $uid = db_get_user_id_from_cwid($line, "student");
+      $uid = db_get_uid_from_cwid($line, "student");
       if ($uid < 2 || !$uid) {
         form_error("students", t("The CWID %cwid could not be found in the users table as a student.  Your data has NOT been saved.", array("%cwid" => $line)));
       }
@@ -2532,13 +2531,13 @@ function user_edit_user_advisees_form_submit($form, $form_state) {
   $faculty_cwid = trim($form_state["values"]["faculty_cwid"]);
 
   // The faculty_cwid is a hidden field, so check it again.
-  if (!user_may_edit_user_in_school(db_get_user_id_from_cwid($faculty_cwid))) {
+  if (!user_may_edit_user_in_school(db_get_uid_from_cwid($faculty_cwid))) {
     fp_add_message(t("You may not edit this account.  It belongs to a school you do not manage users for."), "error");
     return;
   }
 
   // Begin by clearing the table for this advisor.
-  db_query("DELETE FROM advisor_student WHERE faculty_id = ? ", $faculty_cwid);
+  db_query("DELETE FROM advisor_student WHERE faculty_cwid = ? ", $faculty_cwid);
 
   $students = trim($form_state["values"]["students"]);
   $lines = explode("\n", $students);
@@ -2548,7 +2547,7 @@ function user_edit_user_advisees_form_submit($form, $form_state) {
     if ($line == "") continue;
     // Okay, $line should now contain the CWID.
     // Insert into db.  (use REPLACE to prevent an error if data was entered twice)
-    db_query("REPLACE INTO advisor_student (faculty_id, student_id)
+    db_query("REPLACE INTO advisor_student (faculty_cwid, student_cwid)
               VALUES (?, ?) ", $faculty_cwid, $line);
 
   }
@@ -2576,8 +2575,8 @@ function user_edit_user_form() {
   $m = 0;
 
   $faculty_cwid = strip_tags($_REQUEST["faculty_cwid"]);
-  $user_id = db_get_user_id_from_cwid($faculty_cwid);
-  $school_id = db_get_school_id_for_user_id($user_id);
+  $uid = db_get_uid_from_cwid($faculty_cwid);
+  $school_id = db_get_school_id_for_uid($uid);
   $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
   $name = fp_get_faculty_name($faculty_cwid);
 
@@ -2601,14 +2600,14 @@ function user_edit_user_form() {
     if (@$def['settings']['user_type'] == 'faculty' || @$def['settings']['user_type'] == 'all') {
       $tab_array[2]["title"] = t("Edit User Attributes");
       $tab_array[2]["active"] = FALSE;
-      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "user_id=$user_id&user_type=faculty&faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
+      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-user/attributes", "uid=$uid&user_type=faculty&faculty_cwid=" . urlencode($faculty_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       break;
     }
   }
 
   fp_set_page_sub_tabs($tab_array);
 
-  if (!user_may_edit_user_account($user_id)) {
+  if (!user_may_edit_user_account($uid)) {
     $form["mark" . $m++] = array(
       "value" => "<p>" . t("You may not edit this account.  It either has more access than your own account, or belongs to a school you do not manage users for.") . "</p>",
     );
@@ -2616,16 +2615,16 @@ function user_edit_user_form() {
   }
 
 
-  $user_roles = system_get_roles_for_user($user_id);
+  $user_roles = system_get_roles_for_user($uid);
   //fpm($user_roles);
   $default_values = array();
   foreach ($user_roles as $rid => $val) {
     $default_values[$rid] = $rid;
   }
 
-  $form["user_id"] = array(
+  $form["uid"] = array(
     "type" => "hidden",
-    "value" => $user_id,
+    "value" => $uid,
   );
 
   $form["perform_action2"] = array(
@@ -2641,7 +2640,7 @@ function user_edit_user_form() {
   // Show a list of roles in the system which we may select from, and check the ones
   // all ready assigned to this user.
   if ($faculty_cwid != "new") {
-    // Not for new users, since we don't have a user_id for them yet.
+    // Not for new users, since we don't have a uid for them yet.
 
     $options = array();
     $other_roles = array();  // Roles which this user has, but which we may not change.
@@ -2822,13 +2821,13 @@ function user_edit_user_form() {
 
   // TXT lines (from the engagements module)
   if (module_enabled('engagements')) {
-    $user_id = intval($form['user_id']['value']);
+    $uid = intval($form['uid']['value']);
     $options = engagements_get_from_phones_for_fapi(TRUE);
     $mass_options = engagements_get_from_phones_for_fapi(TRUE, NULL, TRUE);
     $options += $mass_options;
 
-    $default_value = engagements_get_user_notify_sms_receipt_values($user_id);
-    if (count($options) > 0 && $user_id > 0) {
+    $default_value = engagements_get_user_notify_sms_receipt_values($uid);
+    if (count($options) > 0 && $uid > 0) {
 
       $form['receive_notifications_from_numbers'] = array(
         'type' => 'checkboxes',
@@ -2889,28 +2888,28 @@ function user_edit_user_form() {
  * For the same reason, an account with powerful permissions (for managing users or roles, or which
  * only user 1 may grant) may only be edited by someone who also has those permissions.
  *
- * @param int $target_user_id
- *   The user_id of the account being edited.
+ * @param int $target_uid
+ *   The uid of the account being edited.
  *
  * @return bool
  *   TRUE if the current user may edit it.
  */
-function user_may_edit_user_account($target_user_id) {
+function user_may_edit_user_account($target_uid) {
   global $user;
 
-  $target_user_id = intval($target_user_id);
+  $target_uid = intval($target_uid);
 
-  if (intval($user->id) === 1) return TRUE;
+  if (intval($user->uid) === 1) return TRUE;
 
-  if ($target_user_id === 1) {
+  if ($target_uid === 1) {
     return FALSE;
   }
 
-  if (!user_may_edit_user_in_school($target_user_id)) {
+  if (!user_may_edit_user_in_school($target_uid)) {
     return FALSE;
   }
 
-  if ($target_user_id > 0 && $target_user_id !== intval($user->id)) {
+  if ($target_uid > 0 && $target_uid !== intval($user->uid)) {
 
     // Find the permissions which would let someone take control of FlightPath, or of other users' accounts.
     // These are the ones for managing users and roles, plus any which only user 1 may give to a role
@@ -2931,7 +2930,7 @@ function user_may_edit_user_account($target_user_id) {
     }
 
     // If this account has any of them, then the current user must have the same ones.
-    foreach (system_get_roles_for_user($target_user_id) as $rid => $name) {
+    foreach (system_get_roles_for_user($target_uid) as $rid => $name) {
       foreach (fp_get_permissions_for_role($rid) as $perm) {
         if (isset($powerful[$perm]) && !user_has_permission($perm)) {
           return FALSE;
@@ -2949,19 +2948,19 @@ function user_may_edit_user_account($target_user_id) {
  *
  * This only makes a difference if the schools module is enabled.
  *
- * @param int $target_user_id
- *   The user_id of the account being edited.
+ * @param int $target_uid
+ *   The uid of the account being edited.
  *
  * @return bool
  */
-function user_may_edit_user_in_school($target_user_id) {
-  $target_user_id = intval($target_user_id);
+function user_may_edit_user_in_school($target_uid) {
+  $target_uid = intval($target_uid);
 
-  if ($target_user_id <= 0 || !module_enabled('schools') || !function_exists('schools_user_may_edit_data_for_school')) {
+  if ($target_uid <= 0 || !module_enabled('schools') || !function_exists('schools_user_may_edit_data_for_school')) {
     return TRUE;
   }
 
-  return schools_user_may_edit_data_for_school(db_get_school_id_for_user_id($target_user_id), 'user');
+  return schools_user_may_edit_data_for_school(db_get_school_id_for_uid($target_uid), 'user');
 }
 
 
@@ -2984,7 +2983,7 @@ function user_may_assign_role($rid) {
   // Everyone automatically has role 1 (anonymous) or 2 (authenticated), so they are never assigned.
   if ($rid <= 2) return FALSE;
 
-  if (intval($user->id) === 1) return TRUE;
+  if (intval($user->uid) === 1) return TRUE;
 
   foreach (fp_get_permissions_for_role($rid) as $perm) {
     if (!user_has_permission($perm)) {
@@ -2999,17 +2998,17 @@ function user_may_assign_role($rid) {
 /**
  * Saves the roles selected for a user, leaving alone any which the current user may not assign.
  *
- * @param int $target_user_id
- *   The user_id of the account being edited.
+ * @param int $target_uid
+ *   The uid of the account being edited.
  * @param array $selected_rids
  *   The ids of the roles which were selected on the form.
  */
-function user_save_selected_roles($target_user_id, $selected_rids) {
-  $target_user_id = intval($target_user_id);
-  if ($target_user_id <= 0) return;
+function user_save_selected_roles($target_uid, $selected_rids) {
+  $target_uid = intval($target_uid);
+  if ($target_uid <= 0) return;
 
   $selected_rids = is_array($selected_rids) ? array_map('intval', $selected_rids) : array();
-  $present_roles = system_get_roles_for_user($target_user_id);
+  $present_roles = system_get_roles_for_user($target_uid);
 
   // Read all of them first, as the database handle is used again in the loop.
   $rids = array();
@@ -3026,24 +3025,24 @@ function user_save_selected_roles($target_user_id, $selected_rids) {
     if ($bool_selected === $bool_present || !user_may_assign_role($rid)) continue;
 
     if ($bool_selected) {
-      db_query("INSERT INTO user_roles (user_id, rid) VALUES (?, ?)", array($target_user_id, $rid));
-      watchdog("user_edit", "Added role @rid to user @user_id", array("@user_id" => $target_user_id, "@rid" => $rid));
+      db_query("INSERT INTO user_roles (uid, rid) VALUES (?, ?)", array($target_uid, $rid));
+      watchdog("user_edit", "Added role @rid to user @uid", array("@uid" => $target_uid, "@rid" => $rid));
     }
     else {
-      db_query("DELETE FROM user_roles WHERE user_id = ? AND rid = ?", array($target_user_id, $rid));
-      watchdog("user_edit", "Removed role @rid from user @user_id", array("@user_id" => $target_user_id, "@rid" => $rid));
+      db_query("DELETE FROM user_roles WHERE uid = ? AND rid = ?", array($target_uid, $rid));
+      watchdog("user_edit", "Removed role @rid from user @uid", array("@uid" => $target_uid, "@rid" => $rid));
     }
   }
 
   // The user may have been loaded already, with their old roles.
-  unset($GLOBALS['fp_load_user'][$target_user_id]);
+  unset($GLOBALS['fp_load_user'][$target_uid]);
 }
 
 
 /**
- * Returns the user_id of the faculty/staff account an edit form submission is for.
+ * Returns the uid of the faculty/staff account an edit form submission is for.
  *
- * The user_id and faculty_cwid are hidden fields, so the browser could change either one.
+ * The uid and faculty_cwid are hidden fields, so the browser could change either one.
  * We only accept them if they agree with each other, and if the current user may edit
  * that account (see user_may_edit_user_account()).
  *
@@ -3051,34 +3050,34 @@ function user_save_selected_roles($target_user_id, $selected_rids) {
  *   The submitted form values.
  *
  * @return int|false
- *   The user_id (0 for a new user), or FALSE if the submission must be refused.
+ *   The uid (0 for a new user), or FALSE if the submission must be refused.
  */
-function user_edit_user_form_get_target_user_id($values) {
+function user_edit_user_form_get_target_uid($values) {
   $faculty_cwid = $values["faculty_cwid"] ?? "";
-  $posted_user_id = intval($values["user_id"] ?? 0);
+  $posted_uid = intval($values["uid"] ?? 0);
 
   if (!is_string($faculty_cwid) || trim($faculty_cwid) == "") {
     return FALSE;
   }
 
   if (trim($faculty_cwid) == "new") {
-    // A new user does not have a user_id yet.
-    if ($posted_user_id !== 0) {
+    // A new user does not have a uid yet.
+    if ($posted_uid !== 0) {
       return FALSE;
     }
     return 0;
   }
 
-  $cwid_user_id = intval(db_get_user_id_from_cwid(trim($faculty_cwid)));
-  if ($cwid_user_id !== $posted_user_id) {
+  $cwid_uid = intval(db_get_uid_from_cwid(trim($faculty_cwid)));
+  if ($cwid_uid !== $posted_uid) {
     return FALSE;
   }
 
-  if (!user_may_edit_user_account($cwid_user_id)) {
+  if (!user_may_edit_user_account($cwid_uid)) {
     return FALSE;
   }
 
-  return $cwid_user_id;
+  return $cwid_uid;
 }
 
 
@@ -3089,7 +3088,7 @@ function user_edit_user_form_validate($form, $form_state) {
 
   $values = $form_state["values"];
 
-  if (user_edit_user_form_get_target_user_id($values) === FALSE) {
+  if (user_edit_user_form_get_target_uid($values) === FALSE) {
     watchdog("user_edit", "Refused a faculty/staff user edit: the account ids did not agree, or the account may only be edited by user 1.", array(), WATCHDOG_ERROR);
     form_error("faculty_cwid", t("This account cannot be edited.  It either has more access than your own account, or belongs to a school you do not manage users for."));
     return;
@@ -3161,17 +3160,17 @@ function user_edit_user_form_submit($form, $form_state) {
   $values = $form_state["values"];
 
   // The validate handler checks this too, but never change an account we may not edit.
-  if (user_edit_user_form_get_target_user_id($values) === FALSE) {
+  if (user_edit_user_form_get_target_uid($values) === FALSE) {
     fp_add_message(t("This account cannot be edited.  It either has more access than your own account, or belongs to a school you do not manage users for."), "error");
     return;
   }
 
-  $user_id = intval($values["user_id"]);
+  $uid = intval($values["uid"]);
   $faculty_cwid = $values["faculty_cwid"];
   $dept_code = trim($values['department'] ?? '');
 
   // Save the roles into the database for this user.
-  user_save_selected_roles($user_id, $values["roles"] ?? array());
+  user_save_selected_roles($uid, $values["roles"] ?? array());
 
   // Are we supposed to DELETE a faculty?
   if ($values["perform_action2"] == "delete_faculty" && user_has_permission("delete_users")) {
@@ -3255,10 +3254,10 @@ function user_edit_user_form_submit($form, $form_state) {
   // receive a txt message?  If so, save that information in the user_settings table.
   if (isset($values['receive_notifications_from_numbers'])) {
     // Delete existing settings values...
-    db_query("DELETE FROM user_settings WHERE user_id = ? AND name LIKE ?", array($user_id, 'notify_sms_receipt__%'));
+    db_query("DELETE FROM user_settings WHERE uid = ? AND name LIKE ?", array($uid, 'notify_sms_receipt__%'));
     if (is_array($values['receive_notifications_from_numbers'])) {
       foreach ($values['receive_notifications_from_numbers'] as $num) {
-        user_set_setting($user_id, "notify_sms_receipt__" . $num, $num);
+        user_set_setting($uid, "notify_sms_receipt__" . $num, $num);
       }
     }
   }
@@ -3469,7 +3468,7 @@ function user_display_users() {
 
 
   $result = db_query("SELECT * FROM (users u, faculty f)
-                        LEFT JOIN user_roles r ON (r.user_id = u.user_id)
+                        LEFT JOIN user_roles r ON (r.uid = u.uid)
                       WHERE
                         u.is_faculty = 1
                         AND u.cwid = f.cwid
@@ -3501,8 +3500,8 @@ function user_display_users() {
 
   while ($cur = db_fetch_array($result)) {
 
-    $user_id = $cur["user_id"];    // Note: will be NULL if no roles are set, due to left join in query.
-    $school_id = db_get_school_id_for_user_id($user_id);
+    $uid = $cur["uid"];    // Note: will be NULL if no roles are set, due to left join in query.
+    $school_id = db_get_school_id_for_uid($uid);
     $departments = fp_get_departments($school_id);
     $l_name = trim(ucwords(strtolower($cur["l_name"])));
     $f_name = trim(ucwords(strtolower($cur["f_name"])));
@@ -3529,7 +3528,7 @@ function user_display_users() {
 
     $roles = "";
     $roles_classes = "no-roles";
-    $temp = system_get_roles_for_user($user_id);
+    $temp = system_get_roles_for_user($uid);
 
     if (count($temp) > 1) $roles_classes = "";
 

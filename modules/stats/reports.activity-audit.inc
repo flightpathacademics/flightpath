@@ -187,7 +187,7 @@ function stats_report_activity_audit_perform_batch_operation(&$batch, $start, $e
 
     // Get data and add to $csv
 
-    $user_id = intval($cur->user_id);
+    $uid = intval($cur->uid);
     $user_name = $cur->user_name;
     $cwid = $cur->cwid;
     $type = $cur->type;
@@ -208,7 +208,7 @@ function stats_report_activity_audit_perform_batch_operation(&$batch, $start, $e
      $message = trim(substr($message, 0, 200)) . "...";
     }
 
-    if ($user_id === 0 && $type == 'content') {
+    if ($uid === 0 && $type == 'content') {
       // This is likely a text message coming in, or an anonymous user simply viewing content. We can skip it.
       $c++;
       continue;

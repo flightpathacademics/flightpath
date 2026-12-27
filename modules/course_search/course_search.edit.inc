@@ -126,7 +126,7 @@ function course_search_edit_course_details_form() {
 
 
 
-  $term_array = csv_to_array(variable_get_for_school("course_search_avail_term_id_suffix_order", '', $school_id));
+  $term_array = csv_to_array(variable_get_for_school("course_search_avail_term_code_suffix_order", '', $school_id));
 
 
 
@@ -149,7 +149,7 @@ function course_search_edit_course_details_form() {
 
       $check_year = $t;
 
-      $term_id = $check_year . $x;
+      $term_code = $check_year . $x;
 
       // Should we make any adjustments based on the term_structure?
       // Does the term suffix ($x) call for the year to be
@@ -157,14 +157,14 @@ function course_search_edit_course_details_form() {
       // Ex:  201340  is Fall of *2012*, not 2013.
       // We can tell this because the term structure (from admin settings)
       if (@strtoupper($term_structures[$x]["disp_adjust"]) == "[Y-1]") {
-        $term_id = ($check_year + 1) . $x;
+        $term_code = ($check_year + 1) . $x;
       }
 
 
 
-      $cb_disp_name = get_term_description($term_id, TRUE, $school_id);
+      $cb_disp_name = get_term_description($term_code, TRUE, $school_id);
 
-      $cbname = $term_id;
+      $cbname = $term_code;
 
 
       $cb_default_val = array();
@@ -172,7 +172,7 @@ function course_search_edit_course_details_form() {
       // See if this box should be checked...
       $res = db_query("select * from course_rotation_schedule
                 where `course_id`='?'
-                and `term_id`='$term_id' ", $course_id);
+                and `term_code`='$term_code' ", $course_id);
       if (db_num_rows($res) > 0) {
         $cb_default_val = array("yes" => "yes");
         $cur = db_fetch_array($res);
@@ -230,7 +230,7 @@ function course_search_edit_course_details_form() {
   $default_val = array();
   $res = db_query("SELECT * FROM course_rotation_schedule
             WHERE `course_id`='?'
-            AND `term_id`='NOTA' ", $course_id);
+            AND `term_code`='NOTA' ", $course_id);
   //debug_c_t("$t$x");
   if (db_num_rows($res) > 0)
   {
@@ -265,7 +265,7 @@ function course_search_edit_course_details_form() {
 function course_search_edit_course_details_form_submit($form, $form_state) {
   global $user;
 
-  $faculty_id = $user->cwid;
+  $faculty_cwid = $user->cwid;
 
   $course_id = filter_plain($form_state["values"]["course_id"]);
   $subject_id = filter_plain($form_state["values"]["subject_id"]);
@@ -274,7 +274,7 @@ function course_search_edit_course_details_form_submit($form, $form_state) {
 
   $_SESSION['last_saved_school_id'] = $school_id;
 
-  $term_array = csv_to_array(variable_get_for_school("course_search_avail_term_id_suffix_order", '', $school_id));
+  $term_array = csv_to_array(variable_get_for_school("course_search_avail_term_code_suffix_order", '', $school_id));
 
 
   for ($t = 1; $t <= 6; $t++) {
@@ -283,7 +283,7 @@ function course_search_edit_course_details_form_submit($form, $form_state) {
     // delete the existing entries for this year & course here.
     db_query("DELETE FROM course_rotation_schedule
             WHERE `course_id`= ?
-            AND `term_id` LIKE ? ", $course_id, "$year%");
+            AND `term_code` LIKE ? ", $course_id, "$year%");
 
     /////////////////////////
     // Now, for x = 1 to 5,
@@ -294,8 +294,8 @@ function course_search_edit_course_details_form_submit($form, $form_state) {
       if (isset($form_state["values"]["cb_$year$x"]) && $form_state["values"]["cb_$year$x"]["yes"] == "yes") {
         $capacity = intval($form_state["values"]["capacity_$year$x"]);
         db_query("INSERT INTO course_rotation_schedule
-                (faculty_id, course_id, term_id, entry_value, posted, capacity)
-                VALUES (?, ?, ?, ?, ?, ?) ", $faculty_id, $course_id, "$year$x", "$subject_id~$course_num", time(), $capacity);
+                (faculty_cwid, course_id, term_code, entry_value, posted, capacity)
+                VALUES (?, ?, ?, ?, ?, ?) ", $faculty_cwid, $course_id, "$year$x", "$subject_id~$course_num", time(), $capacity);
       }
     }
 
@@ -307,12 +307,12 @@ function course_search_edit_course_details_form_submit($form, $form_state) {
   // delete first...
   db_query("DELETE FROM course_rotation_schedule
             WHERE course_id = ?
-            AND term_id = 'NOTA' ", $course_id);
+            AND term_code = 'NOTA' ", $course_id);
 
   if (isset($form_state["values"]["not_anticipated"]) && $form_state["values"]["not_anticipated"]["yes"] == "yes") {
     db_query("INSERT INTO course_rotation_schedule
-            (faculty_id, course_id, term_id, entry_value, posted)
-            VALUES (?, ?, ?, ?, ?) ", $faculty_id, $course_id, "NOTA", "$subject_id~$course_num", time());
+            (faculty_cwid, course_id, term_code, entry_value, posted)
+            VALUES (?, ?, ?, ?, ?) ", $faculty_cwid, $course_id, "NOTA", "$subject_id~$course_num", time());
 
   }
 
@@ -680,7 +680,7 @@ function z__course_search_get_offering_csv($school_id = 0) {
   $course_term_array = array();
   $check_term_array = array();
 
-  $term_array = csv_to_array(variable_get("course_search_avail_term_id_suffix_order"));
+  $term_array = csv_to_array(variable_get("course_search_avail_term_code_suffix_order"));
 
   for ($t = $catalog_year; $t <= $catalog_year + 5; $t++)
   {
@@ -688,24 +688,24 @@ function z__course_search_get_offering_csv($school_id = 0) {
     {
       $check_year = $t;
 
-      $term_id = $check_year . $x;
+      $term_code = $check_year . $x;
 
-      $check_term_array[] = $term_id;
+      $check_term_array[] = $term_code;
 
       $new_course = new Course();
-      $new_course->term_id = $term_id;
+      $new_course->term_code = $term_code;
       $new_course->school_id = $school_id;
       $disp_name = $new_course->get_term_description(TRUE);
 
-      $csv .= " " . $disp_name . " ($term_id) ,";
+      $csv .= " " . $disp_name . " ($term_code) ,";
 
       // While we are here, we are going to get an array of ALL the courses
       // which have an entry for this term in our table.  This should make
       // it faster to look up later.
       $res = db_query("SELECT * FROM course_rotation_schedule
-                          WHERE term_id = ? ", $term_id);
+                          WHERE term_code = ? ", $term_code);
       while ($cur = db_fetch_array($res)) {
-        $course_term_array[$term_id][$cur["course_id"]] = TRUE;
+        $course_term_array[$term_code][$cur["course_id"]] = TRUE;
       }
 
     }
@@ -758,9 +758,9 @@ function z__course_search_get_offering_csv($school_id = 0) {
 
 
     // Now, get course offerings for the next X terms...
-    foreach ($check_term_array as $term_id) {
+    foreach ($check_term_array as $term_code) {
       // See if this term is offered for this course
-      if ($course_term_array[$term_id][$db_course_id] == TRUE) {
+      if ($course_term_array[$term_code][$db_course_id] == TRUE) {
         $csv .= " X,";
       }
       else {

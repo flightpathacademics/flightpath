@@ -96,28 +96,6 @@ class StudentSearchTest extends FlightPathTestCase {
   }
 
   /**
-   * Ensures advanced-search help uses the configured system name and explains
-   * both inactive-student and major-code search syntax to advisors.
-   */
-  public function testAdvancedSearchTipsUseSystemNameAndExplainSearchSyntax(): void {
-    $variableExisted = variable_exists('system_name');
-    $originalVariable = variable_get('system_name', NULL);
-    try {
-      variable_set('system_name', 'Search Test FlightPath');
-      $tips = student_search_get_advanced_search_tips();
-      $semanticText = preg_replace('/\\s+/', ' ', strip_tags($tips));
-
-      $this->assertStringContainsString('Search Test FlightPath displays students', $semanticText);
-      $this->assertStringContainsString('inactive students', $semanticText);
-      $this->assertStringContainsString('major=CODE', $semanticText);
-      $this->assertStringContainsString('student-search-advanced-tips-wrapper', $tips);
-    }
-    finally {
-      if ($variableExisted) variable_set('system_name', $originalVariable); else variable_delete('system_name');
-    }
-  }
-
-  /**
    * Verifies advisee-table headers retain sortable identity and academic fields,
    * while callers can omit the priority column for lighter-weight displays.
    */

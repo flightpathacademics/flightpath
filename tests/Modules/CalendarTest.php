@@ -518,54 +518,6 @@ class CalendarTest extends FlightPathTestCase {
   }
 
   /**
-   * The schema 1 update (and a fresh install) gives can_schedule_appointments_with_staff to
-   * "authenticated user", but only on sites where no role has it yet.
-   */
-  public function testScheduleUpdateGrantsPermissionOnlyWhenNoRoleHasIt(): void {
-    if (!function_exists('calendar_update')) {
-      require_once __DIR__ . '/../../modules/calendar/calendar.install';
-    }
-
-    $saved = array();
-    $res = db_query("SELECT rid FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
-    while ($cur = db_fetch_array($res)) {
-      $saved[] = intval($cur['rid']);
-    }
-
-    try {
-      db_query("DELETE FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
-      calendar_update(0, 1);
-      $rids = array();
-      $res = db_query("SELECT rid FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
-      while ($cur = db_fetch_array($res)) {
-        $rids[] = intval($cur['rid']);
-      }
-      $this->assertSame(array(2), $rids);
-
-      // A site which already gave it to some role is left alone.
-      db_query("DELETE FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
-      db_query("INSERT INTO role_permissions (rid, perm) VALUES (3, 'can_schedule_appointments_with_staff')");
-      $this->assertFalse(calendar_grant_schedule_permission_if_unassigned());
-      calendar_update(0, 1);
-      $this->assertSame(0, intval(db_result(db_query("SELECT COUNT(*) FROM role_permissions WHERE rid = 2 AND perm = 'can_schedule_appointments_with_staff'"))));
-
-      // A later update does nothing.
-      db_query("DELETE FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
-      calendar_update(1, 2);
-      $this->assertSame(0, intval(db_result(db_query("SELECT COUNT(*) FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'"))));
-
-      $info = file_get_contents(__DIR__ . '/../../modules/calendar/calendar.info');
-      $this->assertMatchesRegularExpression('/^schema\s*=\s*1\s*$/m', $info);
-    }
-    finally {
-      db_query("DELETE FROM role_permissions WHERE perm = 'can_schedule_appointments_with_staff'");
-      foreach ($saved as $rid) {
-        db_query("INSERT INTO role_permissions (rid, perm) VALUES (?, 'can_schedule_appointments_with_staff')", array($rid));
-      }
-    }
-  }
-
-  /**
    * Only an appointment can be canceled, and only by someone who is allowed to cancel it.
    */
   public function testCancelAppointmentAccessChecksTypeAndRecord(): void {

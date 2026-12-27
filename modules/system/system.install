@@ -22,8 +22,10 @@ function system_enable() {
             VALUES (1, 'anonymous user'),
                    (2, 'authenticated user')");
 
-  // Add in the anonymous user into the users table (uid = 0)
-  db_query("INSERT INTO users (user_id, cwid, user_name) VALUES (0, 0, 'anonymous')");
+  // Add in the anonymous user into the users table (uid = 0).  The database gives any new row the next
+  // free number, even if we insert a 0, so we must set it to 0 afterwards.
+  db_query("INSERT INTO users (cwid, user_name) VALUES ('0', 'anonymous')");
+  db_query("UPDATE users SET uid = 0 WHERE uid = ?", array(db_insert_id()));
 
   // Let's figure out what the current schema value is for this system module...
   $info_contents = file_get_contents("modules/system/system.info");
@@ -36,9 +38,12 @@ function system_enable() {
     $info_details_array[trim($temp[0])] = trim(substr($line, strlen($temp[0]) + 1));
   }
 
+  $schema = 0;
+  if (isset($info_details_array['schema'])) $schema = $info_details_array['schema'];
+
   // Set up the modules table-- add the system module first.
   db_query("INSERT INTO modules (`path`, `name`, `version`, `enabled`, `weight`, `type`, `schema`)
-            VALUES ('modules/system', 'system', 'core', 1, '-999', 'module', '?') ", $info_details_array["schema"]);
+            VALUES ('modules/system', 'system', 'core', 1, '-999', 'module', '?') ", $schema);
 
 
   // Let's perform installations on the other modules we want enabled by default.
@@ -63,21 +68,6 @@ function system_enable() {
     system_enable_module(array("module" => $module, "path" => "modules/$module", "version" => "core", "schema" => $schema));
   }
 
-
-  /*
-  // Set up some blocks for the system module by default.
-  db_query("INSERT INTO blocks (section, region, module, delta, weight)
-            VALUES ('system_main', 'right_col', 'system', 'tools', 1),
-                   ('system_main', 'right_col', 'system', 'admin_tools', 2),
-                   ('system_main', 'left_col', 'announcements', 'primary', 0),
-                   ('system_login', 'left_col', 'blocks', 'block_1', 0),
-                   ('system_login', 'right_col', 'system', 'login_form', 0),
-                   ('system_login', 'top', 'blocks', 'block_2', 0)
-
-                   ");
-
-   */
-
   // Set up some basic permissions for authenticated user.
   db_query("INSERT INTO role_permissions (rid, perm)
             VALUES
@@ -100,116 +90,6 @@ function system_enable() {
 }
 
 
-
-function system_update($old_schema, $new_schema) {
-
-  if (intval($old_schema) < 2) {
-
-    db_query("CREATE TABLE `banned_ips` (
-              `ip_address` varchar(64) NOT NULL,
-              `posted_ts` bigint(20) unsigned DEFAULT NULL,
-              PRIMARY KEY (`ip_address`),
-              KEY `posted_ts` (`posted_ts`)
-              )");
-
-  }
-
-
-  if (intval($old_schema) < 3) {
-
-    // We want to enable a new permission for authenticated users.
-
-    // Delete first in case its already been enabled.
-    db_query("DELETE from role_permissions WHERE rid = 2 AND perm = 'view_degree_plan_course_descriptions' ");
-
-    db_query("INSERT INTO role_permissions (rid, perm)
-                VALUES (2, 'view_degree_plan_course_descriptions')");
-
-  }
-
-
-
-  if (intval($old_schema) < 4) {
-
-    // Expand the number of chars cumulative hours can be.
-
-    db_query("ALTER TABLE students
-              MODIFY cumulative_hours VARCHAR(8)");
-  }
-
-
-  if (intval($old_schema) < 5) {
-
-    // Add additional index on watchdog to help with ban ip operations
-
-    db_query("CREATE INDEX idx_watchdog_user_ip_type_ts
-                ON watchdog (user_id, ip, `type`, `timestamp`)");
-  }
-
-
-
-  if (intval($old_schema) < 6) {
-
-    // Modify banned_ips table
-    db_query("ALTER TABLE banned_ips
-                MODIFY ip_address VARCHAR(64)");
-
-    db_query("ALTER TABLE banned_ips
-                MODIFY posted_ts INT UNSIGNED DEFAULT NULL");
-
-  }
-
-
-  if (intval($old_schema) < 7) {
-
-    // Add additional index on users for the email column
-
-    db_query("CREATE INDEX idx_email
-                ON users (`email`)");
-  }
-
-
-  if (intval($old_schema) < 8) {
-
-    db_query("DROP TABLE `banned_ips`");
-
-  }
-
-
-  if (intval($old_schema) < 9) {
-
-    // Replace the site token with a secure random value.  
-    // Forms open during the update will need to be reloaded.
-    variable_set("site_token", bin2hex(random_bytes(32)));
-    watchdog("system", "The site token was regenerated during the system module update.", array(), WATCHDOG_NOTICE);
-
-  }
-
-
-  if (intval($old_schema) < 10) {
-
-    // Hashed, expiring security tokens, such as devices remembered for MFA.  Same definition as in system_install().
-    db_query("CREATE TABLE IF NOT EXISTS `user_tokens` (
-                `token_hash` char(64) NOT NULL,
-                `user_id` int(11) NOT NULL,
-                `type` varchar(32) NOT NULL,
-                `created` int(10) unsigned NOT NULL,
-                `expires` int(10) unsigned NOT NULL,
-                `data` text DEFAULT NULL,
-                PRIMARY KEY (`token_hash`),
-                KEY `user_type` (`user_id`,`type`),
-                KEY `expires` (`expires`)
-              )");
-
-    // MFA codes are no longer stored in user_attributes, so remove any old plain-text codes.
-    db_query("DELETE FROM user_attributes WHERE `name` = 'mfa_validation_code' ");
-
-  }
-
-
-
-
-} // update
 
 
 
@@ -236,14 +116,14 @@ CREATE TABLE `advised_courses` (
   `semester_num` int(11) DEFAULT '0',
   `group_id` varchar(50) DEFAULT '',
   `var_hours` decimal(8,4) DEFAULT '0.0000',
-  `term_id` varchar(20) DEFAULT '',
+  `term_code` varchar(20) DEFAULT '',
   `degree_id` int(11) DEFAULT '0',
   PRIMARY KEY (`id`),
   KEY `advid` (`advising_session_id`),
   KEY `course_id` (`course_id`),
   KEY `ev` (`entry_value`),
   KEY `degree_id` (`degree_id`),
-  KEY `term_id` (`term_id`),
+  KEY `term_code` (`term_code`),
   KEY `semester_num` (`semester_num`)
 );   ";
 
@@ -254,18 +134,18 @@ CREATE TABLE `advised_courses` (
 
 CREATE TABLE `advising_comments` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_id` varchar(30) DEFAULT '0',
-  `faculty_id` varchar(30) DEFAULT '0',
-  `term_id` varchar(20) DEFAULT '',
+  `student_cwid` varchar(30) DEFAULT '0',
+  `faculty_cwid` varchar(30) DEFAULT '0',
+  `term_code` varchar(20) DEFAULT '',
   `comment` longtext DEFAULT NULL,
   `posted` int(10) unsigned DEFAULT 0,
   `access_type` varchar(20) DEFAULT '',
   `delete_flag` tinyint(4) DEFAULT 0,
   PRIMARY KEY (`id`),
-  KEY `student_id` (`student_id`),
-  KEY `faculty_id` (`faculty_id`),
+  KEY `student_cwid` (`student_cwid`),
+  KEY `faculty_cwid` (`faculty_cwid`),
   KEY `posted` (`posted`),
-  KEY `term_id` (`term_id`),
+  KEY `term_code` (`term_code`),
   KEY `delete_flag` (`delete_flag`),
   KEY `access_type` (`access_type`)
 );
@@ -276,9 +156,9 @@ CREATE TABLE `advising_comments` (
 $q = "
 CREATE TABLE `advising_sessions` (
   `advising_session_id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_id` varchar(30) DEFAULT '0',
-  `faculty_id` varchar(30) DEFAULT '0',
-  `term_id` varchar(20) DEFAULT '',
+  `student_cwid` varchar(30) DEFAULT '0',
+  `faculty_cwid` varchar(30) DEFAULT '0',
+  `term_code` varchar(20) DEFAULT '',
   `degree_id` int(11) DEFAULT 0,
   `major_code_csv` varchar(255) DEFAULT '',
   `catalog_year` int(11) DEFAULT 0,
@@ -290,11 +170,11 @@ CREATE TABLE `advising_sessions` (
   `delete_flag` tinyint(4) DEFAULT 0,
   `most_recent_session` tinyint(4) DEFAULT 0,
   PRIMARY KEY (`advising_session_id`),
-  KEY `sid` (`student_id`),
-  KEY `termid` (`term_id`),
+  KEY `sid` (`student_cwid`),
+  KEY `term_code` (`term_code`),
   KEY `is_empty` (`is_empty`),
   KEY `posted` (`posted`),
-  KEY `faculty_id` (`faculty_id`),
+  KEY `faculty_cwid` (`faculty_cwid`),
   KEY `catalog_year` (`catalog_year`),
   KEY `is_draft` (`is_draft`),
   KEY `is_whatif` (`is_whatif`),
@@ -311,9 +191,9 @@ db_query($q);
 $q = "
 
 CREATE TABLE `advisor_student` (
-  `faculty_id` varchar(30) NOT NULL DEFAULT '0',
-  `student_id` varchar(30) NOT NULL DEFAULT '0',
-  PRIMARY KEY (`faculty_id`,`student_id`)
+  `faculty_cwid` varchar(30) NOT NULL DEFAULT '0',
+  `student_cwid` varchar(30) NOT NULL DEFAULT '0',
+  PRIMARY KEY (`faculty_cwid`,`student_cwid`)
 );  ";
 
 db_query($q);
@@ -723,16 +603,16 @@ db_query($q);
 $q = "
 CREATE TABLE `student_courses` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_id` varchar(30) DEFAULT '',
+  `student_cwid` varchar(30) DEFAULT '',
   `subject_id` varchar(10) DEFAULT '',
   `course_num` varchar(10) DEFAULT '',
   `hours_awarded` decimal(8,4) DEFAULT 0.0000,
   `grade` varchar(5) DEFAULT '',
-  `term_id` varchar(20) DEFAULT '',
+  `term_code` varchar(20) DEFAULT '',
   `level_code` varchar(10) DEFAULT '',
   `course_id` int(11) DEFAULT 0,
   PRIMARY KEY (`id`) ,
-  KEY `student_id` (`student_id`) ,
+  KEY `student_cwid` (`student_cwid`) ,
   KEY `course_id` (`course_id`) ,
   KEY `level_code` (`level_code`)
 );  ";
@@ -742,12 +622,12 @@ db_query($q);
 
 $q = "
 CREATE TABLE `student_degrees` (
-  `student_id` varchar(30) NOT NULL DEFAULT '',
+  `student_cwid` varchar(30) NOT NULL DEFAULT '',
   `major_code` varchar(100) NOT NULL DEFAULT '',
   `is_editable` tinyint DEFAULT '0',
   `delete_flag` tinyint DEFAULT '0',
   `extra_data` varchar(255) DEFAULT NULL,
-  PRIMARY KEY (`student_id`,`major_code`),
+  PRIMARY KEY (`student_cwid`,`major_code`),
   KEY `extra_data` (`extra_data`(250)),
   KEY `major_code` (`major_code`),
   KEY `delete_flag` (`delete_flag`)
@@ -757,9 +637,9 @@ db_query($q);
 
 $q = "
 CREATE TABLE `student_developmentals` (
-  `student_id` varchar(30) NOT NULL,
+  `student_cwid` varchar(30) NOT NULL,
   `requirement` varchar(15) NOT NULL DEFAULT '',
-  PRIMARY KEY (`student_id`,`requirement`),
+  PRIMARY KEY (`student_cwid`,`requirement`),
   KEY `requirement` (`requirement`)
 ); ";
 db_query($q);
@@ -767,18 +647,18 @@ db_query($q);
 
 $q = "
 CREATE TABLE `student_settings` (
-  `student_id` varchar(30) NOT NULL,
+  `student_cwid` varchar(30) NOT NULL,
   `settings` longtext DEFAULT NULL,
   `posted` int(10) unsigned DEFAULT 0,
-  PRIMARY KEY (`student_id`)
+  PRIMARY KEY (`student_cwid`)
 ) ;  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `student_substitutions` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_id` varchar(30) DEFAULT '',
-  `faculty_id` varchar(30) DEFAULT '',
+  `student_cwid` varchar(30) DEFAULT '',
+  `faculty_cwid` varchar(30) DEFAULT '',
   `required_course_id` int(11) DEFAULT 0,
   `required_entry_value` varchar(20) DEFAULT '',
   `required_group_id` varchar(50) DEFAULT '',
@@ -786,14 +666,14 @@ CREATE TABLE `student_substitutions` (
   `required_semester_num` int(11) DEFAULT 0,
   `sub_course_id` int(11) DEFAULT 0,
   `sub_entry_value` varchar(20) DEFAULT '',
-  `sub_term_id` varchar(20) DEFAULT '',
+  `sub_term_code` varchar(20) DEFAULT '',
   `sub_transfer_flag` tinyint(4) DEFAULT 0,
   `sub_hours` decimal(8,4) DEFAULT 0.0000,
   `sub_remarks` longtext DEFAULT NULL,
   `posted` int(10) unsigned DEFAULT 0,
   `delete_flag` tinyint(4) DEFAULT 0,
   PRIMARY KEY (`id`),
-  KEY `student_id` (`student_id`),
+  KEY `student_cwid` (`student_cwid`),
   KEY `rev` (`required_entry_value`),
   KEY `sev` (`sub_entry_value`)
 );  ";
@@ -802,14 +682,14 @@ db_query($q);
 $q = "
 CREATE TABLE `student_tests` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_id` varchar(30) DEFAULT '',
+  `student_cwid` varchar(30) DEFAULT '',
   `test_id` varchar(20) DEFAULT '',
   `category_id` varchar(20) DEFAULT '',
   `score` varchar(10) DEFAULT '',
   `date_taken` datetime DEFAULT '1970-01-01 00:00:01',
   `school_id` int(11) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  KEY `student_id` (`student_id`),
+  KEY `student_cwid` (`student_cwid`),
   KEY `school_id` (`school_id`)
 ); ";
 db_query($q);
@@ -817,17 +697,17 @@ db_query($q);
 $q = "
 CREATE TABLE `student_transfer_courses` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
-  `student_id` varchar(30) DEFAULT '',
+  `student_cwid` varchar(30) DEFAULT '',
   `transfer_course_id` int(11) DEFAULT 0,
   `student_specific_course_title` varchar(255) DEFAULT '',
-  `term_id` varchar(20) DEFAULT '',
+  `term_code` varchar(20) DEFAULT '',
   `grade` varchar(5) DEFAULT '',
   `hours_awarded` decimal(8,4) DEFAULT 0.0000,
   `level_code` varchar(10) DEFAULT '',
   PRIMARY KEY (`id`) ,
-  KEY `student_id` (`student_id`) ,
+  KEY `student_cwid` (`student_cwid`) ,
   KEY `transfer_id` (`transfer_course_id`) ,
-  KEY `term_id` (`term_id`) ,
+  KEY `term_code` (`term_code`) ,
   KEY `grade` (`grade`) ,
   KEY `level_code` (`level_code`) ,
   KEY `hrs` (`hours_awarded`)
@@ -837,18 +717,18 @@ db_query($q);
 $q = "
 CREATE TABLE `student_unassign_group` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_id` varchar(30) DEFAULT '',
-  `faculty_id` varchar(30) DEFAULT '',
+  `student_cwid` varchar(30) DEFAULT '',
+  `faculty_cwid` varchar(30) DEFAULT '',
   `course_id` int(11) DEFAULT 0,
-  `term_id` varchar(20) DEFAULT '',
+  `term_code` varchar(20) DEFAULT '',
   `transfer_flag` tinyint(4) DEFAULT 0,
   `group_id` varchar(50) DEFAULT '',
   `degree_id` int(11) DEFAULT 0,
   `delete_flag` tinyint(4) DEFAULT 0,
   `posted` int(10) unsigned DEFAULT 0,
   PRIMARY KEY (`id`),
-  KEY `student_id` (`student_id`),
-  KEY `faculty_id` (`faculty_id`),
+  KEY `student_cwid` (`student_cwid`),
+  KEY `faculty_cwid` (`faculty_cwid`),
   KEY `delete_flag` (`delete_flag`)
 );  ";
 db_query($q);
@@ -856,15 +736,15 @@ db_query($q);
 $q = "
 CREATE TABLE `student_unassign_transfer_eqv` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_id` varchar(30) DEFAULT '',
-  `faculty_id` varchar(30) DEFAULT '',
+  `student_cwid` varchar(30) DEFAULT '',
+  `faculty_cwid` varchar(30) DEFAULT '',
   `transfer_course_id` int(11) DEFAULT 0,
   `delete_flag` tinyint(4) DEFAULT 0,
   `posted` int(10) unsigned DEFAULT 0,
   `school_id` int(11) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  KEY `student_id` (`student_id`),
-  KEY `faculty_id` (`faculty_id`),
+  KEY `student_cwid` (`student_cwid`),
+  KEY `faculty_cwid` (`faculty_cwid`),
   KEY `transfer_course_id` (`transfer_course_id`),
   KEY `delete_flag` (`delete_flag`),
   KEY `school_id` (`school_id`)
@@ -918,16 +798,16 @@ db_query($q);
 $q = "
 CREATE TABLE `transfer_eqv_per_student` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_id` varchar(30) DEFAULT '',
+  `student_cwid` varchar(30) DEFAULT '',
   `transfer_course_id` int(11) DEFAULT 0,
   `local_course_id` int(11) DEFAULT 0,
-  `valid_term_id` varchar(20) DEFAULT '',
-  `broken_id` int(11) DEFAULT 0,
+  `valid_term_code` varchar(20) DEFAULT '',
+  `broken_code` tinyint(4) DEFAULT 0,
   PRIMARY KEY (`id`) ,
-  KEY `student_id` (`student_id`) ,
+  KEY `student_cwid` (`student_cwid`) ,
   KEY `transfer_course_id` (`transfer_course_id`) ,
   KEY `local_course_id` (`local_course_id`) ,
-  KEY `broken_id` (`broken_id`)
+  KEY `broken_code` (`broken_code`)
 );  ";
 db_query($q);
 
@@ -946,9 +826,9 @@ db_query($q);
 
 $q = "
 CREATE TABLE `user_roles` (
-  `user_id` int(11)  ,
+  `uid` int(11)  ,
   `rid` int(11)   DEFAULT '0',
-  PRIMARY KEY (`user_id`,`rid`),
+  PRIMARY KEY (`uid`,`rid`),
   KEY (`rid`)
 ); ";
 db_query($q);
@@ -956,13 +836,13 @@ db_query($q);
 
 $q = "
 CREATE TABLE `user_settings` (
-  `user_id` int(11) NOT NULL,
+  `uid` int(11) NOT NULL,
   `name` varchar(255) NOT NULL,
   `value` longtext DEFAULT NULL,
   `updated` int(10) unsigned DEFAULT NULL,
-  PRIMARY KEY (`user_id`,`name`),
+  PRIMARY KEY (`uid`,`name`),
   KEY `value` (`value`(768)),
-  KEY `user_id` (`user_id`),
+  KEY `uid` (`uid`),
   KEY `name` (`name`),
   KEY `updated` (`updated`)
 );";
@@ -973,7 +853,7 @@ db_query($q);
 
 $q = "
 CREATE TABLE `users` (
-  `user_id` int(11) NOT NULL AUTO_INCREMENT,
+  `uid` int(11) NOT NULL AUTO_INCREMENT,
   `user_name` varchar(50) DEFAULT '',
   `password` varchar(255) DEFAULT '',
   `is_student` tinyint(4) DEFAULT 0,
@@ -985,7 +865,7 @@ CREATE TABLE `users` (
   `is_disabled` tinyint(4) DEFAULT 0,
   `last_login` int(10) unsigned DEFAULT 0,
   `school_id` int(11) NOT NULL DEFAULT 0,
-  PRIMARY KEY (`user_id`) ,
+  PRIMARY KEY (`uid`) ,
   KEY `cwid` (`cwid`) ,
   KEY `user_name` (`user_name`) ,
   KEY `is_disabled` (`is_disabled`) ,
@@ -1009,11 +889,11 @@ db_query($q);
 
 $q = "
 CREATE TABLE `student_priority` (
-  `student_id` varchar(30) NOT NULL,
+  `student_cwid` varchar(30) NOT NULL,
   `priority_value` decimal(8,4) DEFAULT NULL,
   `results` longtext DEFAULT NULL,
   `updated` int(10) unsigned DEFAULT NULL,
-  PRIMARY KEY (`student_id`) ,
+  PRIMARY KEY (`student_cwid`) ,
   KEY `priority_value` (`priority_value`),
   KEY `updated` (`updated`)
 );  ";
@@ -1023,13 +903,13 @@ db_query($q);
 
 $q = "
 CREATE TABLE `user_attributes` (
-  `user_id` int(11) NOT NULL,
+  `uid` int(11) NOT NULL,
   `name` varchar(255) NOT NULL,
   `value` longtext DEFAULT NULL,
   `updated` int(10) unsigned DEFAULT NULL,
-  PRIMARY KEY (`user_id`,`name`),
+  PRIMARY KEY (`uid`,`name`),
   KEY `value` (`value`(768)),
-  KEY `user_id` (`user_id`),
+  KEY `uid` (`uid`),
   KEY `name` (`name`),
   KEY `updated` (`updated`)
 );  ";
@@ -1038,17 +918,17 @@ db_query($q);
 
 
 // Hashed, expiring security tokens, such as devices remembered for MFA.  Only a keyed hash
-// of each token is stored.  Also created by system_update() for schema 10.
+// of each token is stored.
 $q = "
 CREATE TABLE `user_tokens` (
   `token_hash` char(64) NOT NULL,
-  `user_id` int(11) NOT NULL,
+  `uid` int(11) NOT NULL,
   `type` varchar(32) NOT NULL,
   `created` int(10) unsigned NOT NULL,
   `expires` int(10) unsigned NOT NULL,
   `data` text DEFAULT NULL,
   PRIMARY KEY (`token_hash`),
-  KEY `user_type` (`user_id`,`type`),
+  KEY `user_type` (`uid`,`type`),
   KEY `expires` (`expires`)
 );  ";
 db_query($q);
@@ -1058,7 +938,7 @@ db_query($q);
 $q = "
 CREATE TABLE `watchdog` (
   `wid` int(11) unsigned NOT NULL AUTO_INCREMENT,
-  `user_id` int(11) unsigned DEFAULT 0,
+  `uid` int(11) unsigned DEFAULT 0,
   `user_name` varchar(50) DEFAULT '',
   `cwid` varchar(30) DEFAULT '',
   `type` varchar(100) DEFAULT '',
@@ -1076,7 +956,7 @@ CREATE TABLE `watchdog` (
   `school_id` int(11) NOT NULL DEFAULT 0,
   PRIMARY KEY (`wid`) USING BTREE,
   KEY `type` (`type`) USING BTREE,
-  KEY `uid` (`user_id`) USING BTREE,
+  KEY `uid` (`uid`) USING BTREE,
   KEY `uname` (`user_name`) USING BTREE,
   KEY `severity` (`severity`) USING BTREE,
   KEY `cwid` (`cwid`) USING BTREE,
@@ -1084,7 +964,7 @@ CREATE TABLE `watchdog` (
   KEY `timestamp` (`timestamp`) USING BTREE,
   KEY `is_student` (`is_student`) USING BTREE,
   KEY `is_faculty` (`is_faculty`) USING BTREE,
-  KEY `idx_combo1` (`user_id`,`ip`,`type`,`timestamp`) USING BTREE,
+  KEY `idx_combo1` (`uid`,`ip`,`type`,`timestamp`) USING BTREE,
   KEY `idx_combo2` (`timestamp`,`type`,`severity`,`wid`) USING BTREE
 );
 

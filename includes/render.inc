@@ -352,7 +352,7 @@ function fp_form_build_load($form_build_id) {
  * "normal" or BLANK => values are sent to {$callback}_validate() and {$callback}_submit() function, if it exists.
 */
 function fp_render_form($callback, $form_type = "") {
-  global $current_student_id, $user;
+  global $current_student_cwid, $user;
   $rtn = "";
 
   // Were there extra params after callback and form_type?  Wrap them up
@@ -464,7 +464,7 @@ function fp_render_form($callback, $form_type = "") {
   // The form_token is no longer what protects the submission (the form_build_id is), but some
   // modules still read it from the POST, so we keep writing it.
   $rtn .= "<input type='hidden' name='form_token' value='$form_token'>";
-  $rtn .= "<input type='hidden' name='current_student_id' value='$current_student_id'>";
+  $rtn .= "<input type='hidden' name='current_student_cwid' value='$current_student_cwid'>";
 
   /* // Note: This bit doesn't make a difference right now, because it's only in the "render_form" function.
    * // All of these values need to be in the "get_form" function, in order for them to be detected if someone tries
@@ -480,7 +480,7 @@ function fp_render_form($callback, $form_type = "") {
   $form['form_include'] = ['type' => 'value', 'value' => $form_include];
   $form['default_redirect_path'] = ['type' => 'value', 'value' => $default_path];
   $form['default_redirect_query'] = ['type' => 'value', 'value' => $default_query];
-  $form['current_student_id'] = ['type' => 'value', 'value' => $current_student_id];
+  $form['current_student_cwid'] = ['type' => 'value', 'value' => $current_student_cwid];
   */
 
 

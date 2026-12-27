@@ -339,22 +339,22 @@ function advise_cron() {
 /**
  * Returns back an integer of the number of times a particular course was advised (unique per student) for a certain term.
  */
-function advise_get_count_of_advised_course_for_term($course_id, $term_id) {
+function advise_get_count_of_advised_course_for_term($course_id, $term_code) {
 
   // Okay, now find the most recent advising session for this student.
-  $res = db_query("SELECT count(distinct a.student_id) as mycount
+  $res = db_query("SELECT count(distinct a.student_cwid) as mycount
                    FROM advising_sessions a, users b, advised_courses c, students d
                    WHERE a.advising_session_id = c.advising_session_id
                    AND c.course_id = ?
-                   AND a.term_id = ?
+                   AND a.term_code = ?
                    AND a.delete_flag = 0
                    AND a.is_draft = 0
                    AND a.most_recent_session = 1
 
-                   AND a.student_id = b.cwid
-                   AND a.student_id = d.cwid
+                   AND a.student_cwid = b.cwid
+                   AND a.student_cwid = d.cwid
                    AND d.is_active = 1
-                   ", array($course_id, $term_id));
+                   ", array($course_id, $term_code));
   $cur = db_fetch_array($res);
   $count = intval(@$cur["mycount"]);
 
@@ -367,16 +367,16 @@ function advise_get_count_of_advised_course_for_term($course_id, $term_id) {
  * Returns back an integer for the number of courses which a student was "enrolled" for a certain term.
  * In this situation, we will not make sure the student is "active", since they may have since graduated or something.
  */
-function advise_get_count_of_enrolled_course_for_term($course_id, $term_id) {
+function advise_get_count_of_enrolled_course_for_term($course_id, $term_code) {
 
-  $res = db_query("SELECT count(distinct(a.student_id)) as mycount
+  $res = db_query("SELECT count(distinct(a.student_cwid)) as mycount
                    FROM student_courses a, courses c
 
                    WHERE c.course_id = ?
                    AND c.delete_flag = 0
                    AND a.course_id = c.course_id
-                   AND a.term_id = ?
-                   ", array($course_id, $term_id));
+                   AND a.term_code = ?
+                   ", array($course_id, $term_code));
   $cur = db_fetch_array($res);
   $count = intval(@$cur["mycount"]);
 
@@ -391,7 +391,7 @@ function advise_get_count_of_enrolled_course_for_term($course_id, $term_id) {
 /**
  * Returns an array of advising session id's for the given advising token.
  * Makes sure is_empty is 0 and is_draft is 0
- * Ordered by term_id DESC
+ * Ordered by term_code DESC
  *
  * returns FALSE if nothing is found.
  */
@@ -401,7 +401,7 @@ function advise_get_advising_sessions_for_advising_token($adv_token) {
                    WHERE advising_session_token = ?
                    AND is_empty = 0
                    AND is_draft = 0
-                   ORDER BY term_id DESC", array($adv_token));
+                   ORDER BY term_code DESC", array($adv_token));
   while($cur = db_fetch_array($res)) {
     $rtn[] = $cur['advising_session_id'];
   }
@@ -420,7 +420,7 @@ function advise_get_advising_session_from_advising_session_id($adv_id) {
   $rtn = array();
   $res = db_query("SELECT * FROM advising_sessions
                    WHERE advising_session_id = ?
-                   ORDER BY term_id DESC", array($adv_id));
+                   ORDER BY term_code DESC", array($adv_id));
   $cur = db_fetch_array($res);
   $rtn = $cur;
 
@@ -437,34 +437,34 @@ function advise_get_advising_session_from_advising_session_id($adv_id) {
 /**
  * Used by the menu to determine if the user can see the View (Degree and What If) tab for the current student.
  */
-function advise_can_access_view($student_id = "") {
-  global $current_student_id, $user;
+function advise_can_access_view($student_cwid = "") {
+  global $current_student_cwid, $user;
 
-  if ($student_id == "") $student_id = $current_student_id;
+  if ($student_cwid == "") $student_cwid = $current_student_cwid;
 
 
   // must be logged in first...
   if (!user_has_permission("access_logged_in_content")) return FALSE;
 
-  if ($student_id == "" || $student_id === 0) return FALSE;
+  if ($student_cwid == "" || $student_cwid === 0) return FALSE;
 
-  if ($user->id == 1) return TRUE; // the admin user.
+  if ($user->uid == 1) return TRUE; // the admin user.
 
   // Can the user view ANY advising session?
   if (user_has_permission("view_any_advising_session")) return TRUE;
 
   // can the user only see their own advisees, and is this student one of their advisees?
   if (user_has_permission("view_advisee_advising_session")) {
-    // Is the student_id in their list of advisees?
+    // Is the student_cwid in their list of advisees?
     $advisees = advise_get_advisees();
 
-    if (in_array($student_id, $advisees)) return TRUE;
+    if (in_array($student_cwid, $advisees)) return TRUE;
   }
 
   // Is this user viewing THEIR OWN advising session?
   if (user_has_permission("view_own_advising_session")) {
 
-    if ($student_id == $user->cwid && ($student_id != "" && $student_id !== 0)) return TRUE;
+    if ($student_cwid == $user->cwid && ($student_cwid != "" && $student_cwid !== 0)) return TRUE;
   }
 
 
@@ -485,24 +485,24 @@ function advise_can_access_view($student_id = "") {
  * module may save a draft advising session, but never an active one.
  * See FlightPath::save_advising_session_from_post().
  *
- * @param string $student_id
+ * @param string $student_cwid
  *   The student's CWID.  If blank, the current student is used.
  *
  * @return bool
  */
-function advise_user_can_make_advising_selections($student_id = "") {
-  global $current_student_id;
+function advise_user_can_make_advising_selections($student_cwid = "") {
+  global $current_student_cwid;
 
   if (user_has_permission("can_advise_students")) {
     return TRUE;
   }
 
-  if ($student_id == "") {
-    $student_id = $current_student_id;
+  if ($student_cwid == "") {
+    $student_cwid = $current_student_cwid;
   }
 
   // See if any module grants this for the student.
-  $results = invoke_hook("advise_user_can_make_advising_selections", array($student_id));
+  $results = invoke_hook("advise_user_can_make_advising_selections", array($student_cwid));
   foreach ($results as $result) {
     if ($result === TRUE) {
       return TRUE;
@@ -513,17 +513,17 @@ function advise_user_can_make_advising_selections($student_id = "") {
 }
 
 
-function advise_get_advisees($faculty_id = "") {
+function advise_get_advisees($faculty_cwid = "") {
   global $user;
-  if ($faculty_id == "") $faculty_id = $user->cwid;
+  if ($faculty_cwid == "") $faculty_cwid = $user->cwid;
 
   $rtn = array();
 
   $res = db_query("SELECT * FROM advisor_student
-                            WHERE faculty_id = ?
-                             ", $faculty_id);
+                            WHERE faculty_cwid = ?
+                             ", $faculty_cwid);
   foreach ($res as $cur) {
-    $rtn[] = $cur["student_id"];
+    $rtn[] = $cur["student_cwid"];
   }
 
 
@@ -534,19 +534,19 @@ function advise_get_advisees($faculty_id = "") {
 /**
  * Similar to @see advise_get_advisees, return a list of all advisors assigned to this student.
  */
-function advise_get_advisors_for_student($student_id = "") {
+function advise_get_advisors_for_student($student_cwid = "") {
 
   $rtn = array();
 
 
 
   $res = db_query("SELECT * FROM advisor_student
-                            WHERE student_id = ?
-                            ", array($student_id));
+                            WHERE student_cwid = ?
+                            ", array($student_cwid));
   while ($cur = db_fetch_array($res)) {
 
-    $faculty_id = $cur['faculty_id'];
-    $rtn[] = $faculty_id;
+    $faculty_cwid = $cur['faculty_cwid'];
+    $rtn[] = $faculty_cwid;
   }
 
   return $rtn;
@@ -606,7 +606,7 @@ function advise_toggle_draft_form_submit($form, $form_state) {
  * We will basically treat it similarly to how FlightPath 4x did things.
  */
 function advise_display_popup_change_track_non_dynamic_degree() {
-  global $degree_plan, $student, $current_student_id;
+  global $degree_plan, $student, $current_student_cwid;
   $rtn = "";
 
   $db = get_global_database_handler();
@@ -616,11 +616,11 @@ function advise_display_popup_change_track_non_dynamic_degree() {
 
   // From What If mode...
   if (@$GLOBALS["fp_advising"]["advising_what_if"] == "yes") {
-    $student_majors_array = @csv_to_array($_SESSION["what_if_major_code" . $student->student_id]);
+    $student_majors_array = @csv_to_array($_SESSION["what_if_major_code" . $student->student_cwid]);
   }
   else {
     // Not in what if mode-- get the data from the normal student_majors table.
-    $student_majors_array = fp_get_student_majors($student->student_id, FALSE, FALSE);
+    $student_majors_array = fp_get_student_majors($student->student_cwid, FALSE, FALSE);
   } //else
 
 
@@ -758,7 +758,7 @@ function advise_display_popup_change_track_non_dynamic_degree() {
 
   $rtn .= "</ul>";
 
-  watchdog("advise", "display_popup_change_track_non_dynamic $current_student_id", array(), WATCHDOG_DEBUG);
+  watchdog("advise", "display_popup_change_track_non_dynamic $current_student_cwid", array(), WATCHDOG_DEBUG);
 
   return $rtn;
 } // popup_change_track_non_dynamic_degree
@@ -769,7 +769,7 @@ function advise_display_popup_change_track_non_dynamic_degree() {
 
 
 function advise_display_popup_change_track() {
-  global $degree_plan, $student, $current_student_id;
+  global $degree_plan, $student, $current_student_cwid;
   $rtn = "";
 
   advise_init_screen();
@@ -820,15 +820,15 @@ function advise_display_popup_change_track() {
 
   // From What If mode...
   if (@$GLOBALS["fp_advising"]["advising_what_if"] == "yes") {
-    $student_majors_array = @csv_to_array($_SESSION["what_if_major_code" . $student->student_id]);
+    $student_majors_array = @csv_to_array($_SESSION["what_if_major_code" . $student->student_cwid]);
   }
   else {
     // Not in what if mode-- get the data from the normal student_majors table.
-    $student_majors_array = fp_get_student_majors($student->student_id, FALSE, TRUE);
+    $student_majors_array = fp_get_student_majors($student->student_cwid, FALSE, TRUE);
 
     // Also see if any degree classes should be "locked" for this student.
     $db = get_global_database_handler();
-    $temp = $db->get_student_majors_from_db($student->student_id, FALSE, FALSE, FALSE);
+    $temp = $db->get_student_majors_from_db($student->student_cwid, FALSE, FALSE, FALSE);
     foreach ($temp as $line) {
       $t = explode("~", $line);
       if (trim(strtoupper($t[0])) == "LOCKED") {
@@ -1112,7 +1112,7 @@ function advise_display_popup_change_track() {
   $rtn .= "<input type='hidden' name='top_level_majors_csv' id='top_level_majors_csv' value='$top_level_majors_csv'>";
 
 
-  watchdog("advise", "display_popup_change_track $current_student_id", array(), WATCHDOG_DEBUG);
+  watchdog("advise", "display_popup_change_track $current_student_cwid", array(), WATCHDOG_DEBUG);
 
   return $rtn;
 } // display_popup_change_track
@@ -1156,15 +1156,15 @@ function advise_clean_data_string($data_string) {
  * This popup allows the advisor to change the advising term.
  */
 function advise_display_popup_change_term() {
-  global $current_student_id;
+  global $current_student_cwid;
   $rtn = "";
 
-  $school_id = db_get_school_id_for_student_id($current_student_id);
+  $school_id = db_get_school_id_for_student_cwid($current_student_cwid);
 
   fp_add_js(fp_get_module_path("advise") . "/js/advise.js");
 
-  $current_term_id = fp_clean_id(@$_REQUEST["advising_term_id"]);
-  $current_term = get_term_description($current_term_id, FALSE, $school_id);
+  $current_term_code = fp_clean_id(@$_REQUEST["advising_term_code"]);
+  $current_term = get_term_description($current_term_code, FALSE, $school_id);
 
 
   $rtn .= "<div>
@@ -1176,13 +1176,13 @@ function advise_display_popup_change_term() {
 
   $rtn .= "<ul class='change-terms'>";
 
-  $temp = explode(",", variable_get_for_school("available_advising_term_ids", "0", $school_id));
+  $temp = explode(",", variable_get_for_school("available_advising_term_codes", "0", $school_id));
   for ($t = 0; $t < count($temp); $t++) {
-    $term_id = trim($temp[$t]);
+    $term_code = trim($temp[$t]);
 
 
-    $term_desc = get_term_description($term_id, FALSE, $school_id);
-    if ($term_id == $current_term_id) {
+    $term_desc = get_term_description($term_code, FALSE, $school_id);
+    if ($term_code == $current_term_code) {
       $term_desc = "<strong class='current-term'>$term_desc</strong> - " . t("current");
     }
 
@@ -1195,7 +1195,7 @@ function advise_display_popup_change_term() {
       $perform_parent_function .= $x;
     }
 
-    $link = fp_get_js_confirm_link(t("Are you sure you wish to change advising terms?"), "parent.fpCloseSmallIframeDialog(\"\");parent.$perform_parent_function(\"$term_id\");", $term_desc);
+    $link = fp_get_js_confirm_link(t("Are you sure you wish to change advising terms?"), "parent.fpCloseSmallIframeDialog(\"\");parent.$perform_parent_function(\"$term_code\");", $term_desc);
 
     $rtn .= "<li>$link</li>";
 
@@ -1203,7 +1203,7 @@ function advise_display_popup_change_term() {
 
   $rtn .= "</ul>";
 
-  watchdog("advise", "display_popup_change_term $current_student_id", array(), WATCHDOG_DEBUG);
+  watchdog("advise", "display_popup_change_term $current_student_cwid", array(), WATCHDOG_DEBUG);
 
   return $rtn;
 }
@@ -1241,7 +1241,7 @@ function advise_user_can_view_advising_session_access_callback() {
     $bool_found = FALSE;
     foreach ($session_ids as $sid) {
       // What was the student's CWID associated with this advising session?
-      $res = db_query("SELECT student_id FROM advising_sessions
+      $res = db_query("SELECT student_cwid FROM advising_sessions
                        WHERE advising_session_id = ? ", $sid);
       $cur = db_fetch_array($res);
       if (!$cur) {
@@ -1250,7 +1250,7 @@ function advise_user_can_view_advising_session_access_callback() {
       }
       $bool_found = TRUE;
 
-      if (user_has_permission("view_own_advising_session") && (string) $user->cwid !== '' && $user->cwid == $cur["student_id"]) {
+      if (user_has_permission("view_own_advising_session") && (string) $user->cwid !== '' && $user->cwid == $cur["student_cwid"]) {
         continue;
       }
 
@@ -1258,7 +1258,7 @@ function advise_user_can_view_advising_session_access_callback() {
         if ($faculty_advisees === NULL) {
           $faculty_advisees = advise_get_advisees();
         }
-        if (in_array($cur["student_id"], $faculty_advisees)) {
+        if (in_array($cur["student_cwid"], $faculty_advisees)) {
           continue;
         }
       }
@@ -1276,7 +1276,7 @@ function advise_user_can_view_advising_session_access_callback() {
 
 
 function advise_display_popup_group_select() {
-  global $current_student_id, $fp, $screen, $degree_plan;
+  global $current_student_cwid, $fp, $screen, $degree_plan;
   $rtn = "";
 
   advise_init_screen();
@@ -1294,7 +1294,7 @@ function advise_display_popup_group_select() {
   $req_by_degree_id = fp_clean_id(@$_REQUEST["req_by_degree_id"]);
   $perform_action2 = fp_clean_id(@$_REQUEST["perform_action2"]);
 
-  $school_id = db_get_school_id_for_student_id($current_student_id);
+  $school_id = db_get_school_id_for_student_cwid($current_student_cwid);
 
   $tab_array = array();
 
@@ -1315,7 +1315,6 @@ function advise_display_popup_group_select() {
 
   if (!$group = $degree_plan->find_placeholder_group($group_id, $semester_num)) {
     fpm("Could not find group (id: $group_id) in semester (num: $semester_num).");
-    fpm($degree_plan);
     return;
   }
 
@@ -1422,10 +1421,10 @@ function advise_display_popup_group_select() {
 
 
 function advise_display_popup_substitute_selected() {
-  global $current_student_id, $fp, $screen;
+  global $current_student_cwid, $fp, $screen;
   $rtn = "";
 
-  $school_id = db_get_school_id_for_student_id($current_student_id);
+  $school_id = db_get_school_id_for_student_cwid($current_student_cwid);
 
   advise_init_screen();
   fp_add_js(fp_get_module_path("advise") . "/js/advise.js");
@@ -1455,14 +1454,14 @@ function advise_display_popup_substitute_selected() {
 
   $rtn .= $screen->display_popup_substitute($course_id, $group_id, $semester_num, $hours_avail, $req_by_degree_id);
 
-  watchdog("advise", "display_popup_substitute_selected $current_student_id", array(), WATCHDOG_DEBUG);
+  watchdog("advise", "display_popup_substitute_selected $current_student_cwid", array(), WATCHDOG_DEBUG);
 
   return $rtn;
 }
 
 
 function advise_display_popup_course_description() {
-  global $current_student_id, $screen;
+  global $current_student_cwid, $screen;
   $rtn = "";
 
   advise_init_screen();
@@ -1587,7 +1586,7 @@ function advise_perm() {
  *
  */
 function advise_display_view($view = "view") {
-  global $user, $fp, $degree_plan, $screen, $current_student_id;
+  global $user, $fp, $degree_plan, $screen, $current_student_cwid;
   $rtn = "";
 
 
@@ -1622,11 +1621,11 @@ function advise_display_view($view = "view") {
   $render['#fp'] = $fp;
   $render['#degree_plan'] = $degree_plan;
   $render['#screen'] = $screen;
-  $render['#current_student_id'] = $current_student_id;
-  $render['#advising_term_id'] = $GLOBALS['fp_advising']['advising_term_id'];
+  $render['#current_student_cwid'] = $current_student_cwid;
+  $render['#advising_term_code'] = $GLOBALS['fp_advising']['advising_term_code'];
 
 
-  $school_id = db_get_school_id_for_student_id($current_student_id);
+  $school_id = db_get_school_id_for_student_cwid($current_student_cwid);
 
   // Add some body classes to the page for this student.
   $student = $screen->student;
@@ -1753,7 +1752,7 @@ function advise_display_view($view = "view") {
       $tab_array[3]['link_class'] = "change-what-if-link";
       $tab_array[3]["type"] = "link";
       $tab_array[3]["active"] = FALSE;
-      $tab_array[3]["on_click"] = "window.location=\"" . fp_url('what-if', "advising_what_if=yes&what_if_major_code=none&what_if_track_code=none&what_if_track_degree_ids=none&current_student_id=$current_student_id") . "\";";
+      $tab_array[3]["on_click"] = "window.location=\"" . fp_url('what-if', "advising_what_if=yes&what_if_major_code=none&what_if_track_code=none&what_if_track_degree_ids=none&current_student_cwid=$current_student_cwid") . "\";";
 
 
     }
@@ -1761,25 +1760,25 @@ function advise_display_view($view = "view") {
 
 
 
-    $advising_term_id = @$GLOBALS["fp_advising"]["advising_term_id"];
+    $advising_term_code = @$GLOBALS["fp_advising"]["advising_term_code"];
 
-    if ($advising_term_id != "" && advise_user_can_make_advising_selections($current_student_id)) {
+    if ($advising_term_code != "" && advise_user_can_make_advising_selections($current_student_cwid)) {
       // If this is someone who is allowed to change terms. (advisor or above, or allowed by a module)
 
-      $t_term_id = $advising_term_id;
+      $t_term_code = $advising_term_code;
       $for_term = " " . t("for") . " ";
-      $termdesc = get_term_description($t_term_id, FALSE, $school_id);
+      $termdesc = get_term_description($t_term_code, FALSE, $school_id);
 
 
       $furl = fp_url("advise/popup-change-term");
 
-      $tab_array[4]["label"] = "Advising Term: $termdesc ($t_term_id)";
+      $tab_array[4]["label"] = "Advising Term: $termdesc ($t_term_code)";
       $tab_array[4]['text'] = "<i class='fa fa-pencil'></i>";
       $tab_array[4]['link_title'] = "Change term?";
       $tab_array[4]['link_class'] = "change-term-link";
       $tab_array[4]["type"] = "link";
       $tab_array[4]["active"] = FALSE;
-      $tab_array[4]["on_click"] = "popupSmallIframeDialog(\"" . $furl . "\",\"" . t('Select an Advising Term') . "\",\"advising_term_id=$t_term_id\");";
+      $tab_array[4]["on_click"] = "popupSmallIframeDialog(\"" . $furl . "\",\"" . t('Select an Advising Term') . "\",\"advising_term_code=$t_term_code\");";
 
 
     }
@@ -1792,7 +1791,7 @@ function advise_display_view($view = "view") {
 
     fp_set_page_sub_tabs($tab_array);
 
-    watchdog("view_by_$screen->view", "$current_student_id", array());
+    watchdog("view_by_$screen->view", "$current_student_cwid", array());
 
 
   }
@@ -1818,7 +1817,7 @@ function advise_display_view($view = "view") {
 
 
 function advise_what_if_selection_form($bool_undergrad_only = TRUE) {
-  global $screen, $current_student_id;
+  global $screen, $current_student_cwid;
 
   if ($screen && $screen->bool_print) {
     return array();
@@ -1827,7 +1826,7 @@ function advise_what_if_selection_form($bool_undergrad_only = TRUE) {
   fp_add_js(fp_get_module_path("advise") . "/js/advise.what-if-selection.js");
   fp_add_css(fp_get_module_path("advise") . "/css/advise.css");
 
-  $student_school_id = intval(db_get_school_id_for_student_id($current_student_id));
+  $student_school_id = intval(db_get_school_id_for_student_cwid($current_student_cwid));
 
   $form = array();
   $m = 0;
@@ -1854,7 +1853,7 @@ function advise_what_if_selection_form($bool_undergrad_only = TRUE) {
   // Use the student's catalog year, based on a setting instead?
   if (variable_get_for_school("what_if_catalog_year_mode", "current", $student_school_id) == "student") {
     $db = get_global_database_handler();
-    $catalog_year = $db->get_student_catalog_year($current_student_id);
+    $catalog_year = $db->get_student_catalog_year($current_student_cwid);
   }
 
   $form["mark_cat_year"] = array(
@@ -2077,13 +2076,13 @@ function advise_what_if_selection_form($bool_undergrad_only = TRUE) {
 
 
 
-  $form["current_student_id"] = array(
+  $form["current_student_cwid"] = array(
     "type" => "hidden",
-    "value" => $current_student_id,
+    "value" => $current_student_cwid,
   );
 
 
-  watchdog("advise", "what_if_selection_form $current_student_id", array());
+  watchdog("advise", "what_if_selection_form $current_student_cwid", array());
 
   return $form;
 }
@@ -2095,8 +2094,8 @@ function advise_what_if_selection_form($bool_undergrad_only = TRUE) {
  */
 function advise_what_if_selection_form_validate($form, &$form_state) {
   $catalog_year = $form_state['values']['catalog_year'];
-  $current_student_id = $form_state['values']['current_student_id'];
-  $school_id = db_get_school_id_for_student_id($current_student_id);
+  $current_student_cwid = $form_state['values']['current_student_cwid'];
+  $school_id = db_get_school_id_for_student_cwid($current_student_cwid);
 
   // Make sure they selected at least 1 level 1 degree.
   $selected_degrees = array();
@@ -2243,7 +2242,7 @@ function advise_what_if_selection_form_validate($form, &$form_state) {
  * redirect to.
  */
 function advise_what_if_selection_form_submit($form, $form_state) {
-  $current_student_id = $form_state["values"]["current_student_id"];
+  $current_student_cwid = $form_state["values"]["current_student_cwid"];
   $catalog_year = $form_state["values"]["catalog_year"];
 
 
@@ -2310,7 +2309,7 @@ function advise_what_if_selection_form_submit($form, $form_state) {
   $what_if_major_code = rtrim($what_if_major_code, ",");
 
   // Okay, let's redirect the user to their proper destination
-  $query = "advising_what_if=yes&load_from_cache=no&window_mode=screen&current_student_id=$current_student_id&what_if_major_code=$what_if_major_code&what_if_catalog_year=$catalog_year";
+  $query = "advising_what_if=yes&load_from_cache=no&window_mode=screen&current_student_cwid=$current_student_cwid&what_if_major_code=$what_if_major_code&what_if_catalog_year=$catalog_year";
   fp_goto("what-if", $query);
 
 }
@@ -2331,30 +2330,30 @@ function advise_init_advising_variables($bool_ignore_what_if_variables = FALSE) 
 
   $student = null;
 
-  // The current student ID is what we append to all session variables
+  // The current student's CWID is what we append to all session variables
   // dealing with the current student.  We do this so that we will
   // keep session variables unique, so that we can have more than one
   // window open at a time, with multiple students.
   // Therefor, this should never go into the session.
   // Annoyingly, we must pass carry this around on each page in the system.
-  $vars["current_student_id"] = filter_untrusted_input(@$_REQUEST["current_student_id"]);
-  if ($vars["current_student_id"] == "")
+  $vars["current_student_cwid"] = filter_untrusted_input(@$_REQUEST["current_student_cwid"]);
+  if ($vars["current_student_cwid"] == "")
   {
-    $vars["current_student_id"] = @$_REQUEST["advising_student_id"];
+    $vars["current_student_cwid"] = @$_REQUEST["advising_student_cwid"];
   }
 
-  $csid = $vars["current_student_id"];
+  $csid = $vars["current_student_cwid"];
 
-  $school_id = db_get_school_id_for_student_id($csid);
+  $school_id = db_get_school_id_for_student_cwid($csid);
 
-  // Get the student ID.
-  $vars["advising_student_id"] = filter_untrusted_input(@$_REQUEST["advising_student_id"]);
-  if ($vars["advising_student_id"] == "")
+  // Get the student's CWID.
+  $vars["advising_student_cwid"] = filter_untrusted_input(@$_REQUEST["advising_student_cwid"]);
+  if ($vars["advising_student_cwid"] == "")
   {
-    $vars["advising_student_id"] = @$_SESSION["advising_student_id$csid"];
-    if ($vars["advising_student_id"] == "")
+    $vars["advising_student_cwid"] = @$_SESSION["advising_student_cwid$csid"];
+    if ($vars["advising_student_cwid"] == "")
     { // Default value...
-      $vars["advising_student_id"] = $csid;
+      $vars["advising_student_cwid"] = $csid;
     }
   }
 
@@ -2448,18 +2447,18 @@ function advise_init_advising_variables($bool_ignore_what_if_variables = FALSE) 
 
 
 
-  @$vars["advising_term_id"] = filter_untrusted_input(@$_REQUEST["advising_term_id"]);  // Get it from the GET or POST.
-  if ($vars["advising_term_id"] == "")
+  @$vars["advising_term_code"] = filter_untrusted_input(@$_REQUEST["advising_term_code"]);  // Get it from the GET or POST.
+  if ($vars["advising_term_code"] == "")
   {
     // Set to the default advising term.
-    @$vars["advising_term_id"] = $_SESSION["advising_term_id$csid"];
-    if ($vars["advising_term_id"] == "")
+    @$vars["advising_term_code"] = $_SESSION["advising_term_code$csid"];
+    if ($vars["advising_term_code"] == "")
     {
       // default value:
-      $vars["advising_term_id"] = variable_get_for_school("advising_term_id", '', $school_id);
-      if ($vars["advising_term_id"] == "") {
+      $vars["advising_term_code"] = variable_get_for_school("advising_term_code", '', $school_id);
+      if ($vars["advising_term_code"] == "") {
         // It's STILL blank?!  Just use 0 then.
-        $vars["advising_term_id"] = "0";
+        $vars["advising_term_code"] = "0";
       }
     }
   }
@@ -2530,8 +2529,8 @@ function advise_init_advising_variables($bool_ignore_what_if_variables = FALSE) 
 
 
   // Settings... (from the database)
-  $vars["setting_available_advising_term_ids"] = variable_get_for_school("available_advising_term_ids", '', $school_id);
-  $vars["setting_advising_term_id"] = variable_get_for_school("advising_term_id", '', $school_id);
+  $vars["setting_available_advising_term_codes"] = variable_get_for_school("available_advising_term_codes", '', $school_id);
+  $vars["setting_advising_term_code"] = variable_get_for_school("advising_term_code", '', $school_id);
   $vars["setting_current_catalog_year"] = variable_get_for_school("current_catalog_year",'', $school_id);
   $vars["setting_current_draft_catalog_year"] = variable_get_for_school("current_draft_catalog_year",'', $school_id);
 
@@ -2557,11 +2556,11 @@ function advise_init_advising_variables($bool_ignore_what_if_variables = FALSE) 
 
 
   // Place values into session.
-  $_SESSION["advising_student_id$csid"] = $vars["advising_student_id"];
-  $_SESSION["advising_student_id"] = $vars["advising_student_id"]; // used ONLY in the error report popup!
+  $_SESSION["advising_student_cwid$csid"] = $vars["advising_student_cwid"];
+  $_SESSION["advising_student_cwid"] = $vars["advising_student_cwid"]; // used ONLY in the error report popup!
   $_SESSION["advising_major_code$csid"] = $vars["advising_major_code"];
   $_SESSION["advising_track_degree_ids$csid"] = $vars["advising_track_degree_ids"];
-  $_SESSION["advising_term_id$csid"] = $vars["advising_term_id"];
+  $_SESSION["advising_term_code$csid"] = $vars["advising_term_code"];
   $_SESSION["advising_what_if$csid"] = $vars["advising_what_if"];
   $_SESSION["what_if_major_code$csid"] = $vars["what_if_major_code"];
   $_SESSION["what_if_catalog_year$csid"] = $vars["what_if_catalog_year"];
@@ -2593,7 +2592,7 @@ function advise_init_advising_variables($bool_ignore_what_if_variables = FALSE) 
 
   // Add our current advising term (and our other settings) to javascript settings.
   $js_settings = array(
-    "advisingTermId" => $GLOBALS['fp_advising']['advising_term_id'],  // The currently selected advising term_id.
+    "advisingTermCode" => $GLOBALS['fp_advising']['advising_term_code'],  // The currently selected advising term_code.
     "fp_advising_variables" => $vars,
   );
   fp_add_js($js_settings, "setting");
@@ -2606,29 +2605,29 @@ function advise_init_advising_variables($bool_ignore_what_if_variables = FALSE) 
  * Implementation of hook_init
  */
 function advise_init() {
-  global $current_student_id, $user, $screen, $student, $degree_plan;
-  $current_student_id = filter_untrusted_input(@$_REQUEST["current_student_id"]);
+  global $current_student_cwid, $user, $screen, $student, $degree_plan;
+  $current_student_cwid = filter_untrusted_input(@$_REQUEST["current_student_cwid"]);
 
   // Since this user doesn't have permission to view this student's sessions,
   // he can only view his own.  This is to stop hackers from experimenting with the URL
   // to see other users' data.
-  if (!advise_can_access_view($current_student_id)) {
+  if (!advise_can_access_view($current_student_cwid)) {
 
     // Reset our global vars....
-    $current_student_id = "";
+    $current_student_cwid = "";
     if (isset($user->cwid) && $user->is_student) {
-      $current_student_id = $user->cwid;
+      $current_student_cwid = $user->cwid;
     }
-    $_REQUEST["current_student_id"] = $current_student_id;
-    $_POST["current_student_id"] = $current_student_id;
-    $_GET["current_student_id"] = $current_student_id;
-    $_SESSION["current_student_id"] = $current_student_id;
-    $_REQUEST["advising_student_id"] = $current_student_id;
-    $_POST["advising_student_id"] = $current_student_id;
-    $_GET["advising_student_id"] = $current_student_id;
-    $_SESSION["advising_student_id"] = $current_student_id;
+    $_REQUEST["current_student_cwid"] = $current_student_cwid;
+    $_POST["current_student_cwid"] = $current_student_cwid;
+    $_GET["current_student_cwid"] = $current_student_cwid;
+    $_SESSION["current_student_cwid"] = $current_student_cwid;
+    $_REQUEST["advising_student_cwid"] = $current_student_cwid;
+    $_POST["advising_student_cwid"] = $current_student_cwid;
+    $_GET["advising_student_cwid"] = $current_student_cwid;
+    $_SESSION["advising_student_cwid"] = $current_student_cwid;
 
-    $GLOBALS["fp_advising"]["advising_student_id"] = $current_student_id;
+    $GLOBALS["fp_advising"]["advising_student_cwid"] = $current_student_cwid;
 
 
     $_REQUEST["advising_load_active"] = "yes";
@@ -2700,9 +2699,9 @@ function advise_perform_clear_advising_cache() {
  * @see fp_reload_page_after_invalid_token()
  */
 function advise_handle_invalid_form_token() {
-  global $current_student_id;
+  global $current_student_cwid;
 
-  watchdog("advise", "Missing or invalid form token when saving advising for student @student.", array("@student" => $current_student_id), WATCHDOG_NOTICE);
+  watchdog("advise", "Missing or invalid form token when saving advising for student @student.", array("@student" => $current_student_cwid), WATCHDOG_NOTICE);
 
   // If the browser does not tell us which page they came from, reload this one (without saving).
   // We use the path as defined in hook_menu (ex: "view" or "what-if"), never anything from the request.
@@ -2719,11 +2718,11 @@ function advise_handle_invalid_form_token() {
 
 function advise_init_screen() {
 
-  global $degree_plan, $student, $fp, $window_mode, $user, $current_student_id, $screen;
+  global $degree_plan, $student, $fp, $window_mode, $user, $current_student_cwid, $screen;
 
   $db = get_global_database_handler();
 
-  $faculty_id = $user->cwid;
+  $faculty_cwid = $user->cwid;
 
   // Insert our advising vars into the GLOBALS array for easy use later.
   advise_init_advising_variables();
@@ -2734,16 +2733,16 @@ function advise_init_screen() {
   if (filter_untrusted_input(@$_REQUEST["clear_session"]) == "yes") {
     //advise_save_advising_variables_to_db();
     // reload our advising vars into the GLOBALS array for easy use later.
-    //$GLOBALS["fp_advising"] = advise_load_advising_variables_from_db($current_student_id, $user->id);
+    //$GLOBALS["fp_advising"] = advise_load_advising_variables_from_db($current_student_cwid, $user->uid);
 
   }
 
   // Insert our advising vars into the GLOBALS array for easy use later.
-  //$GLOBALS["fp_advising"] = advise_load_advising_variables_from_db($current_student_id, $user->id);
+  //$GLOBALS["fp_advising"] = advise_load_advising_variables_from_db($current_student_cwid, $user->uid);
 
   $bool_what_if = false;
 
-  $csid = $current_student_id;
+  $csid = $current_student_cwid;
 
   $cache = @$_SESSION["cache_fp$csid"];
 
@@ -2763,7 +2762,7 @@ function advise_init_screen() {
     @$GLOBALS["fp_advising"]["load_from_cache"] = "no";
   }
 
-  $student_school_id = $db->get_school_id_for_student_id($csid);
+  $student_school_id = $db->get_school_id_for_student_cwid($csid);
 
 
   ///////////////////////
@@ -2785,7 +2784,7 @@ function advise_init_screen() {
     $bool_loaded = TRUE;
     $fp->db = get_global_database_handler();
     $student = $fp->student;
-    if ($student->student_id == "") $bool_loaded = FALSE;
+    if ($student->student_cwid == "") $bool_loaded = FALSE;
     $degree_plan = $fp->degree_plan;
     $student->db = get_global_database_handler();
     $degree_plan->db = get_global_database_handler();
@@ -2834,7 +2833,7 @@ function advise_init_screen() {
     $adv_id_array = $fp->save_advising_session_from_post(0,false);
 
     // Use an fp_goto command here to go to the History screen
-    // Send the adv_id_array (term_id => advising_session_id) along as JSON.  (Never serialize() it: the
+    // Send the adv_id_array (term_code => advising_session_id) along as JSON.  (Never serialize() it: the
     // History tab reads it back from the URL, and unserialize() must never see request data.)
     $adv_id_json = json_encode((array) $adv_id_array);
 
@@ -2904,7 +2903,7 @@ function advise_init_screen() {
      /*
     // Good place to output a serialization, in case we need it for testing.
     $student->name = "Test Student2";
-    $student->student_id = "123457";
+    $student->student_cwid = "123457";
     $temp = serialize($screen);
     file_put_contents(fp_get_files_path() . "/test.txt", $temp);
     /////////////*/
@@ -2939,14 +2938,14 @@ function advise_init_screen() {
   }
 
 
-  // If we are loading from draft, then load the faculty_id which saved draft last.  If we are
+  // If we are loading from draft, then load the faculty_cwid which saved draft last.  If we are
   // loading fresh, not from draft, then load *any* faculty that saved last.
-  $use_faculty_id = $faculty_id;
-  if (!$bool_draft) $use_faculty_id = 0;
+  $use_faculty_cwid = $faculty_cwid;
+  if (!$bool_draft) $use_faculty_cwid = 0;
 
 
-  // We shouldn't supply the advising_term_id, so that it will load all terms available.
-  $fp->load_advising_session_from_database($use_faculty_id,"",$bool_what_if,$bool_draft,0,$faculty_id);
+  // We shouldn't supply the advising_term_code, so that it will load all terms available.
+  $fp->load_advising_session_from_database($use_faculty_cwid,"",$bool_what_if,$bool_draft,0,$faculty_cwid);
 
 
   // Once we have loaded the advising session, we should always try to load

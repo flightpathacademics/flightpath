@@ -670,11 +670,13 @@ function stats_draw_majors_pulldown($smajor = "", $display_submit = FALSE, $bool
     $result = db_query($query, $current_catalog_year, $school_id);
   }
   else { // current catalog year not important.
-    $query = "SELECT * FROM degrees
-          WHERE  `exclude`='0'
-          AND school_id = ?
-          GROUP BY major_code
-          ORDER BY major_code  ";
+    // Get the first row for each major code.
+    $query = "SELECT d.* FROM degrees d
+          JOIN (SELECT MIN(id) AS first_id FROM degrees
+                WHERE  `exclude`='0'
+                AND school_id = ?
+                GROUP BY major_code) f ON (f.first_id = d.id)
+          ORDER BY d.major_code  ";
     $result = db_query($query, $school_id);
   }
   while ($cur_row = $db->db_fetch_array($result)) {
@@ -892,9 +894,11 @@ function stats_report_major_counts() {
 
   $total = 0;
   $res_array = array();
-  $result = db_query("SELECT * FROM degrees
-                          GROUP BY major_code
-                          ORDER BY school_id, major_code, title ");
+  // Get the first row for each major code.
+  $result = db_query("SELECT d.* FROM degrees d
+                          JOIN (SELECT MIN(id) AS first_id FROM degrees
+                                GROUP BY major_code) f ON (f.first_id = d.id)
+                          ORDER BY d.school_id, d.major_code, d.title ");
   while ($cur = db_fetch_array($result)) {
     $count = 0;
     $major_code = $cur["major_code"];
@@ -911,7 +915,7 @@ function stats_report_major_counts() {
 
     $sql = "SELECT count(cwid) AS count FROM students a, student_degrees b
             WHERE b.major_code = ?
-            AND a.cwid = b.student_id
+            AND a.cwid = b.student_cwid
             AND rank_code IN %RANKIN%
             %EXTRA_STUDENTSEARCH_CONDITIONS% ";
 
@@ -1161,7 +1165,7 @@ function stats_get_log_count($action = "", $action_array = NULL, $bool_distinct 
   $count = "count(wid)";
   if ($bool_distinct)
   {
-    $count = "count(distinct `user_id`)";
+    $count = "count(distinct `uid`)";
   }
 
   $user_type = "";
@@ -1356,25 +1360,25 @@ function stats_report_advisor_use($bool_only_return_total_number = FALSE) {
                       AND a.delete_flag != 1
                       $whatif_line
                       AND is_faculty = 1
-                      AND a.faculty_id = u.cwid
+                      AND a.faculty_cwid = u.cwid
                       AND u.cwid = f.cwid
                       ORDER BY l_name, f_name
                       ", array($start_ts, $end_ts));
     while ($cur = db_fetch_array($res)) {
 
-      $faculty_id = $cur['faculty_id'];
-      $student_id = $cur['student_id'];
-      $term_id = $cur['term_id'];
+      $faculty_cwid = $cur['faculty_cwid'];
+      $student_cwid = $cur['student_cwid'];
+      $term_code = $cur['term_code'];
 
       $is_whatif = intval($cur['is_whatif']);
 
 
       if ($report_type == 'unique') {
-        if (in_array("$faculty_id~$student_id~$term_id~$is_whatif", $already_found_student_and_term)) continue;
-        $already_found_student_and_term[] = "$faculty_id~$student_id~$term_id~$is_whatif";
+        if (in_array("$faculty_cwid~$student_cwid~$term_code~$is_whatif", $already_found_student_and_term)) continue;
+        $already_found_student_and_term[] = "$faculty_cwid~$student_cwid~$term_code~$is_whatif";
       }
 
-      if (!isset($f_array[$faculty_id])) $f_array[$faculty_id] = 0;
+      if (!isset($f_array[$faculty_cwid])) $f_array[$faculty_cwid] = 0;
 
 
       $school_id = intval($cur['school_id']);
@@ -1382,23 +1386,23 @@ function stats_report_advisor_use($bool_only_return_total_number = FALSE) {
       if (!$dept_name) $dept_name = $cur['department_code'];
 
 
-      $f_array[$faculty_id] = intval($f_array[$faculty_id]); // make it a number.
-      $f_array[$faculty_id]++;
+      $f_array[$faculty_cwid] = intval($f_array[$faculty_cwid]); // make it a number.
+      $f_array[$faculty_cwid]++;
 
-      $s_array[$faculty_id]["dept_name"] = $dept_name;
-      $s_array[$faculty_id]["college_name"] = ucwords(strtolower(trim($cur["college"])));
+      $s_array[$faculty_cwid]["dept_name"] = $dept_name;
+      $s_array[$faculty_cwid]["college_name"] = ucwords(strtolower(trim($cur["college"])));
 
-      $s_array[$faculty_id]["school_id"] = $school_id;
-      $s_array[$faculty_id]["name"] = ucwords(strtolower(trim($cur["f_name"]) . " " . trim($cur["l_name"]))) . " ($faculty_id)";
-
-
+      $s_array[$faculty_cwid]["school_id"] = $school_id;
+      $s_array[$faculty_cwid]["name"] = ucwords(strtolower(trim($cur["f_name"]) . " " . trim($cur["l_name"]))) . " ($faculty_cwid)";
 
 
 
-      if (!isset($s_array[$faculty_id][$term_id])) $s_array[$faculty_id][$term_id] = 0;
-      $s_array[$faculty_id][$term_id]++;
 
-      $terms[$term_id] = get_term_description($term_id);
+
+      if (!isset($s_array[$faculty_cwid][$term_code])) $s_array[$faculty_cwid][$term_code] = 0;
+      $s_array[$faculty_cwid][$term_code]++;
+
+      $terms[$term_code] = get_term_description($term_code);
     }
 
 
@@ -1442,18 +1446,18 @@ function stats_report_advisor_use($bool_only_return_total_number = FALSE) {
           <th>Total #</th>";
 
   // loop through and add in the terms
-  foreach ($terms as $term_id => $term_desc) {
+  foreach ($terms as $term_code => $term_desc) {
     $rtn .= "<td>$term_desc</td>";
   }
 
 
   $rtn .= "</tr>";
-  foreach($f_array as $faculty_id => $value)
+  foreach($f_array as $faculty_cwid => $value)
   {
-    $name = $s_array[$faculty_id]["name"];
-    $college_name = $s_array[$faculty_id]["college_name"];
-    $dept_name = $s_array[$faculty_id]["dept_name"];
-    $school_id = $s_array[$faculty_id]["school_id"];
+    $name = $s_array[$faculty_cwid]["name"];
+    $college_name = $s_array[$faculty_cwid]["college_name"];
+    $dept_name = $s_array[$faculty_cwid]["dept_name"];
+    $school_id = $s_array[$faculty_cwid]["school_id"];
 
     $grand_total = $grand_total + intval($value);
 
@@ -1469,8 +1473,8 @@ function stats_report_advisor_use($bool_only_return_total_number = FALSE) {
        <td valign='top' align='center'>$value</td>";
 
     // loop through and add in the terms
-    foreach ($terms as $term_id => $term_desc) {
-      $rtn .= "<td align='center'>" . fp_trim(@$s_array[$faculty_id][$term_id]) . "</td>";
+    foreach ($terms as $term_code => $term_desc) {
+      $rtn .= "<td align='center'>" . fp_trim(@$s_array[$faculty_cwid][$term_code]) . "</td>";
     }
 
 
@@ -1549,7 +1553,7 @@ function stats_report_access_stats() {
     // extract ($cur, 3, "db");
 
     $wid = $cur['wid'];
-    $account = fp_load_user($cur['user_id']);
+    $account = fp_load_user($cur['uid']);
 
     $pol = ($pol == "even") ? "odd" : "even";
 
@@ -1584,8 +1588,8 @@ function stats_report_access_stats() {
         </tr>";
 
     // Let's increase our counters, if this is a new CWID.
-    if (!in_array($cur['user_id'], $cwid_array)) {
-      $cwid_array[] = $cur['user_id'];
+    if (!in_array($cur['uid'], $cwid_array)) {
+      $cwid_array[] = $cur['uid'];
       if ($account->is_student) {
         $student_actions++;
       } else if ($account->is_faculty) {
@@ -1655,7 +1659,7 @@ function stats_report_student_course_list() {
   $student_name = fp_get_student_name($student_cwid);
   $student = new Student($student_cwid);
 
-  $school_id = db_get_school_id_for_student_id($student_cwid);
+  $school_id = db_get_school_id_for_student_cwid($student_cwid);
   $school_name = "";
   if (module_enabled("schools")) {
     $school_name = schools_get_school_name_for_id($school_id);
@@ -1734,17 +1738,17 @@ function stats_report_student_course_list() {
               <td>$courseNum</td>
               <td>$grade</td>
               <td>$hours</td>
-              <td>$course->term_id</td>
+              <td>$course->term_code</td>
               <td>" . (($course->bool_transfer) ? "T" : "") . "</td>
             ";
 
     if ($course->bool_transfer) {
       // The $rnd makes sure this is unique, in case a course is showing as repeated in the same term.
-      $transfer_array["$course->term_id~$subjectID~$courseNum~$rnd"] = $html_line;
+      $transfer_array["$course->term_code~$subjectID~$courseNum~$rnd"] = $html_line;
     }
     else {
       // The $rnd makes sure this is unique, in case a course is showing as repeated in the same term.
-      $local_array["$course->term_id~$subjectID~$courseNum~$rnd"] = $html_line;
+      $local_array["$course->term_code~$subjectID~$courseNum~$rnd"] = $html_line;
     }
 
 
@@ -1775,7 +1779,7 @@ function stats_report_student_course_list() {
   $rtn .= "<p>" . count($transfer_array) . " transfer courses, with $transfer_hours hours.</p>";
 
 
-  watchdog('stats', "report_student_course_list student_id:$student_cwid, school_id:$school_id, student_name:$student_name", array());
+  watchdog('stats', "report_student_course_list student_cwid:$student_cwid, school_id:$school_id, student_name:$student_name", array());
 
 
   return $rtn;

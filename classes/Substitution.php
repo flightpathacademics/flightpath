@@ -10,7 +10,7 @@ class Substitution extends stdClass
 	//filling in for that requirement.
 	public $bool_has_been_applied;
 	public $bool_group_addition;
-	public $faculty_id;  // The faculty member that made the substitution.
+	public $faculty_cwid;  // The faculty member that made the substitution.
 
 	public $bool_outdated;  // set to true if this is an outdated sub (for an old major or the like)
 	public $remarks; // like a comment for the substitution.

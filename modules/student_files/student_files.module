@@ -269,13 +269,13 @@ function student_files_upload_any_student_files_form_submit($form, &$form_state)
 /**
  * Returns TRUE or FALSE if the user has access to download this particular student's file.
  */
-function student_files_user_may_download_student_file($student_id, $fid) {
+function student_files_user_may_download_student_file($student_cwid, $fid) {
   global $user;
   
-  $files_array = student_files_get_files_for_student($student_id);
+  $files_array = student_files_get_files_for_student($student_cwid);
   $file = @$files_array[$fid];
   
-  if ($user->id == 1) return TRUE; // this is the admin user.
+  if ($user->uid == 1) return TRUE; // this is the admin user.
   
   // Is this a faculty only file, and the user is a student?
   if ($file["access_type"] == "faculty" && $user->is_student == TRUE) {
@@ -283,14 +283,14 @@ function student_files_user_may_download_student_file($student_id, $fid) {
   }
   
   // Is this a student, and this is a file for THEM?
-  if ($file["student_id"] == $user->cwid && $file["access_type"] != "faculty") {
+  if ($file["student_cwid"] == $user->cwid && $file["access_type"] != "faculty") {
     return TRUE;
   }
   
   // Does this user have access to download advisee's files and is this student someone they are allowed to advise?
   if (user_has_permission("download_advising_student_files")) {
     // Now, is this user allowed to view THIS student's advising history?
-    if (advise_can_access_view($student_id)) return TRUE;
+    if (advise_can_access_view($student_cwid)) return TRUE;
   }
   
   
@@ -342,14 +342,14 @@ function student_files_perm() {
 /**
  * Returns TRUE or FALSE if the current user is allowed to delete the file.
  */
-function student_files_user_may_delete_student_file($student_id, $fid) {
+function student_files_user_may_delete_student_file($student_cwid, $fid) {
 
   global $user;
   
-  $files_array = student_files_get_files_for_student($student_id);
+  $files_array = student_files_get_files_for_student($student_cwid);
   $file = @$files_array[$fid];
 
-  if ($user->id == 1) return TRUE; // this is the admin user.
+  if ($user->uid == 1) return TRUE; // this is the admin user.
 
   // Does this user have access to delete ANY file?
   if (user_has_permission("delete_any_student_files")) return TRUE;
@@ -376,9 +376,9 @@ function student_files_user_may_delete_student_file($student_id, $fid) {
 /**
  * This actually finds and downloads the file for the user, decrypting if necessary.
  */
-function student_files_handle_download($student_id, $fid) {
+function student_files_handle_download($student_cwid, $fid) {
   
-  $files_array = student_files_get_files_for_student($student_id);
+  $files_array = student_files_get_files_for_student($student_cwid);
   $file = @$files_array[$fid];
   
   if (!$file) {
@@ -404,10 +404,10 @@ function student_files_handle_download($student_id, $fid) {
 
 
 
-function student_files_handle_delete($student_id, $fid) {
+function student_files_handle_delete($student_cwid, $fid) {
   // Get the file's information so we can unlink it from the file system.
   
-  $files_array = student_files_get_files_for_student($student_id);
+  $files_array = student_files_get_files_for_student($student_cwid);
   $file = @$files_array[$fid];
   
   if (!$file) {
@@ -427,11 +427,11 @@ function student_files_handle_delete($student_id, $fid) {
     // We DID delete sucessfully, let's get rid of it from our db table.
     db_query("DELETE FROM student_files WHERE fid = ?", $fid);
     fp_add_message(t("File deleted successfully."));
-    watchdog('student_files', "Student file deleted. student = $student_id, fid = $fid, file name = {$file['filename']}");
+    watchdog('student_files', "Student file deleted. student = $student_cwid, fid = $fid, file name = {$file['filename']}");
   }
    
   // Return to the history page.
-  fp_goto("history", "current_student_id=$student_id");
+  fp_goto("history", "current_student_cwid=$student_cwid");
   
 }
 
@@ -458,13 +458,13 @@ function student_files_cron() {
 /**
  * Handles the upload of a file which we assume is located at $_FILES["student_file_upload_file"], or the provided $file array.
  */
-function student_files_handle_upload($student_id, $bool_goto_history_when_done = TRUE, $file = array()) {
+function student_files_handle_upload($student_cwid, $bool_goto_history_when_done = TRUE, $file = array()) {
   global $user;
   $system_files_path = $GLOBALS["fp_system_settings"]["file_system_path"];
 
   // The CWID becomes part of the folder and file names, so only keep characters which are safe there.  Removing the
   // periods from the ends (and any "..") means it cannot be used to reach a different folder.
-  $path_cwid = trim(str_replace("..", "", fp_clean_id($student_id)), ".");
+  $path_cwid = trim(str_replace("..", "", fp_clean_id($student_cwid)), ".");
   if ($path_cwid === "") {
     fp_add_message(t("Sorry, the file could not be uploaded, because the student could not be found."), "error");
     return;
@@ -503,7 +503,7 @@ function student_files_handle_upload($student_id, $bool_goto_history_when_done =
     // No file was selected for upload!
     fp_add_message(t("No file was selected for upload.  Please try again."), "error");
     if ($bool_goto_history_when_done) {
-      fp_goto("history", "current_student_id=$student_id");
+      fp_goto("history", "current_student_cwid=$student_cwid");
     }
     return;
   }
@@ -518,7 +518,7 @@ function student_files_handle_upload($student_id, $bool_goto_history_when_done =
     // Meaning, this extension is not allowed!
     fp_add_message(t("Sorry, the file's type/extension (%ext) is not allowed.  Please rename or select another file, then try again.", array("%ext" => fp_no_html_xss($original_filename))), "error");
     if ($bool_goto_history_when_done) {
-      fp_goto("history", "current_student_id=$student_id");
+      fp_goto("history", "current_student_cwid=$student_cwid");
     }
     return;    
   }
@@ -602,14 +602,14 @@ function student_files_handle_upload($student_id, $bool_goto_history_when_done =
   
  
   // Okay, write to our database table our values.
-  db_query("INSERT INTO student_files(student_id, original_filename, filepath, filename, filetype, uploaded_by_uid, uploaded_by_cwid, is_encrypted, posted, access_type)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", $student_id, $original_filename, $files_path . '/' . $sub_dir, $filename, $type,
-                                                 $user->id, $user->cwid, $is_encrypted, time(), $access_type);
+  db_query("INSERT INTO student_files(student_cwid, original_filename, filepath, filename, filetype, uploaded_by_uid, uploaded_by_cwid, is_encrypted, posted, access_type)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", $student_cwid, $original_filename, $files_path . '/' . $sub_dir, $filename, $type,
+                                                 $user->uid, $user->cwid, $is_encrypted, time(), $access_type);
   
   // Go back to history tab.
-  fp_add_message(t("File %ofile was uploaded successfully for student %cwid.", array("%ofile" => fp_no_html_xss($original_filename), "%cwid" => $student_id)));
+  fp_add_message(t("File %ofile was uploaded successfully for student %cwid.", array("%ofile" => fp_no_html_xss($original_filename), "%cwid" => $student_cwid)));
   if ($bool_goto_history_when_done) {
-    fp_goto("history", "current_student_id=$student_id");
+    fp_goto("history", "current_student_cwid=$student_cwid");
   }
 }
 
@@ -801,8 +801,8 @@ function student_files_content_alter(&$render, $content_id) {
     
     $html = "";
      
-    $student_id = $render["#student_id"];
-    $files_array = student_files_get_files_for_student($student_id);
+    $student_cwid = $render["#student_cwid"];
+    $files_array = student_files_get_files_for_student($student_cwid);
     
     $html .= "<div class='student-files-file-list'>
                 <table border='0' width='100%' class='' cellpadding='0' cellspacing='0'>";
@@ -815,7 +815,7 @@ function student_files_content_alter(&$render, $content_id) {
       $fac_name = fp_get_faculty_name($cur["uploaded_by_cwid"]);
 
       // Is this user allowed to see this file at all?  (ie, this is a student and the file is for faculty only)
-      if (!student_files_user_may_download_student_file($student_id, $fid)) {
+      if (!student_files_user_may_download_student_file($student_cwid, $fid)) {
         continue;
       }
       
@@ -834,15 +834,15 @@ function student_files_content_alter(&$render, $content_id) {
       $row_class .= "student-files-access-type-" . $cur["access_type"];                  
                   
       $del_link = "";
-      if (student_files_user_may_delete_student_file($student_id, $fid)) {
+      if (student_files_user_may_delete_student_file($student_cwid, $fid)) {
         $del_link = "<span class='student-files-delete'>" . fp_get_js_confirm_link("Are you sure you wish to delete this file? This action cannot be undone.", 
-                            "window.location=\"" . fp_url("student-files/handle-delete/$student_id/$fid", menu_get_token_query("student-files/handle-delete/%/%")) . "\"", "<i class='fa fa-remove'></i>", "action-link-remove", t("Delete?")) . "</span>";
+                            "window.location=\"" . fp_url("student-files/handle-delete/$student_cwid/$fid", menu_get_token_query("student-files/handle-delete/%/%")) . "\"", "<i class='fa fa-remove'></i>", "action-link-remove", t("Delete?")) . "</span>";
       }
             
       $html .= "<tr class='$row_class'>
                   <td valign='top' width='50%' class='student-files-filenames'>
                     <div class='student-files-file $extra_classes'>
-                      " . l(fp_no_html_xss($cur["original_filename"]), "student-files/handle-download/$student_id/$fid") . "</div>
+                      " . l(fp_no_html_xss($cur["original_filename"]), "student-files/handle-download/$student_cwid/$fid") . "</div>
                   </td>
                   <td valign='top' class='student-files-details-td'>
                     <div class='student-files-posted'>$posted</div>
@@ -869,14 +869,14 @@ function student_files_content_alter(&$render, $content_id) {
     $upload_form = "";
     if (user_has_permission("upload_student_files")) {
         
-      $form = fp_render_form("student_files_little_upload_form", "normal", $student_id);
+      $form = fp_render_form("student_files_little_upload_form", "normal", $student_cwid);
   
       $upload_form = fp_render_c_fieldset($form, t("Click to upload a new file"), TRUE, ' upload-file-fs');
       
       /*
       
       $upload_form = "<form class='tenpt' style='border: 1px solid #ccc; padding: 3px; margin: 5px;'
-                          action='" . fp_url("student-files/handle-upload/$student_id", "current_student_id=$student_id") . "' 
+                          action='" . fp_url("student-files/handle-upload/$student_cwid", "current_student_cwid=$student_cwid") . "' 
                           method='POST' enctype='multipart/form-data'>
                       <b>" . t("Upload a new file:") . "</b>
                       <input type='file' name='student_file_upload_file' id='student_file_upload_file'>
@@ -912,7 +912,7 @@ function student_files_content_alter(&$render, $content_id) {
 } // hook_content_alter
 
 
-function student_files_little_upload_form($student_id = "") {
+function student_files_little_upload_form($student_cwid = "") {
   $form = array();
   
   $form["#attributes"] = array("enctype" => 'multipart/form-data');  // allow the form itself to submit files.
@@ -931,14 +931,14 @@ function student_files_little_upload_form($student_id = "") {
   );
   
   // This decides whose file it is, so it is a "value" element (the browser cannot change it).
-  $form["student_id"] = array(
+  $form["student_cwid"] = array(
     "type" => "value",
-    "value" => $student_id,
+    "value" => $student_cwid,
   );
 
-  $form["current_student_id"] = array(
+  $form["current_student_cwid"] = array(
     "type" => "hidden",
-    "value" => $student_id,
+    "value" => $student_cwid,
   );
 
   
@@ -955,7 +955,7 @@ function student_files_little_upload_form($student_id = "") {
 function student_files_little_upload_form_submit($form, $form_state) {
   
   // Uploading needs the permission, as well as access to this particular student.
-  if (!user_has_permission("upload_student_files") || !advise_can_access_view($form_state["values"]["student_id"])) {
+  if (!user_has_permission("upload_student_files") || !advise_can_access_view($form_state["values"]["student_cwid"])) {
     fp_add_message(t("Sorry, you do not have permission to upload files for this student."), "error");
     return;
   }
@@ -963,7 +963,7 @@ function student_files_little_upload_form_submit($form, $form_state) {
   $_POST["access_type"] = $form_state["values"]["access_type"];
  
   // Send it on along to be uploaded. 
-  student_files_handle_upload($form_state["values"]["student_id"], FALSE);
+  student_files_handle_upload($form_state["values"]["student_cwid"], FALSE);
   
 }
 
@@ -973,11 +973,11 @@ function student_files_little_upload_form_submit($form, $form_state) {
 /**
  * Return an array of the files which belong to this student.
  */
-function student_files_get_files_for_student($student_id) {
+function student_files_get_files_for_student($student_cwid) {
   $rtn = array();
   $res = db_query("SELECT * FROM student_files 
-                   WHERE student_id = ?
-                   ORDER BY posted DESC ", $student_id); 
+                   WHERE student_cwid = ?
+                   ORDER BY posted DESC ", $student_cwid); 
                    
   while ($cur = db_fetch_array($res)) {
     $rtn[$cur["fid"]] = $cur;

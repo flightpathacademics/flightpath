@@ -197,7 +197,8 @@ function user_display_student_users() {
   
 
   if ($filter_major != '') {    
-    $extra_where_conditions .= " AND major_code = :major_code ";
+    // Use EXISTS instead of joining to student_degrees, so a student with several degrees is listed only once.
+    $extra_where_conditions .= " AND EXISTS (SELECT 1 FROM student_degrees d WHERE d.student_cwid = s.cwid AND d.major_code = :major_code) ";
     $params[":major_code"] = $filter_major;
   }
   
@@ -241,19 +242,17 @@ function user_display_student_users() {
 
     
   $limit = 30;     
-  $result = pager_query("SELECT * FROM (users u, students s)
-                        LEFT JOIN student_degrees d ON (s.cwid = d.student_id)
+  $result = pager_query("SELECT u.*, s.* FROM users u, students s
                       WHERE 
                         u.is_student = 1
                         AND u.cwid = s.cwid
                         AND l_name BETWEEN :ur AND :lr
                         $extra_where_conditions                        
-                        GROUP BY u.cwid
                         ORDER BY l_name, f_name
                             ", $params, $limit, 0, NULL, "SELECT COUNT(DISTINCT(u.cwid))");
   while ($cur = db_fetch_array($result)) {
 
-    $user_id = $cur["user_id"];
+    $uid = $cur["uid"];
     $l_name = trim(ucwords(strtolower($cur["l_name"])));
     $f_name = trim(ucwords(strtolower($cur["f_name"])));    
     $student_cwid = trim($cur["cwid"]);
@@ -365,7 +364,7 @@ function user_student_list_filter_form() {
   }
 
   $res = db_query("SELECT DISTINCT(b.major_code) FROM students a, student_degrees b, `degrees` c
-                        WHERE a.cwid = b.student_id
+                        WHERE a.cwid = b.student_cwid
                         AND b.major_code = c.major_code
                         AND school_id = ?
                         ORDER BY b.major_code ", array($test_school_id));
@@ -499,7 +498,7 @@ function user_student_edit_student_courses_form() {
   $m = 0;
   $form = array();
   $student_cwid = strip_tags((string) $_REQUEST["student_cwid"]);  // now getting it from argument
-  $user_id = db_get_user_id_from_cwid($student_cwid, "student");
+  $uid = db_get_uid_from_cwid($student_cwid, "student");
 
   $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
 
@@ -521,7 +520,7 @@ function user_student_edit_student_courses_form() {
     if (@$def['settings']['user_type'] == 'student' || @$def['settings']['user_type'] == 'all') {
       $tab_array[2]["title"] = t("Edit User Attributes");
       $tab_array[2]["active"] = FALSE;
-      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/attributes", "user_id=$user_id&user_type=student&student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
+      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/attributes", "uid=$uid&user_type=student&student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       break;
     } 
   }       
@@ -548,16 +547,16 @@ function user_student_edit_student_courses_form() {
     return $form;
   }
 
-  if (!user_may_edit_user_in_school($user_id)) {
+  if (!user_may_edit_user_in_school($uid)) {
     $form["mark_no_access"] = array(
       "value" => "<p>" . t("You may not edit this account.  It belongs to a school you do not manage users for.") . "</p>",
     );
     return $form;
   }
 
-  $form["user_id"] = array(
+  $form["uid"] = array(
     "type" => "hidden",
-    "value" => $user_id,
+    "value" => $uid,
   );
 
   $form["perform_action2"] = array(
@@ -611,12 +610,12 @@ function user_student_edit_student_courses_form() {
   // Let's get an array of what courses the student has already taken (if any)
   $courses = array();
   $res = db_query("SELECT * FROM student_courses 
-                   WHERE student_id = '?'
+                   WHERE student_cwid = '?'
                    ORDER BY subject_id, course_num", $student_cwid);
   while ($cur = db_fetch_array($res)) {
     $courses[] = array(
       "course" => $cur["subject_id"] . " " . $cur["course_num"],
-      "term" => $cur["term_id"],
+      "term" => $cur["term_code"],
       "grade" => $cur["grade"],
       "hrs" => $cur["hours_awarded"] * 1, // will trim excess zeroes if there
       "lvl" => $cur["level_code"],
@@ -756,10 +755,10 @@ function user_student_edit_student_courses_form_validate($form, $form_state) {
 
 function user_student_edit_student_courses_form_submit($form, $form_state) {
     
-  $student_id = $form_state["values"]["student_cwid"];
+  $student_cwid = $form_state["values"]["student_cwid"];
 
   // The student_cwid is a hidden field, so check it again.
-  if (!user_may_edit_user_in_school(db_get_user_id_from_cwid($student_id, "student"))) {
+  if (!user_may_edit_user_in_school(db_get_uid_from_cwid($student_cwid, "student"))) {
     fp_add_message(t("You may not edit this account.  It belongs to a school you do not manage users for."), "error");
     return;
   }
@@ -778,9 +777,9 @@ function user_student_edit_student_courses_form_submit($form, $form_state) {
   $db = get_global_database_handler();
   
   // Erase what's there already:
-  db_query("DELETE FROM student_courses WHERE student_id = '?' ", $student_id);  
+  db_query("DELETE FROM student_courses WHERE student_cwid = '?' ", $student_cwid);  
   
-  $school_id = $db->get_school_id_for_student_id($student_id);
+  $school_id = $db->get_school_id_for_student_cwid($student_cwid);
   
   $number_of_courses = intval($form_state["values"]["number_of_courses"]);
   for ($t = 0; $t < $number_of_courses; $t++) {
@@ -793,18 +792,18 @@ function user_student_edit_student_courses_form_submit($form, $form_state) {
     
     $course_id = intval($db->get_course_id($subject_id, $course_num, "", FALSE, $school_id));
     
-    $term_id = trim($form_state["values"]["term_$t"]);
+    $term_code = trim($form_state["values"]["term_$t"]);
     $grade = trim($form_state["values"]["grade_$t"]);
     $hours_awarded = trim($form_state["values"]["hrs_$t"]);
     $level_code = trim($form_state["values"]["lvl_$t"]);
 
     // Add to table
-    db_query("INSERT INTO student_courses (student_id, subject_id, course_num, hours_awarded, grade, term_id, level_code, course_id)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)", array($student_id, $subject_id, $course_num, $hours_awarded, $grade, $term_id, $level_code, $course_id));
+    db_query("INSERT INTO student_courses (student_cwid, subject_id, course_num, hours_awarded, grade, term_code, level_code, course_id)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)", array($student_cwid, $subject_id, $course_num, $hours_awarded, $grade, $term_code, $level_code, $course_id));
    
   }  
 
-  watchdog("user_edit_courses", "Update student (@cwid) courses values: @other", array("@cwid" => $student_id, "@other" => ppm($form_state['values'], TRUE)));
+  watchdog("user_edit_courses", "Update student (@cwid) courses values: @other", array("@cwid" => $student_cwid, "@other" => ppm($form_state['values'], TRUE)));
    
   
   fp_add_message(t("Student courses updated."));
@@ -828,7 +827,7 @@ function user_edit_student_user_form() {
   $m = 0;
   $student_cwid = strip_tags((string) @$_REQUEST["student_cwid"]);  // now getting it from argument
   $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
-  $user_id = db_get_user_id_from_cwid($student_cwid, "student");
+  $uid = db_get_uid_from_cwid($student_cwid, "student");
 
   $db = get_global_database_handler();
 
@@ -849,7 +848,7 @@ function user_edit_student_user_form() {
     if (@$def['settings']['user_type'] == 'student' || @$def['settings']['user_type'] == 'all') {
       $tab_array[2]["title"] = t("Edit User Attributes");
       $tab_array[2]["active"] = FALSE;
-      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/attributes", "user_id=$user_id&user_type=student&student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
+      $tab_array[2]["on_click"] = "window.location=\"" . fp_url("admin/users/edit-student-user/attributes", "uid=$uid&user_type=student&student_cwid=" . urlencode($student_cwid) . "&de_catalog_year=$de_catalog_year") . "\"";
       break;
     } 
   }        
@@ -872,16 +871,16 @@ function user_edit_student_user_form() {
     fp_set_title(t("Create New Student User"));
   }
 
-  if (!user_may_edit_user_account($user_id)) {
+  if (!user_may_edit_user_account($uid)) {
     $form["mark" . $m++] = array(
       "value" => "<p>" . t("You may not edit this account.  It either has more access than your own account, or belongs to a school you do not manage users for.") . "</p>",
     );
     return $form;
   }
 
-  $form["user_id"] = array(
+  $form["uid"] = array(
     "type" => "hidden",
-    "value" => $user_id,
+    "value" => $uid,
   );
 
   $form["perform_action2"] = array(
@@ -898,7 +897,7 @@ function user_edit_student_user_form() {
   // TODO: At the moment, only faculty can be assigned roles in FP.  However, this could change
   // one day, so I am going to leave this code in place for students, but commented out.
   /*
-  $user_roles = system_get_roles_for_user($user_id);
+  $user_roles = system_get_roles_for_user($uid);
   //fpm($user_roles);
   $default_values = array();
   foreach ($user_roles as $rid => $val) {
@@ -1184,7 +1183,7 @@ function user_edit_student_user_form_may_edit($values) {
     return TRUE;
   }
 
-  return user_may_edit_user_account(db_get_user_id_from_cwid(trim($student_cwid), "student"));
+  return user_may_edit_user_account(db_get_uid_from_cwid(trim($student_cwid), "student"));
 }
 
 
@@ -1276,7 +1275,7 @@ function user_edit_student_user_form_submit($form, $form_state) {
   }
 
   //fpm($values);
-  $user_id = $values["user_id"];
+  $uid = $values["uid"];
   $student_cwid = $values["student_cwid"];
   
   // Are we supposed to DELETE a student?
@@ -1286,7 +1285,7 @@ function user_edit_student_user_form_submit($form, $form_state) {
     db_query("DELETE FROM students WHERE cwid = '?' ", $student_cwid);
     db_query("DELETE FROM users WHERE cwid = '?' AND is_student = '1' ", $student_cwid);      
     
-    watchdog("user_edit", "Deleted student user $user_id (cwid $student_cwid)");
+    watchdog("user_edit", "Deleted student user $uid (cwid $student_cwid)");
     
     
     fp_add_message(t("User has been deleted."));
@@ -1367,7 +1366,7 @@ function user_edit_student_user_form_submit($form, $form_state) {
   
   // Now, regardless if this was a new student or not, we need to update the student_degrees table.
   // First, delete what's there for this CWID.
-  db_query("DELETE FROM student_degrees WHERE student_id = ?", $student_cwid);
+  db_query("DELETE FROM student_degrees WHERE student_cwid = ?", $student_cwid);
   // Now, insert.
   $temp = explode("\n", $values["major_codes"]);
   foreach ($temp as $mc) {
@@ -1381,7 +1380,7 @@ function user_edit_student_user_form_submit($form, $form_state) {
     }
     
     // Now, insert into the table.
-    db_query("INSERT INTO student_degrees (student_id, major_code, is_editable)
+    db_query("INSERT INTO student_degrees (student_cwid, major_code, is_editable)
               VALUES (?, ?, ?) ", array($student_cwid, $mc, $is_editable));    
     
   }

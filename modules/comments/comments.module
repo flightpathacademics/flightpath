@@ -130,7 +130,7 @@ function comments_popup_display_comment() {
   if (!$comment || intval($comment["delete_flag"]) === 1) {
     return "<p>" . t("Sorry, but the requested comment is no longer available.") . "</p>";
   }
-  if (!system_can_access_student($comment["student_id"])) {
+  if (!system_can_access_student($comment["student_cwid"])) {
     return "<p>" . t("Sorry, but you do not have permission to view the requested comment.") . "</p>";
   }
   $rtn .= comments_render_comment($comment);
@@ -146,7 +146,7 @@ function comments_popup_display_comment() {
  * Used by the menu to determine if the comments tab should appear.
  */
 function comments_can_access_comments() {
-  global $current_student_id, $user;
+  global $current_student_cwid, $user;
 
   // must be logged in first...
   if (!user_has_permission("access_logged_in_content")) return FALSE;
@@ -154,7 +154,7 @@ function comments_can_access_comments() {
   // Do they have the correct permission to view comments?
   if (!user_has_permission("view_comments")) return FALSE;
 
-  if ($current_student_id != "") return TRUE;
+  if ($current_student_cwid != "") return TRUE;
 
   return FALSE;
 }
@@ -164,13 +164,13 @@ function comments_can_access_comments() {
  * "delete" a comment (actually, all we do is flag it as deleted)
  */
 function comments_perform_delete_comment() {
-  global $current_student_id, $user;
+  global $current_student_cwid, $user;
 
   $comment_id = $_REQUEST["comment_id"];
   // Let's get some details about the comment to make sure this user can delete it.
   $comment = comments_get_comment($comment_id);
 
-  if ($comment["faculty_id"] == $user->cwid && user_has_permission("can_delete_own_comments_3_months")) {
+  if ($comment["faculty_cwid"] == $user->cwid && user_has_permission("can_delete_own_comments_3_months")) {
     // TODO:  We should really ALSO check to make sure it's been less than 3 months.
     db_query("UPDATE advising_comments
                SET delete_flag = '1'
@@ -178,7 +178,7 @@ function comments_perform_delete_comment() {
     fp_add_message(t("Comment has been deleted successfully."));
   }
 
-  watchdog("comments", "deleted comment for:$current_student_id, comment_id:$comment_id", array());
+  watchdog("comments", "deleted comment for:$current_student_cwid, comment_id:$comment_id", array());
 
 
   // Only follow an internal destination, never an outside URL.
@@ -189,26 +189,26 @@ function comments_perform_delete_comment() {
 
 
 function comments_comment_form_submit($form, $form_state) {
-  global $user, $current_student_id;
+  global $user, $current_student_cwid;
 
   $faculty_cwid = $user->cwid;
   $type = $form_state["values"]["type"];
-  $term_id = $form_state["values"]["term_id"];
+  $term_code = $form_state["values"]["term_code"];
   $comment = trim($form_state["values"]["comment"]);
 
   // Perform the save!
   if ($comment) {
     db_query("INSERT INTO advising_comments
-              (student_id, faculty_id, term_id,
+              (student_cwid, faculty_cwid, term_code,
                 comment, posted, access_type)
                 VALUES
                 ('?', '?', '?', '?', '?', '?')
-                ", $current_student_id, $faculty_cwid, $term_id, $comment, time(), $type);
+                ", $current_student_cwid, $faculty_cwid, $term_code, $comment, time(), $type);
 
     fp_add_message(t("Comment saved successfully."));
   }
 
-  watchdog("save_comment", "Comment saved for $current_student_id: $comment");
+  watchdog("save_comment", "Comment saved for $current_student_cwid: $comment");
 
 
 }
@@ -219,11 +219,11 @@ function comments_comment_form_submit($form, $form_state) {
  * This is the form to enter a new comment.
  */
 function comments_comment_form() {
-  global $current_student_id;
+  global $current_student_cwid;
 
-  $school_id = db_get_school_id_for_student_id($current_student_id);
+  $school_id = db_get_school_id_for_student_cwid($current_student_cwid);
 
-  $term_id = variable_get_for_school("advising_term_id", '', $school_id);
+  $term_code = variable_get_for_school("advising_term_code", '', $school_id);
 
   fp_set_title("");
 
@@ -277,14 +277,14 @@ function comments_comment_form() {
 
 
 
-  $form["term_id"] = array(
+  $form["term_code"] = array(
     "type" => "hidden",
-    "value" => $term_id,
+    "value" => $term_code,
   );
 
-  $form["current_student_id"] = array(
+  $form["current_student_cwid"] = array(
     "type" => "hidden",
-    "value" => $current_student_id,
+    "value" => $current_student_cwid,
   );
 
   $form["comment"] = array(
@@ -311,7 +311,7 @@ function comments_ajax_generate_advising_summary() {
   global $user;
 
   $rtn = array();
-  $student_id = filter_untrusted_input(@$_POST["current_student_id"]);
+  $student_cwid = filter_untrusted_input(@$_POST["current_student_cwid"]);
   $form_token = trim((string) @$_POST["form_token"]);
 
   if (!fp_token_is_valid($form_token, "comments_comment_form")) {
@@ -321,18 +321,18 @@ function comments_ajax_generate_advising_summary() {
   else if (!comments_can_access_comments() || !user_has_permission("can_save_comments")) {
     $rtn["error"] = t("Sorry, but you do not have permission to generate an advising summary for this student.");
   }
-  else if (!function_exists("advise_can_access_view") || !advise_can_access_view($student_id)) {
+  else if (!function_exists("advise_can_access_view") || !advise_can_access_view($student_cwid)) {
     $rtn["error"] = t("Sorry, but you do not have permission to view this student's advising sessions.");
   }
   else {
-    $summary = comments_get_most_recent_advising_summary($student_id, $user->cwid);
+    $summary = comments_get_most_recent_advising_summary($student_cwid, $user->cwid);
     if ($summary === FALSE) {
       $rtn["error"] = t("No saved advising session with course recommendations from you was found for this student.");
     }
     else {
       $rtn["summary"] = $summary;
       $rtn["success"] = TRUE;
-      watchdog("comments", "generated advising-session summary for:$student_id, faculty:$user->cwid", array(), WATCHDOG_DEBUG);
+      watchdog("comments", "generated advising-session summary for:$student_cwid, faculty:$user->cwid", array(), WATCHDOG_DEBUG);
     }
   }
 
@@ -346,15 +346,15 @@ function comments_ajax_generate_advising_summary() {
  * Creates an editable, first-person summary of a student's most recent saved
  * advising session.  A multi-term session is identified by its shared token.
  */
-function comments_get_most_recent_advising_summary($student_id, $faculty_id) {
+function comments_get_most_recent_advising_summary($student_cwid, $faculty_cwid) {
   $db = get_global_database_handler();
   $res = db_query("SELECT * FROM advising_sessions
-                    WHERE student_id = ?
-                    AND faculty_id = ?
+                    WHERE student_cwid = ?
+                    AND faculty_cwid = ?
                     AND delete_flag = 0
                     AND is_draft = 0
                     AND is_empty = 0
-                    ORDER BY posted DESC, advising_session_id DESC LIMIT 1", array($student_id, $faculty_id));
+                    ORDER BY posted DESC, advising_session_id DESC LIMIT 1", array($student_cwid, $faculty_cwid));
   $most_recent_session = db_fetch_array($res);
   if (!$most_recent_session) return FALSE;
 
@@ -362,13 +362,13 @@ function comments_get_most_recent_advising_summary($student_id, $faculty_id) {
   $token = trim($most_recent_session["advising_session_token"]);
   if ($token != "") {
     $res = db_query("SELECT * FROM advising_sessions
-                      WHERE student_id = ?
-                      AND faculty_id = ?
+                      WHERE student_cwid = ?
+                      AND faculty_cwid = ?
                       AND advising_session_token = ?
                       AND delete_flag = 0
                       AND is_draft = 0
                       AND is_empty = 0
-                      ORDER BY term_id", array($student_id, $faculty_id, $token));
+                      ORDER BY term_code", array($student_cwid, $faculty_cwid, $token));
     while ($cur = db_fetch_array($res)) $sessions[] = $cur;
   }
   else {
@@ -376,8 +376,8 @@ function comments_get_most_recent_advising_summary($student_id, $faculty_id) {
     $sessions[] = $most_recent_session;
   }
 
-  $school_id = db_get_school_id_for_student_id($student_id);
-  $student_name = html_entity_decode(strip_tags($db->get_student_name($student_id, FALSE)), ENT_QUOTES, "UTF-8");
+  $school_id = db_get_school_id_for_student_cwid($student_cwid);
+  $student_name = html_entity_decode(strip_tags($db->get_student_name($student_cwid, FALSE)), ENT_QUOTES, "UTF-8");
   $is_what_if = intval($most_recent_session["is_whatif"]) === 1;
   $degree_title = comments_get_advising_session_degree_title($most_recent_session);
   $summary = "I met with $student_name to ";
@@ -394,12 +394,12 @@ function comments_get_most_recent_advising_summary($student_id, $faculty_id) {
 
   $summary .= "I advised they register for the following courses:\n\n";
   foreach ($sessions as $session) {
-    $summary .= get_term_description($session["term_id"], FALSE, $school_id) . "\n";
+    $summary .= get_term_description($session["term_code"], FALSE, $school_id) . "\n";
     $res = db_query("SELECT * FROM advised_courses WHERE advising_session_id = ? ORDER BY id", array($session["advising_session_id"]));
     while ($advised_course = db_fetch_array($res)) {
       $course = new Course($advised_course["course_id"]);
-      $course->term_id = $session["term_id"];
-      $course->set_catalog_year_from_term_id();
+      $course->term_code = $session["term_code"];
+      $course->set_catalog_year_from_term_code();
       $course->load_descriptive_data(FALSE);
       $course_name = trim("$course->subject_id $course->course_num");
       $course_title = html_entity_decode(strip_tags($course->title), ENT_QUOTES, "UTF-8");
@@ -436,7 +436,7 @@ function comments_get_advising_session_degree_title($session) {
  * new one (with the right permissions).
  */
 function comments_display_main() {
-  global $current_student_id, $screen, $user;
+  global $current_student_cwid, $screen, $user;
   $rtn = "";
 
   fp_add_js(fp_get_module_path("comments") . "/js/comments.js");
@@ -455,13 +455,13 @@ function comments_display_main() {
 
   $access_types = (user_has_permission("view_faculty_comments")) ? array("faculty", "public") : array("public");
 
-  $comments = comments_get_comments($current_student_id, FALSE, $access_types);
+  $comments = comments_get_comments($current_student_cwid, FALSE, $access_types);
 
   foreach($comments as $comment) {
 
     $delete_link = "";
     // Should we present a "delete link" to the user for this comment?
-    if (user_has_permission("can_delete_own_comments_3_months") && $comment['faculty_id'] == $user->cwid) {
+    if (user_has_permission("can_delete_own_comments_3_months") && $comment['faculty_cwid'] == $user->cwid) {
       // See if this comment is younger than 3 months.
       $del_range = strtotime("now -3 months");
       $then = intval($comment["posted"]);
@@ -479,7 +479,7 @@ function comments_display_main() {
   // Let's set our breadcrumbs
   fp_set_standard_advising_breadcrumbs();
 
-  watchdog("comments", "view all $current_student_id", array(), WATCHDOG_DEBUG);
+  watchdog("comments", "view all $current_student_cwid", array(), WATCHDOG_DEBUG);
 
   return $rtn;
 }
@@ -490,20 +490,20 @@ function comments_display_main() {
  * Displays all comments for a student in a popup window, meant for printing.
  */
 function comments_popup_display_all_comments() {
-  global $current_student_id;
+  global $current_student_cwid;
   $rtn = "";
   $delete_link = "";
   fp_add_css(fp_get_module_path("comments") . "/css/comments.css");
 
   $access_types = (user_has_permission("view_faculty_comments")) ? array("faculty", "public") : array("public");
 
-  $comments = comments_get_comments($current_student_id, FALSE, $access_types);
+  $comments = comments_get_comments($current_student_cwid, FALSE, $access_types);
 
   foreach($comments as $comment) {
     $rtn .= comments_render_comment($comment, $delete_link);
   }
 
-  watchdog("comments", "popup_display_all_comments $current_student_id", array(), WATCHDOG_DEBUG);
+  watchdog("comments", "popup_display_all_comments $current_student_cwid", array(), WATCHDOG_DEBUG);
 
 
   return $rtn;
@@ -527,7 +527,7 @@ function comments_render_comment($comment, $delete_link = "") {
     return "<p>" . t("Sorry, but you do not have permission to view the requested comment (it is marked as faculty-only).") . "</p>";
   }
   if ($comment["access_type"] == "audit private" && module_enabled('audit')) {
-    if (!audit_can_access_audit($comment['student_id'])) {
+    if (!audit_can_access_audit($comment['student_cwid'])) {
       return "<p>" . t("Sorry, but you do not have permission to view the requested comment (it is an audit comment).") . "</p>";
     }
   }
@@ -539,7 +539,7 @@ function comments_render_comment($comment, $delete_link = "") {
   // If the comment is visible to students, AND the user is a student, make sure the comment is ABOUT THIS STUDENT.  This prevents
   // students from seeing each others' comments.
   if ($user->is_student == TRUE) {
-    if ($comment['student_id'] != $user->cwid) {
+    if ($comment['student_cwid'] != $user->cwid) {
       return "<p>" . t("Sorry, but you do not have permission to view the requested comment (it is saved for a different student).") . "</p>";
     }
   }
@@ -552,7 +552,7 @@ function comments_render_comment($comment, $delete_link = "") {
   }
 
   $rtn .= "<div class='comment-comment comment-comment-" . fp_no_html_xss($comment["access_type"]) . "'>
-              <div class='comment-by-line'>" .$access_type . " " . t("comment by") . " " . fp_get_faculty_name($comment["faculty_id"]) . "</div>
+              <div class='comment-by-line'>" .$access_type . " " . t("comment by") . " " . fp_get_faculty_name($comment["faculty_cwid"]) . "</div>
               <div class='comment-datetime'>" . format_date(convert_time($comment["posted"]), "pretty") . "</div>
               <div class='comment-text'>" . filter_markup($comment["comment"], "basic") . "</div>
               ";
@@ -570,7 +570,7 @@ function comments_render_comment($comment, $delete_link = "") {
 /**
  * Returns an array of comments for this student, sorted most recent first.
  */
-function comments_get_comments($student_id, $bool_included_deleted = FALSE, $access_types = array()) {
+function comments_get_comments($student_cwid, $bool_included_deleted = FALSE, $access_types = array()) {
   $rtn = array();
 
 
@@ -600,10 +600,10 @@ function comments_get_comments($student_id, $bool_included_deleted = FALSE, $acc
   //}
 
   $res = db_query("SELECT * FROM advising_comments
-                   WHERE student_id = ?
+                   WHERE student_cwid = ?
                    $deleted_line
                    $access_type_line
-                   ORDER BY posted DESC", array($student_id));
+                   ORDER BY posted DESC", array($student_cwid));
   while ($cur = db_fetch_array($res)) {
     $rtn[$cur["id"]] = $cur;
   }

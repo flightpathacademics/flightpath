@@ -197,11 +197,11 @@ function course_search_settings_form($school_id = 0) {
 
 
 
-  $form["course_search_avail_term_id_suffix_order" . $fs] = array(
+  $form["course_search_avail_term_code_suffix_order" . $fs] = array(
     "type" => "textfield",
-    "label" => t("Available Term ID Suffixes & Order"),
-    "value" => variable_get_for_school("course_search_avail_term_id_suffix_order", "", $school_id, TRUE),
-    "description" => t("Enter the order of term ID suffixes, so that they will display
+    "label" => t("Available Term Code Suffixes & Order"),
+    "value" => variable_get_for_school("course_search_avail_term_code_suffix_order", "", $school_id, TRUE),
+    "description" => t("Enter the order of term code suffixes, so that they will display
                 in the correct order in the table of available course
                 offerings.  Separate by comma.") . "
                 <br>
@@ -414,7 +414,7 @@ function course_search_display_courses() {
              <option value=''>Any term</option>
              ";
 
-  $term_array = csv_to_array(variable_get_for_school("course_search_avail_term_id_suffix_order", '', $school_id));
+  $term_array = csv_to_array(variable_get_for_school("course_search_avail_term_code_suffix_order", '', $school_id));
 
   $schedule_text = "";
 
@@ -424,18 +424,18 @@ function course_search_display_courses() {
     foreach($term_array as $x)
     {
       $schedule_text .= "<td class='tenpt' align='center'>";
-      $the_term_id = $t . $x;
+      $the_term_code = $t . $x;
 
       $temp_course = new Course();
-      $temp_course->term_id = $the_term_id;
+      $temp_course->term_code = $the_term_code;
       $term_desc = $temp_course->get_term_description(false);
 
       $sel = "";
-      if ($only_term != "" && $only_term == "$the_term_id") {
+      if ($only_term != "" && $only_term == "$the_term_code") {
         $sel = " selected";
       }
 
-      $html .= "<option value='$the_term_id' $sel>$term_desc</option> \n";
+      $html .= "<option value='$the_term_code' $sel>$term_desc</option> \n";
     }
 
   }
@@ -452,7 +452,7 @@ function course_search_display_courses() {
 
   if ($only_term != "") {
     $temp_course = new Course();
-    $temp_course->term_id = $only_term;
+    $temp_course->term_code = $only_term;
     $term_desc = $temp_course->get_term_description(false);
 
 
@@ -527,11 +527,11 @@ function course_search_display_courses() {
         $s_disp = "auto";
         if ($mode != "advanced")
         { // only show this in the basic mode, not advanced.
-          foreach ($schedule_array as $term_id)
+          foreach ($schedule_array as $term_code)
           {
 
             $temp_course = new Course();
-            $temp_course->term_id = $term_id;
+            $temp_course->term_code = $term_code;
             $schedule_text .= " " . $temp_course->get_term_description(true) . ",";
           }
           $schedule_text = substr($schedule_text, 0, -1); // take off comma.
@@ -547,7 +547,7 @@ function course_search_display_courses() {
 
 
         // Consult our settings to find out what order our terms should be in.
-        $term_array = csv_to_array(variable_get_for_school("course_search_avail_term_id_suffix_order", '', $school_id));
+        $term_array = csv_to_array(variable_get_for_school("course_search_avail_term_code_suffix_order", '', $school_id));
 
         // Get our table headers
         $avail_headers = variable_get_for_school("course_search_avail_term_headers", '', $school_id);
@@ -580,7 +580,7 @@ function course_search_display_courses() {
           foreach($term_array as $x)
           {
             $schedule_text .= "<td class='tenpt' align='center'>";
-            $the_term_id = $t . $x;
+            $the_term_code = $t . $x;
 
             // Does the term suffix ($x) call for the year to be
             // subtracted by 1, or modified at all?  This is the case at ULM for fall.
@@ -589,22 +589,22 @@ function course_search_display_courses() {
 
             if (strtoupper(@$term_structures[$x]["disp_adjust"] ?? '') == "[Y-1]" || strtoupper(@$term_structures[$x]["disp_adjust"] ?? '') == "[Y4-1]") {
               // It is subtracted by one.  So the year for "XYZ of 2016" is actually recorded as 2017xyz
-              $the_term_id = ($t + 1) . $x;
+              $the_term_code = ($t + 1) . $x;
             }
             if (strtoupper(@$term_structures[$x]["disp_adjust"] ?? '') == "[Y+1]" || strtoupper(@$term_structures[$x]["disp_adjust"] ?? '') == "[Y4+1]") {
               // It is added by one.  So the year for "XYZ of 2016" is actually recorded as 2015xyz
-              $the_term_id = ($t - 1) . $x;
+              $the_term_code = ($t - 1) . $x;
             }
 
 
 
 
-            if (in_array($the_term_id, $full_schedule_array))
+            if (in_array($the_term_code, $full_schedule_array))
             {
               $schedule_text .= "<img src='" . fp_theme_location() . "/images/small_check.gif'>";
             }
             else {
-              if ($only_term != "" && $only_term == $the_term_id) {
+              if ($only_term != "" && $only_term == $the_term_code) {
                 // Meaning, the term that the user selected is NOT in this
                 // course's schedule.  So, we should hide it.
                 $bool_hide = TRUE;
@@ -782,7 +782,7 @@ function course_search_get_course_rotation_schedule_not_anticipated($course_id)
 	// only return true if NOTA is set as a term for this course.
 	$res = db_query("SELECT * FROM course_rotation_schedule
 							WHERE course_id = '?'
-							AND term_id = 'NOTA'
+							AND term_code = 'NOTA'
 							", $course_id);
 	if (db_num_rows($res) > 0) {
 		$rtn = TRUE;
@@ -800,7 +800,7 @@ function course_search_get_course_rotation_schedule_not_anticipated($course_id)
 
 
 
-function course_search_get_course_capacity($course_id, $term_id) {
+function course_search_get_course_capacity($course_id, $term_code) {
 
   // Return from cache if we already have it.
   if (isset($GLOBALS['fp_cache_course_capacity'][$course_id])) {
@@ -811,7 +811,7 @@ function course_search_get_course_capacity($course_id, $term_id) {
 
   $cap = db_result(db_query("SELECT capacity FROM course_rotation_schedule
                              WHERE course_id = ?
-                             AND term_id = ?", array($course_id, $term_id)));
+                             AND term_code = ?", array($course_id, $term_code)));
 
 
 
@@ -845,7 +845,7 @@ function course_search_get_course_rotation_schedule($course_id, $year = 0, $limi
 	if ($year !== 0)
 	{ // if a year is entered, we will get the next few years, and the previous
 	  // one for good measure.
-		$year_line = "and (`term_id` LIKE '$year%' or `term_id` LIKE '" . ($year+1) . "%') ";
+		$year_line = "and (`term_code` LIKE '$year%' or `term_code` LIKE '" . ($year+1) . "%') ";
 		if ($bool_include_next_five_years)
 		{
 			$yearm1 = $year - 1;
@@ -855,13 +855,13 @@ function course_search_get_course_rotation_schedule($course_id, $year = 0, $limi
 			$year5 = $year + 4;
 			$year6 = $year + 5;
 
-			$year_line = "and (`term_id` LIKE '$year%'
-							or `term_id` LIKE '$yearm1%'
-							or `term_id` LIKE '$year2%'
-							or `term_id` LIKE '$year3%'
-							or `term_id` LIKE '$year4%'
-							or `term_id` LIKE '$year5%'
-							or `term_id` LIKE '$year6%'
+			$year_line = "and (`term_code` LIKE '$year%'
+							or `term_code` LIKE '$yearm1%'
+							or `term_code` LIKE '$year2%'
+							or `term_code` LIKE '$year3%'
+							or `term_code` LIKE '$year4%'
+							or `term_code` LIKE '$year5%'
+							or `term_code` LIKE '$year6%'
 					) ";
 		}
 
@@ -870,12 +870,12 @@ function course_search_get_course_rotation_schedule($course_id, $year = 0, $limi
 	$res = db_query("SELECT * FROM course_rotation_schedule
 							WHERE course_id = ?
 							$year_line
-							ORDER BY term_id DESC
+							ORDER BY term_code DESC
 							LIMIT $limit", array($course_id));
 	while($cur = db_fetch_array($res))
 	{
 
-		$t = $cur["term_id"];
+		$t = $cur["term_code"];
 		// Get the term from the end.
 		$ss = trim(substr($t,4,1));
 		if ($ss == "m"){$ss = "1.5";}

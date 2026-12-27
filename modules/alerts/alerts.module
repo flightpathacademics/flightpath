@@ -6,7 +6,7 @@
 
 
 // Define a constant for a "system-generated" alert
-define('ALERT_SYSTEM_USER_ID', -99);
+define('ALERT_SYSTEM_UID', -99);
 
 
 
@@ -166,7 +166,7 @@ function alerts_get_alert_count_by_type($account = NULL) {
   global $user;
   if ($account === NULL) $account = $user;
 
-  if ($account->id == 0) return FALSE;
+  if ($account->uid == 0) return FALSE;
 
   $rtn = array();
   $types = array('alert');
@@ -178,10 +178,10 @@ function alerts_get_alert_count_by_type($account = NULL) {
 
     $advisees_list = "'" . join("','", $advisees) . "'";
 
-    $advisee_line = " AND b.field__student_id IN (" . $advisees_list . ") ";
+    $advisee_line = " AND b.field__student_cwid IN (" . $advisees_list . ") ";
   }
   else {
-    $advisee_line = " AND b.field__student_id IN ('') ";  // Meaning, no advisees.  We do this so as not to break the queries and return back ALL alerts.
+    $advisee_line = " AND b.field__student_cwid IN ('') ";  // Meaning, no advisees.  We do this so as not to break the queries and return back ALL alerts.
   }
 
   // If you have no advisees, that's OK, because you might have alerts which are targetting you.
@@ -209,7 +209,7 @@ function alerts_get_alert_count_by_type($account = NULL) {
                      AND n.delete_flag = 0
                      AND b.vid = n.vid
                      AND b.cid = n.cid
-                     AND b.field__target_faculty_id = ?
+                     AND b.field__target_faculty_cwid = ?
                       ", array($type, $account->cwid))));
 
 
@@ -230,7 +230,7 @@ function alerts_get_alert_count_by_type($account = NULL) {
                      AND n.cid = b.cid
                      AND b.field__exclude_advisor != 1
                      $advisee_line
-                     AND a.user_id = ?", array($type, $account->id))));
+                     AND a.uid = ?", array($type, $account->uid))));
 
 
                      // Also search for read alerts which are targeting the account user.
@@ -244,8 +244,8 @@ function alerts_get_alert_count_by_type($account = NULL) {
                      AND n.cid = a.cid
                      AND b.vid = n.vid
                      AND n.cid = b.cid
-                     AND b.field__target_faculty_id = ?
-                     AND a.user_id = ?", array($type, $account->cwid, $account->id))));
+                     AND b.field__target_faculty_cwid = ?
+                     AND a.uid = ?", array($type, $account->cwid, $account->uid))));
 
 
 
@@ -282,10 +282,10 @@ function alerts_display_advisee_activities_page() {
   fp_set_title('');
 
   // Needs to only be within my advisees list....
-  $student_ids = advise_get_advisees($user->cwid);
+  $student_cwids = advise_get_advisees($user->cwid);
   $students_line = "''";
-  if ($student_ids && count($student_ids) > 0) {
-    $students_line = "'" . join("','", $student_ids) . "'";
+  if ($student_cwids && count($student_cwids) > 0) {
+    $students_line = "'" . join("','", $student_cwids) . "'";
   }
 
   $icons = array(
@@ -296,7 +296,7 @@ function alerts_display_advisee_activities_page() {
   );
 
   if ($students_line) {
-    $students_line = " AND field__student_id IN ($students_line) ";
+    $students_line = " AND field__student_cwid IN ($students_line) ";
   }
 
   $table_headers = array();
@@ -324,7 +324,7 @@ function alerts_display_advisee_activities_page() {
 
   // Now, we are going to search for alerts about these students, in the form of a pager query.
   // Query for alerts for this student.  We will be using a pager_query, so we can display a complete history, if we wish.
-  $res = pager_query("SELECT DISTINCT(a.cid) FROM content__activity_record a, content n
+  $res = pager_query("SELECT a.cid FROM content__activity_record a, content n
                      WHERE a.vid = n.vid
                      AND a.cid = n.cid
                      AND n.delete_flag = 0
@@ -348,7 +348,7 @@ function alerts_display_advisee_activities_page() {
     $cid = $cur->cid;
     $content = content_load($cid);
 
-    $student_name = fp_get_student_name($content->field__student_id['value'], TRUE);
+    $student_name = fp_get_student_name($content->field__student_cwid['value'], TRUE);
 
     $disp_date = date("m/d/Y g:ia", convert_time($content->updated));
 
@@ -383,7 +383,7 @@ function alerts_display_advisee_activities_page() {
 /**
  * Displays alerts for our various advisees.
  */
-function alerts_advisees_alerts_form($only_student_id = "", $limit = 25) {
+function alerts_advisees_alerts_form($only_student_cwid = "", $limit = 25) {
   global $user;
   $html = "";
   $form = array();
@@ -393,12 +393,12 @@ function alerts_advisees_alerts_form($only_student_id = "", $limit = 25) {
 
   fp_add_css(fp_get_module_path('alerts') . '/css/style.css');
 
-  $students_line = "'$only_student_id'";
+  $students_line = "'$only_student_cwid'";
 
-  if ($only_student_id == "") {
-    $student_ids = advise_get_advisees($user->cwid);
-    if ($student_ids && count($student_ids) > 0) {
-      $students_line = "'" . join("','", $student_ids) . "'";
+  if ($only_student_cwid == "") {
+    $student_cwids = advise_get_advisees($user->cwid);
+    if ($student_cwids && count($student_cwids) > 0) {
+      $students_line = "'" . join("','", $student_cwids) . "'";
     }
   }
 
@@ -407,7 +407,7 @@ function alerts_advisees_alerts_form($only_student_id = "", $limit = 25) {
   $filter_line = "";
   $filter_params = array();
 
-  $filter_params[':faculty_id'] = $user->cwid;
+  $filter_params[':faculty_cwid'] = $user->cwid;
 
   if ($filter_status) {
     $filter_line = "AND field__alert_status = :status";
@@ -432,7 +432,7 @@ function alerts_advisees_alerts_form($only_student_id = "", $limit = 25) {
   $table_headers = array();
   $table_headers[] = array("label" => t("Actions"));
   $table_headers[] = array("label" => t("Status"), "field" => "field__alert_status");
-  if (!$only_student_id) {
+  if (!$only_student_cwid) {
     $table_headers[] = array("label" => t("Student"));
   }
   $table_headers[] = array("label" => t("To Faculty/Staff"));
@@ -453,12 +453,12 @@ function alerts_advisees_alerts_form($only_student_id = "", $limit = 25) {
 
   // Now, we are going to search for alerts about these students, in the form of a pager query.
   // Query for alerts for this student.  We will be using a pager_query, so we can display a complete history, if we wish.
-  $res = pager_query("SELECT DISTINCT(a.cid) FROM content__alert a, content n
+  $res = pager_query("SELECT a.cid FROM content__alert a, content n
                    WHERE
                     (
-                      (field__student_id IN ($students_line) AND a.field__exclude_advisor != 1)
+                      (field__student_cwid IN ($students_line) AND a.field__exclude_advisor != 1)
                          OR
-                      (field__target_faculty_id = :faculty_id)
+                      (field__target_faculty_cwid = :faculty_cwid)
                     )
                    AND a.vid = n.vid
                    AND a.cid = n.cid
@@ -468,9 +468,9 @@ function alerts_advisees_alerts_form($only_student_id = "", $limit = 25) {
                    $order_by", $filter_params, $limit, 0, "SELECT COUNT(DISTINCT(a.cid)) FROM content__alert a, content n
                                                                                                          WHERE
                                                                                                           (
-                                                                                                            (field__student_id IN ($students_line) AND a.field__exclude_advisor != 1)
+                                                                                                            (field__student_cwid IN ($students_line) AND a.field__exclude_advisor != 1)
                                                                                                                OR
-                                                                                                            (field__target_faculty_id = :faculty_id)
+                                                                                                            (field__target_faculty_cwid = :faculty_cwid)
                                                                                                           )
                                                                                                          AND a.vid = n.vid
                                                                                                          AND a.cid = n.cid
@@ -485,24 +485,24 @@ function alerts_advisees_alerts_form($only_student_id = "", $limit = 25) {
 
     $updated = format_date($content->updated, 'short');
     $author = "System";
-    if ($content->user_id != ALERT_SYSTEM_USER_ID) {
-      $tuser = fp_load_user($content->user_id);
+    if ($content->uid != ALERT_SYSTEM_UID) {
+      $tuser = fp_load_user($content->uid);
       if ($tuser && isset($tuser->cwid)) {
         $author = fp_get_faculty_name($tuser->cwid);
       }
     }
 
     $bool_no_student = TRUE;
-    $student_id = $content->field__student_id['value'];
-    $faculty_id = $content->field__target_faculty_id['value'];
+    $student_cwid = $content->field__student_cwid['value'];
+    $faculty_cwid = $content->field__target_faculty_cwid['value'];
     $student_name = t("N/A");
-    if ($student_id) {
+    if ($student_cwid) {
       $bool_no_student = FALSE;
-      $student_name = fp_get_student_name($student_id, TRUE);
+      $student_name = fp_get_student_name($student_cwid, TRUE);
     }
     $faculty_name = t("- Advisor -");
-    if ($faculty_id) {
-      $faculty_name = fp_get_faculty_name($faculty_id);
+    if ($faculty_cwid) {
+      $faculty_name = fp_get_faculty_name($faculty_cwid);
     }
 
 
@@ -513,13 +513,13 @@ function alerts_advisees_alerts_form($only_student_id = "", $limit = 25) {
       $extra_class .= " unread";
     }
 
-    $student_url = fp_url('student-profile', "current_student_id=$student_id");
+    $student_url = fp_url('student-profile', "current_student_cwid=$student_cwid");
     $view_url = fp_url("content/$cid", "window_mode=popup&content_tabs=false");
     $dtitle = t("View Alert");
     $view_link = "<a href='javascript:fpOpenLargeIframeDialog(\"$view_url\",\"$dtitle\");' title='" . t("View") . "' class='action-link' ><i class='fa fa-eye'></i></a>";
 
     $student_profile_link = "<a href='$student_url' title='" . t("Student Profile") . "' class='action-link'><i class='fa fa-user'></i></a>";
-    if ($only_student_id || $bool_no_student == TRUE) $student_profile_link = "";
+    if ($only_student_cwid || $bool_no_student == TRUE) $student_profile_link = "";
 
 
     $edit_link = "";
@@ -547,7 +547,7 @@ function alerts_advisees_alerts_form($only_student_id = "", $limit = 25) {
         <td class='actions'>$view_link $edit_link $remove_link $student_profile_link</td>
         <td class='status'>" . filter_markup($content->field__alert_status['display_value'], 'basic') . "</td>
         ";
-    if ($only_student_id == "") {
+    if ($only_student_cwid == "") {
       $html .= "<td class='student'>$student_name</td>";
     }
     $html .= "
@@ -607,12 +607,12 @@ function alerts_content_save(&$content) {
   // would email advisors about a "new alert".
   if ($content->type == 'alert' && ((isset($content->is_new) && $content->is_new == TRUE) || $content->cid === 'new')) {
 
-    $student_id = trim($content->field__student_id['value'] ?? '');
-    if ($student_id == '') {
+    $student_cwid = trim($content->field__student_cwid['value'] ?? '');
+    if ($student_cwid == '') {
       return;
     }
 
-    $school_id = db_get_school_id_for_student_id($student_id);
+    $school_id = db_get_school_id_for_student_cwid($student_cwid);
     $emails_enabled_val = variable_get_for_school('alerts_global_emails_enabled', 'yes', $school_id, TRUE);
     if ($emails_enabled_val !== 'yes') {
       // Emails have not been enabled for alerts, so ignore this new alert.
@@ -622,22 +622,22 @@ function alerts_content_save(&$content) {
 
     $db = get_global_database_handler();
 
-    $student_name = $db->get_student_name($student_id, TRUE, TRUE);
-    $student_url = fp_url_absolute('student-profile', 'current_student_id=' . urlencode($student_id));
+    $student_name = $db->get_student_name($student_cwid, TRUE, TRUE);
+    $student_url = fp_url_absolute('student-profile', 'current_student_cwid=' . urlencode($student_cwid));
     $subject = t('New alert for @student', array('@student' => $student_name));
     $message = t('A new alert has been created for @student.', array('@student' => $student_name));
     $message .= "\n\n" . t('Alert: @alert', array('@alert' => $content->title));
     $message .= "\n\n" . t('To view the alert, visit: @url', array('@url' => $student_url));
 
     // Notify only advisors who have elected to receive these emails.
-    $advisors = advise_get_advisors_for_student($student_id);
-    foreach ($advisors as $faculty_id) {
-      $user_id = db_get_user_id_from_cwid($faculty_id, 'faculty');
-      if (!$user_id) {
+    $advisors = advise_get_advisors_for_student($student_cwid);
+    foreach ($advisors as $faculty_cwid) {
+      $uid = db_get_uid_from_cwid($faculty_cwid, 'faculty');
+      if (!$uid) {
         continue;
       }
 
-      $account = fp_load_user($user_id);
+      $account = fp_load_user($uid);
       if (!$account || ($account->settings['advisee_alert_send_email'] ?? '') !== 'yes' || !$account->email) {
         // The user has selected not to receive emails on new advisee alerts.
         continue;
@@ -660,8 +660,8 @@ function alerts_content_save(&$content) {
  * for use with this module.
  */
 function alerts_content_register_content_type() {
-  global $current_student_id;
-  $school_id = db_get_school_id_for_student_id($current_student_id);
+  global $current_student_cwid;
+  $school_id = db_get_school_id_for_student_cwid($current_student_cwid);
 
 
   $arr = array();
@@ -715,13 +715,13 @@ function alerts_content_register_content_type() {
 
   $fields = array();
 
-  $fields['student_id'] = array(
+  $fields['student_cwid'] = array(
     'type' => 'textfield',
     'label' => 'Student',
     'weight' => 10,
   );
 
-  $fields['target_faculty_id'] = array(
+  $fields['target_faculty_cwid'] = array(
     'type' => 'hidden',
     'value' => '',
   );
@@ -778,13 +778,13 @@ function alerts_content_register_content_type() {
   ///////////////////////////////////
   $fields = array();
 
-  $fields['student_id'] = array(
+  $fields['student_cwid'] = array(
     'type' => 'textfield',
     'label' => 'Student',
     'weight' => 10,
   );
 
-  $fields['faculty_id'] = array(
+  $fields['faculty_cwid'] = array(
     'type' => 'textfield',
     'label' => 'Faculty',
     'weight' => 15,
@@ -880,36 +880,36 @@ function alerts_form_alter(&$form, $form_id) {
       // If this is a NEW form, then check for values in the URL to auto-fill.
       if ($form['cid']['value'] === 'new') {
 
-        if (isset($_GET['student_id'])) {
-          $form['student_id']['value'] = $_GET['student_id'];
+        if (isset($_GET['student_cwid'])) {
+          $form['student_cwid']['value'] = $_GET['student_cwid'];
 
-          $form['student_id']['attributes'] = array('class' => 'hidden');
+          $form['student_cwid']['attributes'] = array('class' => 'hidden');
           $extra_mark = "";
 
-          if ($form['student_id']['value'] != "") {
+          if ($form['student_cwid']['value'] != "") {
             $form['mark_to'] = array(
               'type' => 'markup',
               'value' => "<div class='alert-field-mark alert-student'>
-                                 " . htmlspecialchars($db->get_student_name($form['student_id']['value'], TRUE), ENT_QUOTES, 'UTF-8') . "<span class='alert-student-extra-mark'>$extra_mark</span>
+                                 " . htmlspecialchars($db->get_student_name($form['student_cwid']['value'], TRUE), ENT_QUOTES, 'UTF-8') . "<span class='alert-student-extra-mark'>$extra_mark</span>
                           </div>",
-              'weight' => $form['student_id']['weight'],
+              'weight' => $form['student_cwid']['weight'],
             );
           }
 
-        } // if _GET[student_id]
+        } // if _GET[student_cwid]
       } // if "new"
       else {
         // This is NOT new!  We display display the student information and hide the field.
 
-        $form['student_id']['attributes'] = array('class' => 'hidden');
+        $form['student_cwid']['attributes'] = array('class' => 'hidden');
         $extra_mark = "";
-        if ($form['student_id']['value'] != "") {
+        if ($form['student_cwid']['value'] != "") {
           $form['mark_to'] = array(
             'type' => 'markup',
             'value' => "<div class='alert-field-mark alert-student'>
-                               " . htmlspecialchars($db->get_student_name($form['student_id']['value'], TRUE), ENT_QUOTES, 'UTF-8') . "<span class='alert-student-extra-mark'>$extra_mark</span>
+                               " . htmlspecialchars($db->get_student_name($form['student_cwid']['value'], TRUE), ENT_QUOTES, 'UTF-8') . "<span class='alert-student-extra-mark'>$extra_mark</span>
                         </div>",
-            'weight' => $form['student_id']['weight'],
+            'weight' => $form['student_cwid']['weight'],
           );
 
         }

@@ -197,7 +197,7 @@ function stats_report_major_students_progress_perform_batch_operation(&$batch, $
                      AND is_student = 1
                      AND a.cwid = b.cwid
                      AND b.school_id = ?
-                     AND a.cwid = c.student_id
+                     AND a.cwid = c.student_cwid
                      ORDER BY l_name, f_name
 
                      ", array($major, $school_id));
@@ -225,7 +225,7 @@ function stats_report_major_students_progress_perform_batch_operation(&$batch, $
                    AND is_student = 1
                    AND a.cwid = b.cwid
                    AND b.school_id = ?
-                   AND a.cwid = c.student_id
+                   AND a.cwid = c.student_cwid
                    ORDER BY l_name, f_name
 
                    LIMIT $current, $limit", array($major, $school_id));

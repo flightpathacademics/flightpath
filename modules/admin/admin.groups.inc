@@ -1111,13 +1111,16 @@ function admin_get_course_array_from_definition_data($subject_data, $course_numD
   $params[':school_id'] = $school_id;
 
 
-  $query = "SELECT * FROM draft_courses
-              WHERE subject_id LIKE :subject_id
-              AND course_num LIKE :course_num
-              AND course_id > 0
-              $school_line
-              $catalog_line
-              GROUP BY subject_id, course_num
+  // Get the first row for each subject and course number.
+  $query = "SELECT c.course_id FROM draft_courses c
+              JOIN (SELECT MIN(id) AS first_id FROM draft_courses
+                    WHERE subject_id LIKE :subject_id
+                    AND course_num LIKE :course_num
+                    AND course_id > 0
+                    $school_line
+                    $catalog_line
+                    GROUP BY subject_id, course_num) f ON (f.first_id = c.id)
+              ORDER BY c.subject_id, c.course_num
         ";
   $res = db_query($query, $params) ;
   while ($cur = db_fetch_array($res)) {

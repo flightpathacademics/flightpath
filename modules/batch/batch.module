@@ -419,21 +419,18 @@ function batch_get($batch_id) {
 /**
  * Return a token for this user: it ties a batch to the user and the session which started it.
  *
- * (User objects keep the user id in ->id.  This used to read ->user_id, which is never set, so
- * every token was made with 0 and depended on the session alone.)
- *
  * @return string
  */
 function batch_get_token() {
   global $user;
 
   $uid = 0;
-  if (is_object($user) && isset($user->id)) {
-    $uid = intval($user->id);
+  if (is_object($user) && isset($user->uid)) {
+    $uid = intval($user->uid);
   }
 
-  // Return back md5 of user_id + session_id.
-  return md5($uid . session_id());
+  // fp_get_token() already ties the token to this session, so we only need to add the user.
+  return fp_get_token("batch_" . $uid);
 
 }
 
@@ -465,7 +462,7 @@ function batch_perm() {
     "batch_run_test" => array(
       "title" => t("Run test batch function"),
       "description" => t("This is only useful for developers.  It allows a user to execute a test batch process by visiting example.com/batch-test-form in their browser."),
-      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
+      "admin_restricted" => TRUE, // means only appears for admin (uid == 1)
     ),
   );
 
@@ -481,13 +478,10 @@ function batch_perm() {
 function batch_start_batch_from_form_submit($batch_id, $redirect_path = "", $redirect_query = "") {
 
   // We need to confirm that this user is allowed to access THIS batch.
-  $current_user_token = batch_get_token();
-
-
   $batch = batch_get($batch_id);
 
 
-  if ($batch["token"] == $current_user_token) {
+  if (batch_token_is_valid($batch)) {
     // Yes, we can proceed!
 
     // If there isn't a finished_callback set, we will set it using fp_goto() to return to the original form's redirect path and query.

@@ -59,11 +59,18 @@ function masquerade_menu() {
 function masquerade_perform_masquerade() {
   global $user;
 
-  $user_id = intval($_REQUEST["user_id"]);
+  $uid = intval($_REQUEST["uid"]);
 
-  // Do not allow user_id 1
-  if ($user_id === 1) {
+  // Do not allow uid 1
+  if ($uid === 1) {
     fp_add_message(t("Admin user is not allowed to be selected for masquerade."), "error");
+    fp_goto("<front>");
+    return;
+  }
+
+  // The anonymous user (uid 0) is not a real account.
+  if ($uid <= 0) {
+    fp_add_message(t("Sorry, that user could not be found."), "error");
     fp_goto("<front>");
     return;
   }
@@ -72,7 +79,7 @@ function masquerade_perform_masquerade() {
   // Set up a new $account object.
   $account = new stdClass();
 
-  $account = fp_load_user($user_id);
+  $account = fp_load_user($uid);
 
   // Set the $account to the SESSION.
   $_SESSION["fp_user_object"] = $account;
@@ -80,7 +87,7 @@ function masquerade_perform_masquerade() {
   // Invoke our hook so other modules can act.
   invoke_hook("user_login", array(&$account));
 
-  watchdog("masquerade", "@user is now masquerading as @newuser. New CWID: @cwid", array("@user" => "$user->name ($user->id)", "@newuser" => "$account->name ($account->id)", "@cwid" => $account->cwid));
+  watchdog("masquerade", "@user is now masquerading as @newuser. New CWID: @cwid", array("@user" => "$user->name ($user->uid)", "@newuser" => "$account->name ($account->uid)", "@cwid" => $account->cwid));
 
   $_SESSION["masquerade_active"] = TRUE;
   $_SESSION["masquerade_original_user"] = $user;
@@ -146,7 +153,7 @@ function masquerade_form() {
       if ($account->is_faculty) $type .= t("faculty");
 
       $form["mark" . $m++] = array(
-        "value" => "<li>" . l("$account->name - $account->f_name $account->l_name ($account->cwid) - $type", "masquerade", "user_id=$account->id&" . menu_get_token_query("masquerade")) . "</li>",
+        "value" => "<li>" . l("$account->name - $account->f_name $account->l_name ($account->cwid) - $type", "masquerade", "uid=$account->uid&" . menu_get_token_query("masquerade")) . "</li>",
       );
 
       $c++;
@@ -194,33 +201,36 @@ function masquerade_form_submit($form, &$form_state) {
 
   $users = array();
 
-  $res = db_query("SELECT user_id FROM users WHERE cwid LIKE ?
+  $res = db_query("SELECT uid FROM users WHERE cwid LIKE ?
                     LIMIT 20", array("%$username_or_cwid%"));
   while ($cur = db_fetch_array($res)) {
-    $users[intval($cur['user_id'])] = $cur['user_id'];
+    $users[intval($cur['uid'])] = $cur['uid'];
   }
 
-  $res = db_query("SELECT user_id FROM users WHERE user_name LIKE ?
+  $res = db_query("SELECT uid FROM users WHERE user_name LIKE ?
                     LIMIT 20", array("%$username_or_cwid%"));
   while ($cur = db_fetch_array($res)) {
-    $users[intval($cur['user_id'])] = $cur['user_id'];
+    $users[intval($cur['uid'])] = $cur['uid'];
   }
 
 
-  $res = db_query("SELECT user_id FROM users WHERE email LIKE ?
+  $res = db_query("SELECT uid FROM users WHERE email LIKE ?
                     LIMIT 20", array("%$username_or_cwid%"));
   while ($cur = db_fetch_array($res)) {
-    $users[intval($cur['user_id'])] = $cur['user_id'];
+    $users[intval($cur['uid'])] = $cur['uid'];
   }
 
-  $res = db_query("SELECT user_id FROM users WHERE l_name LIKE ?
+  $res = db_query("SELECT uid FROM users WHERE l_name LIKE ?
                     LIMIT 20", array("%$username_or_cwid%"));
   while ($cur = db_fetch_array($res)) {
-    $users[intval($cur['user_id'])] = $cur['user_id'];
+    $users[intval($cur['uid'])] = $cur['uid'];
   }
 
   if (isset($users[1])) {
     unset($users[1]); // do not allow admin user to be selected.
+  }
+  if (isset($users[0])) {
+    unset($users[0]); // do not allow the anonymous user to be selected.
   }
 
 
@@ -244,7 +254,7 @@ function masquerade_perm() {
       "description" => t("This is a VERY powerful permission!  It will allow
                            a user to become any other user (except admin), without
                            knowing their password.  Only give it to very trusted users."),
-      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
+      "admin_restricted" => TRUE, // means only appears for admin (uid == 1)
     ),
   );
 }

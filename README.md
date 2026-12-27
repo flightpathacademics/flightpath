@@ -17,10 +17,11 @@ Visit https://flightpathacademics.com for more information.
 FlightPath requires a web server (Linux recommended) configured with the following:
 
  * Apache 2.4+ or Nginx
- * MySQL/MariaDB
- * PHP 7.4+ (PHP 8.x recommended)
+ * MySQL 8.0+ or MariaDB 10.4+
+ * PHP 8.2+
+	* PHP extensions: curl, dom, fileinfo, gd, mbstring, openssl, pdo_mysql
  * 2GB RAM 
-	* PHP memory_limit at least 512M, 1024M recommended
+	* PHP memory_limit at least 512M, 1024M or higher recommended
 
 
 To use FlightPath as an end-user, the following is required: 

@@ -20,7 +20,7 @@ function content_install() {
        CREATE TABLE `content` (
   `cid` int unsigned NOT NULL AUTO_INCREMENT,
   `vid` int unsigned NOT NULL DEFAULT '0',
-  `user_id` int NOT NULL DEFAULT '0',
+  `uid` int NOT NULL DEFAULT '0',
   `type` varchar(255) NOT NULL DEFAULT '',
   `title` varchar(1000) NOT NULL DEFAULT '',
   `posted` int unsigned NOT NULL DEFAULT '0',
@@ -31,7 +31,7 @@ function content_install() {
   PRIMARY KEY (`cid`),
   KEY `posted` (`posted`),
   KEY `updated` (`updated`),
-  KEY `user_id` (`user_id`),
+  KEY `uid` (`uid`),
   KEY `type` (`type`),
   KEY `vid` (`vid`),
   KEY `delete_flag` (`delete_flag`)
@@ -44,10 +44,10 @@ function content_install() {
        CREATE TABLE `content_versions` (
   `vid` int unsigned NOT NULL AUTO_INCREMENT,
   `cid` int unsigned NOT NULL,
-  `user_id` int NOT NULL DEFAULT '0',  
+  `uid` int NOT NULL DEFAULT '0',  
   PRIMARY KEY (`vid`) ,
   KEY `cid` (`cid`),
-  KEY `user_id` (`user_id`)
+  KEY `uid` (`uid`)
 );";
   
   db_query($query);
@@ -58,9 +58,9 @@ function content_install() {
   $query = "    
   CREATE TABLE `content_last_access` (
    `cid` int unsigned NOT NULL,
-   `user_id` int NOT NULL,
+   `uid` int NOT NULL,
    `last_access` int unsigned DEFAULT NULL,
-  PRIMARY KEY (`cid`,`user_id`)
+  PRIMARY KEY (`cid`,`uid`)
 );";
   
   db_query($query);

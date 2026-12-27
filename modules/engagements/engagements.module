@@ -383,13 +383,13 @@ function engagements_handle_incoming_mailgun_email() {
   // Create the email entry in FlightPath:
 
     // Match the sender's email to a student.
-    $student_user_id = db_get_user_id_from_email($sender, 'student');
-    if ($student_user_id) {
+    $student_uid = db_get_uid_from_email($sender, 'student');
+    if ($student_uid) {
 
-      watchdog('engagements_mailgun', "Found from student $student_user_id, creating engagement content.", array(), WATCHDOG_DEBUG);
+      watchdog('engagements_mailgun', "Found from student $student_uid, creating engagement content.", array(), WATCHDOG_DEBUG);
 
       // create this as an engagement for this student.
-      $account = fp_load_user($student_user_id);
+      $account = fp_load_user($student_uid);
       $student_cwid = $account->cwid;
 
       // TODO: If another engagement with external_msg_id exists, then load that instead of
@@ -404,7 +404,7 @@ function engagements_handle_incoming_mailgun_email() {
       $content->title = $subject;  // required
 
       $content->field__activity_datetime['value'] = date('Y-m-d H:i:s', $timestamp);
-      $content->field__student_id['value'] = $student_cwid;
+      $content->field__student_cwid['value'] = $student_cwid;
       $content->field__engagement_type['value'] = 'email';
       $content->field__direction['value'] = 'received';
 
@@ -498,30 +498,30 @@ function engagements_handle_incoming_mailgun_email() {
       $acontent->published = 1;
       $acontent->delete_flag = 0;
       $acontent->title = t('Student replied to email message.');
-      $acontent->field__student_id['value'] = $student_cwid;
+      $acontent->field__student_cwid['value'] = $student_cwid;
       $acontent->field__activity_type['value'] = 'mail';
       content_save($acontent);
 
       // Notify the advisor(s).
       // get list of all advisors for this student, and send notifications.
       $advisors = advise_get_advisors_for_student($student_cwid);
-      foreach ($advisors as $c => $afaculty_id) {
-        $account_user_id = db_get_user_id_from_cwid($afaculty_id, 'faculty');
-        if ($account_user_id) {
+      foreach ($advisors as $c => $afaculty_cwid) {
+        $account_uid = db_get_uid_from_cwid($afaculty_cwid, 'faculty');
+        if ($account_uid) {
           $student_name = fp_get_student_name($student_cwid, TRUE);
           $base_url = $GLOBALS['fp_system_settings']['base_url'];
-          $link = $base_url . "/engagements?current_student_id=$student_cwid";
+          $link = $base_url . "/engagements?current_student_cwid=$student_cwid";
           $tmsg = "";
           $tmsg .= "$student_name has submitted an email to FlightPath.<br><br>\n\n
                     To view, visit the student's Engagements tab by logging in and following this link:<br>\n
                     <a href='$link'>$link</a>";
 
-          notify_send_notification_to_user($account_user_id, $tmsg, $content->cid, 'engagement');
+          notify_send_notification_to_user($account_uid, $tmsg, $content->cid, 'engagement');
         }
       }
-    } // if student_user_id
+    } // if student_uid
     else {
-      // The student_user_id could not be found!  This is possibly spam.
+      // The student_uid could not be found!  This is possibly spam.
       // TODO: handle the rejection of this email?
     }
 
@@ -634,7 +634,7 @@ function engagements_get_alert_count_by_type($account = NULL) {
   global $user;
   if ($account === NULL) $account = $user;
 
-  if ($account->id == 0) return FALSE;
+  if ($account->uid == 0) return FALSE;
 
 
   $rtn = array();
@@ -655,7 +655,7 @@ function engagements_get_alert_count_by_type($account = NULL) {
 
     $advisees_list = "'" . join("','", $advisees) . "'";
 
-    $advisee_line = " AND b.field__student_id IN (" . $advisees_list . ") ";
+    $advisee_line = " AND b.field__student_cwid IN (" . $advisees_list . ") ";
 
 
 /*
@@ -708,7 +708,7 @@ function engagements_get_alert_count_by_type($account = NULL) {
                      AND field__engagement_type IN ('email', 'txt_msg')
                      AND (field__manual_entry IS NULL OR field__manual_entry != 'Y')
                      $advisee_line
-                     AND a.user_id = ?", array('engagement', $account->id)));
+                     AND a.uid = ?", array('engagement', $account->uid)));
 
 
     $rtn['engagement']['total'] = intval($total_count);
@@ -719,7 +719,7 @@ function engagements_get_alert_count_by_type($account = NULL) {
 
   // We should ALSO get these students to show up when we're the recipient of a text number, regardless of if they are
   // considered our "advisee" or not.
-  $numbers = engagements_get_user_notify_sms_receipt_values($account->id);
+  $numbers = engagements_get_user_notify_sms_receipt_values($account->uid);
 
   if ($numbers && is_array($numbers) && count($numbers) > 0) {
     // Were there any txt messages sent to these number, which we have not read?
@@ -766,7 +766,7 @@ function engagements_get_alert_count_by_type($account = NULL) {
                      AND field__engagement_type IN ('email', 'txt_msg')
                      AND (field__manual_entry IS NULL OR field__manual_entry != 'Y')
                      $numbers_line
-                     AND a.user_id = ?", array('engagement', $account->id)));
+                     AND a.uid = ?", array('engagement', $account->uid)));
 
 
     $rtn['engagement']['total'] += intval($total_count);
@@ -803,19 +803,19 @@ function engagements_display_advisee_engagements_page() {
                      Engagements tab.") . "</p>";
 
 
-  $student_ids = advise_get_advisees($user->cwid);
+  $student_cwids = advise_get_advisees($user->cwid);
   $student_line = "''";
-  if ($student_ids && count($student_ids) > 0) {
-    $student_line = "'" . join("','", $student_ids) . "'";
+  if ($student_cwids && count($student_cwids) > 0) {
+    $student_line = "'" . join("','", $student_cwids) . "'";
   }
 
   if ($student_line) {
-    $student_line = " field__student_id IN ($student_line) ";
+    $student_line = " field__student_cwid IN ($student_line) ";
   }
 
 
   // We also want to show messages sent to us which might not have been from an advisee, but we are a designated recipient anyway.
-  $numbers = engagements_get_user_notify_sms_receipt_values($user->id);
+  $numbers = engagements_get_user_notify_sms_receipt_values($user->uid);
   $numbers_line = "";
   $numbers_list = "''";
   if ($numbers && is_array($numbers) && count($numbers) > 0) {
@@ -876,8 +876,8 @@ function engagements_display_advisee_engagements_page() {
 
     $updated = format_date(convert_time($content->updated), 'short');
 
-    $student_id = $content->field__student_id['value'];
-    $student_name = fp_get_student_name($student_id, TRUE);
+    $student_cwid = $content->field__student_cwid['value'];
+    $student_name = fp_get_student_name($student_cwid, TRUE);
 
     $extra_class = "";
     // If this content hasn't been read by this user, mark as "unread"
@@ -885,7 +885,7 @@ function engagements_display_advisee_engagements_page() {
       $extra_class .= " unread";
     }
 
-    $student_url = fp_url('student-profile', "current_student_id=$student_id");
+    $student_url = fp_url('student-profile', "current_student_cwid=$student_cwid");
     $view_url = fp_url("content/$cid", "window_mode=popup&content_tabs=false");
     $dtitle = t("View Engagement");
     $view_link = "<a href='javascript:fpOpenLargeIframeDialog(\"$view_url\",\"$dtitle\");' title='" . t("View") . "' class='action-link' ><i class='fa fa-eye'></i></a>";
@@ -1192,9 +1192,9 @@ function engagements_mass_sms_perform_batch_operation(&$batch, $recipients, $mes
     $user_type = 'student';
 
     // First, we were given a CWID?
-    $test = db_get_user_id_from_cwid($line, 'student');
+    $test = db_get_uid_from_cwid($line, 'student');
     if (!$test) {
-      $test = db_get_user_id_from_cwid($line, 'faculty');
+      $test = db_get_uid_from_cwid($line, 'faculty');
       $user_type = 'faculty';
     }
 
@@ -1202,10 +1202,10 @@ function engagements_mass_sms_perform_batch_operation(&$batch, $recipients, $mes
       $user_type = '';
       // Okay, it was NOT a CWID.  Is this an email address?
       if (strstr($line, '@')) {
-        $test = db_get_user_id_from_email($line, 'student');
+        $test = db_get_uid_from_email($line, 'student');
         $user_type = 'student';
         if (!$test) {
-          $test = db_get_user_id_from_email($line, 'faculty');
+          $test = db_get_uid_from_email($line, 'faculty');
           $user_type = 'faculty';
         }
       }
@@ -1224,23 +1224,23 @@ function engagements_mass_sms_perform_batch_operation(&$batch, $recipients, $mes
         $c++;
         continue;
       } else {
-        // Figure out what user_id this phone number belongs to.
+        // Figure out what uid this phone number belongs to.
         // TODO:  This bit of code means it can only be sent to current users, and not non-users.  Perhaps that should be a setting?
-        $test = db_result(db_query("SELECT user_id FROM user_attributes WHERE `name` = 'mobile_phone' AND `value` = ? LIMIT 1", array($num)));
+        $test = db_result(db_query("SELECT uid FROM user_attributes WHERE `name` = 'mobile_phone' AND `value` = ? LIMIT 1", array($num)));
       }
     }
 
 
     if ($test) {
       $user_type = 'student';
-      // This means that we found a user_id.  Let's get their mobile_phone number from their user attributes.
+      // This means that we found a uid.  Let's get their mobile_phone number from their user attributes.
       $num = engagements_convert_to_valid_phone_number(user_get_attribute($test, 'mobile_phone', ''));
       $test_account = fp_load_user($test);
       if ($test_account && !$test_account->is_student) {
         $user_type = 'faculty';
       }
       // Let's also get their CWID.
-      $cwid = db_get_cwid_from_user_id($test);
+      $cwid = db_get_cwid_from_uid($test);
       // And let's get their name.
       $user_name = $test_account->l_name . ", " . $test_account->f_name;
     }
@@ -1256,7 +1256,7 @@ function engagements_mass_sms_perform_batch_operation(&$batch, $recipients, $mes
     // If we made it here, then we have a valid recipient!  Let's put it into an array called details.
     $details = array(
       'num' => $num,
-      'user_id' => $test,
+      'uid' => $test,
       'cwid' => $cwid,
       'user_type' => $user_type,
       'user_name' => $user_name,
@@ -1627,7 +1627,7 @@ function engagements_sms_replace_patterns($str, $from_mobile = "", $account = NU
   $school_id = 0;
   $school_name = "";
   if (function_exists('schools_menu')) {
-    $school_id = schools_get_school_id_for_user($account->id);
+    $school_id = schools_get_school_id_for_user($account->uid);
     $school_name = schools_get_school_name_for_id($school_id);
   }
 
@@ -1933,8 +1933,8 @@ function engagements_handle_incoming_sms($vars = array())
     $url = base_url() . "/engagements-handle-incoming-sms";
 
     // Remove unrelated variables which might be in our vars array.
-    unset($vars['current_student_id']);
-    unset($vars['advising_student_id']);
+    unset($vars['current_student_cwid']);
+    unset($vars['advising_student_cwid']);
     ksort($vars); // needs to be in alphabetical order by keys
 
     $result = $validator->validate($signature, $url, $vars);
@@ -2010,18 +2010,18 @@ function engagements_handle_incoming_sms($vars = array())
   $link = $alert_link = $media_filenames = "";
 
   // Figure out what user this came from/to!
-  $from_cwid = $from_user_id = $to_user_id = "";
-  $user_id = engagements_get_user_id_for_mobile_phone($from_mobile);
-  if ($user_id) {
-    $from_cwid = db_get_cwid_from_user_id($user_id);
-    $from_user_id = $user_id;
+  $from_cwid = $from_uid = $to_uid = "";
+  $uid = engagements_get_uid_for_mobile_phone($from_mobile);
+  if ($uid) {
+    $from_cwid = db_get_cwid_from_uid($uid);
+    $from_uid = $uid;
   }
 
   $to_cwid = "";
-  $user_id = engagements_get_user_id_for_mobile_phone($to_mobile);
-  if ($user_id) {
-    $to_cwid = db_get_cwid_from_user_id($user_id);
-    $to_user_id = $user_id;
+  $uid = engagements_get_uid_for_mobile_phone($to_mobile);
+  if ($uid) {
+    $to_cwid = db_get_cwid_from_uid($uid);
+    $to_uid = $uid;
   }
 
 
@@ -2037,11 +2037,11 @@ function engagements_handle_incoming_sms($vars = array())
   // Did we receive STOP?
   if ($dir == 'received') {
     if (trim(strtoupper($body)) === 'STOP') {
-      engagements_handle_sms_stop($from_user_id, $from_cwid, $from_mobile, $to_mobile);
+      engagements_handle_sms_stop($from_uid, $from_cwid, $from_mobile, $to_mobile);
     }
     // UNSTOP or SUBSCRIBE?
     if (trim(strtoupper($body)) === 'UNSTOP' || trim(strtoupper($body)) === 'SUBSCRIBE' || trim(strtoupper($body)) === 'START') {
-      engagements_handle_sms_unstop($from_user_id, $from_cwid, $from_mobile, $to_mobile);
+      engagements_handle_sms_unstop($from_uid, $from_cwid, $from_mobile, $to_mobile);
     }
 
       // We do not return.  Go ahead and let it create an engagement below, so the
@@ -2132,8 +2132,8 @@ function engagements_handle_incoming_sms($vars = array())
     $content->title = "Engagement: txt_msg re: student $stu_cwid";  // required
 
     $content->field__activity_datetime['value'] = date('Y-m-d H:i:s', $date_sent_ts);
-    $content->field__faculty_id['value'] = $fac_cwid;
-    $content->field__student_id['value'] = $stu_cwid;
+    $content->field__faculty_cwid['value'] = $fac_cwid;
+    $content->field__student_cwid['value'] = $stu_cwid;
     $content->field__engagement_type['value'] = 'txt_msg';
     $content->field__direction['value'] = $dir;
     $content->field__from_sms_phone['value'] = $from_mobile;
@@ -2165,7 +2165,7 @@ function engagements_handle_incoming_sms($vars = array())
 
     $student_name = fp_get_student_name($stu_cwid, TRUE);
     $base_url = $GLOBALS['fp_system_settings']['base_url'];
-    $link = $base_url . "/engagements?current_student_id=$stu_cwid";
+    $link = $base_url . "/engagements?current_student_cwid=$stu_cwid";
 
     $phones = engagements_get_from_phones();
     $desc = "";
@@ -2183,7 +2183,7 @@ function engagements_handle_incoming_sms($vars = array())
       $acontent->published = 1;
       $acontent->delete_flag = 0;
       $acontent->title = t('Student sent a text message to ') . $pretty_to_number . " / " . $desc;
-      $acontent->field__student_id['value'] = $stu_cwid;
+      $acontent->field__student_cwid['value'] = $stu_cwid;
       $acontent->field__activity_type['value'] = 'comment';
       content_save($acontent);
 
@@ -2213,13 +2213,13 @@ function engagements_handle_incoming_sms($vars = array())
 
 
       $advisors = advise_get_advisors_for_student($stu_cwid);
-      foreach ($advisors as $c => $afaculty_id) {
-        $account_user_id = db_get_user_id_from_cwid($afaculty_id, 'faculty');
-        if ($account_user_id) {
+      foreach ($advisors as $c => $afaculty_cwid) {
+        $account_uid = db_get_uid_from_cwid($afaculty_cwid, 'faculty');
+        if ($account_uid) {
           if (strtolower($tbody) != 'test') {
-            notify_send_notification_to_user($account_user_id, $tmsg, $content->cid, 'engagement');
+            notify_send_notification_to_user($account_uid, $tmsg, $content->cid, 'engagement');
           }
-          $already_notified_users[] = $account_user_id;
+          $already_notified_users[] = $account_uid;
         }
       } // foreach advisors
 
@@ -2230,8 +2230,8 @@ function engagements_handle_incoming_sms($vars = array())
 
     // Notify other users who might have been assigned to receive notifications
     $to_be_notified = engagements_get_users_to_be_notified_for_sms_on_number($to_mobile);
-    foreach ($to_be_notified as $account_user_id) {
-      if (in_array($account_user_id, $already_notified_users)) continue;
+    foreach ($to_be_notified as $account_uid) {
+      if (in_array($account_uid, $already_notified_users)) continue;
 
       if (trim($stu_cwid) == "") {
         // Meaning, we couldn't find this student in our system!
@@ -2248,8 +2248,8 @@ function engagements_handle_incoming_sms($vars = array())
         $alert->field__alert_msg['value'] = $body;
         $alert->field__alert_status['value'] = 'open';
         $alert->field__visibility['value'] = 'faculty';
-        $alert->field__target_faculty_id['value'] = db_get_cwid_from_user_id($account_user_id);
-        $alert->field__student_id['value'] = "N/A";
+        $alert->field__target_faculty_cwid['value'] = db_get_cwid_from_uid($account_uid);
+        $alert->field__student_cwid['value'] = "N/A";
         $alert->field__exclude_advisor['value'] = 1;
 
         content_save($alert);
@@ -2288,7 +2288,7 @@ function engagements_handle_incoming_sms($vars = array())
 
 
         if (strtolower($tbody) != 'test') {
-          notify_send_notification_to_user($account_user_id, $tmsg, $alert->cid, 'alert');
+          notify_send_notification_to_user($account_uid, $tmsg, $alert->cid, 'alert');
         }
       }
       else {
@@ -2313,7 +2313,7 @@ function engagements_handle_incoming_sms($vars = array())
          }
 
         if (strtolower($tbody) != 'test') {
-          notify_send_notification_to_user($account_user_id, $tmsg, $content->cid, 'engagement');
+          notify_send_notification_to_user($account_uid, $tmsg, $content->cid, 'engagement');
         }
       }
     } //foreach to_be_notified
@@ -2360,36 +2360,36 @@ function engagements_handle_incoming_sms($vars = array())
  * This function is called by engagements_handle_incoming_sms, when we receive 'STOP' from the user.
  * We must add them to our "sms_do_not_txt" table, and send a reply letting them know how to re-subscribe in the future.
  */
-function engagements_handle_sms_stop($user_id = 0, $cwid = '', $phone_number = '', $from_fp_phone_number = '') {
+function engagements_handle_sms_stop($uid = 0, $cwid = '', $phone_number = '', $from_fp_phone_number = '') {
 
-  if ($user_id === 0) {
-    // Try to figure out what the user_id is based on the phone number.
-    $test = engagements_get_user_id_for_mobile_phone($from_fp_phone_number);
-    if ($test > 0) $user_id = $test;
+  if ($uid === 0) {
+    // Try to figure out what the uid is based on the phone number.
+    $test = engagements_get_uid_for_mobile_phone($from_fp_phone_number);
+    if ($test > 0) $uid = $test;
   }
 
   $phone_number = engagements_convert_to_valid_phone_number($phone_number);
   if (!$phone_number) {
     // watchdog that there was an error because phone number not valid.
-    watchdog('engagements_sms', "User tried to opt-out of sms, but invalid phone number: $user_id, $cwid, $phone_number", array(), WATCHDOG_ERROR);
+    watchdog('engagements_sms', "User tried to opt-out of sms, but invalid phone number: $uid, $cwid, $phone_number", array(), WATCHDOG_ERROR);
     return FALSE;
   }
 
   $prev_notification_method = '';
 
-  if ($user_id) {
+  if ($uid) {
     // Get current notification method for this user.
-    $prev_notification_method = user_get_setting($user_id, 'default_notification_method', 'email');
+    $prev_notification_method = user_get_setting($uid, 'default_notification_method', 'email');
     // Set their new defailt_notification_method to just email.
-    user_set_setting($user_id, 'default_notification_method', 'email');
+    user_set_setting($uid, 'default_notification_method', 'email');
     // also set an opt-out setting value here, so the user can change it from within flightpath.
-    user_set_setting($user_id, "sms_opt_out__" . $phone_number, 'yes');
+    user_set_setting($uid, "sms_opt_out__" . $phone_number, 'yes');
   }
 
   // Save everything to do_not_txt table.  (First, delete anything already there for this phone_number, which is the most important to keep track of)
   db_query('DELETE FROM sms_do_not_txt WHERE phone_number = ?', array($phone_number));
-  db_query("INSERT INTO sms_do_not_txt (user_id, cwid, phone_number, prev_notification_method, updated)
-                    VALUES (?, ?, ?, ?, ?)", array($user_id, $cwid, $phone_number, $prev_notification_method, time()));
+  db_query("INSERT INTO sms_do_not_txt (uid, cwid, phone_number, prev_notification_method, updated)
+                    VALUES (?, ?, ?, ?, ?)", array($uid, $cwid, $phone_number, $prev_notification_method, time()));
 
   // Send final sms back to number telling them how to re-enable.
   $msg = t("You have opted-out of receiving text messages from this number. To re-subscribe, text UNSTOP or SUBSCRIBE.");
@@ -2397,38 +2397,38 @@ function engagements_handle_sms_stop($user_id = 0, $cwid = '', $phone_number = '
   engagements_send_sms_to_number($phone_number, $msg, '', $from_fp_phone_number, FALSE);
 
 
-  watchdog('engagements_sms', "User opted-out of sms: $user_id, $cwid, $phone_number");
+  watchdog('engagements_sms', "User opted-out of sms: $uid, $cwid, $phone_number");
 } // engagements_handle_sms_stop
 
 
 /**
  * User opted-IN to receiving txt messages.
  */
-function engagements_handle_sms_unstop($user_id = 0, $cwid = '', $phone_number = '', $from_fp_phone_number = '') {
+function engagements_handle_sms_unstop($uid = 0, $cwid = '', $phone_number = '', $from_fp_phone_number = '') {
 
-  if ($user_id === 0) {
-    // Try to figure out what the user_id is based on the phone number.
-    $test = engagements_get_user_id_for_mobile_phone($from_fp_phone_number);
-    if ($test > 0) $user_id = $test;
+  if ($uid === 0) {
+    // Try to figure out what the uid is based on the phone number.
+    $test = engagements_get_uid_for_mobile_phone($from_fp_phone_number);
+    if ($test > 0) $uid = $test;
   }
 
   $phone_number = engagements_convert_to_valid_phone_number($phone_number);
 
   if (!$phone_number) {
     // watchdog that there was an error because phone number not valid.
-    watchdog('engagements_sms', "User tried to opt-in to sms, but invalid phone number: $user_id, $cwid, $phone_number", array(), WATCHDOG_ERROR);
+    watchdog('engagements_sms', "User tried to opt-in to sms, but invalid phone number: $uid, $cwid, $phone_number", array(), WATCHDOG_ERROR);
     return FALSE;
   }
 
-  if ($user_id) {
+  if ($uid) {
     // Get current notification method for this user.
     $notification_method = db_result(db_query("SELECT prev_notification_method FROM sms_do_not_txt WHERE phone_number = ?", array($phone_number)));
     if ($notification_method) {
       // Set their new defailt_notification_method to just email.
-      user_set_setting($user_id, 'default_notification_method', $notification_method);
+      user_set_setting($uid, 'default_notification_method', $notification_method);
     }
     // also set our opt-out setting value here, so the user can change it from within flightpath.
-    user_set_setting($user_id, "sms_opt_out__" . $phone_number, 'no');
+    user_set_setting($uid, "sms_opt_out__" . $phone_number, 'no');
   }
 
   // Save everything to do_not_txt table.  (First, delete anything already there for this phone_number, which is the most important to keep track of)
@@ -2440,7 +2440,7 @@ function engagements_handle_sms_unstop($user_id = 0, $cwid = '', $phone_number =
   engagements_send_sms_to_number($phone_number, $msg, '', $from_fp_phone_number, FALSE);
 
 
-  watchdog('engagements_sms', "User opted-out of sms: $user_id, $cwid, $phone_number");
+  watchdog('engagements_sms', "User opted-out of sms: $uid, $cwid, $phone_number");
 
 }
 
@@ -2681,15 +2681,15 @@ function engagements_sms_get_all_messages()
 
       // Figure out what user this came from/to!
       $from_cwid = "";
-      $user_id = engagements_get_user_id_for_mobile_phone($from_mobile);
-      if ($user_id) {
-        $from_cwid = db_get_cwid_from_user_id($user_id);
+      $uid = engagements_get_uid_for_mobile_phone($from_mobile);
+      if ($uid) {
+        $from_cwid = db_get_cwid_from_uid($uid);
       }
 
       $to_cwid = "";
-      $user_id = engagements_get_user_id_for_mobile_phone($to_mobile);
-      if ($user_id) {
-        $to_cwid = db_get_cwid_from_user_id($user_id);
+      $uid = engagements_get_uid_for_mobile_phone($to_mobile);
+      if ($uid) {
+        $to_cwid = db_get_cwid_from_uid($uid);
       }
 
       $duration = $record->duration;
@@ -3055,13 +3055,13 @@ function engagements_imap_get_all_received_messages()
     watchdog('imap', "Found Body: " . fp_no_html_xss($body), array(), WATCHDOG_DEBUG);
 
     // match the from email to a student
-    $student_user_id = db_get_user_id_from_email($from_email, 'student');
-    if ($student_user_id) {
+    $student_uid = db_get_uid_from_email($from_email, 'student');
+    if ($student_uid) {
 
-      watchdog('imap', "Found from student $student_user_id, creating engagement content.", array(), WATCHDOG_DEBUG);
+      watchdog('imap', "Found from student $student_uid, creating engagement content.", array(), WATCHDOG_DEBUG);
 
       // create this as an engagement for this student.
-      $account = fp_load_user($student_user_id);
+      $account = fp_load_user($student_uid);
       $student_cwid = $account->cwid;
 
       $content = new stdClass();
@@ -3072,7 +3072,7 @@ function engagements_imap_get_all_received_messages()
       $content->title = $subject;  // required
 
       $content->field__activity_datetime['value'] = date('Y-m-d H:i:s', $udate);
-      $content->field__student_id['value'] = $student_cwid;
+      $content->field__student_cwid['value'] = $student_cwid;
       $content->field__engagement_type['value'] = 'email';
       $content->field__direction['value'] = 'received';
 
@@ -3109,28 +3109,28 @@ function engagements_imap_get_all_received_messages()
       $acontent->published = 1;
       $acontent->delete_flag = 0;
       $acontent->title = t('Student replied to email message.');
-      $acontent->field__student_id['value'] = $student_cwid;
+      $acontent->field__student_cwid['value'] = $student_cwid;
       $acontent->field__activity_type['value'] = 'mail';
       content_save($acontent);
 
       // Notify the advisor(s).
       // get list of all advisors for this student, and send notifications.
       $advisors = advise_get_advisors_for_student($student_cwid);
-      foreach ($advisors as $c => $afaculty_id) {
-        $account_user_id = db_get_user_id_from_cwid($afaculty_id, 'faculty');
-        if ($account_user_id) {
+      foreach ($advisors as $c => $afaculty_cwid) {
+        $account_uid = db_get_uid_from_cwid($afaculty_cwid, 'faculty');
+        if ($account_uid) {
           $student_name = fp_get_student_name($student_cwid, TRUE);
           $base_url = $GLOBALS['fp_system_settings']['base_url'];
-          $link = $base_url . "/engagements?current_student_id=$student_cwid";
+          $link = $base_url . "/engagements?current_student_cwid=$student_cwid";
           $tmsg = "";
           $tmsg .= "$student_name has submitted an email to FlightPath.<br><br>\n\n
                     To view, visit the student's Engagements tab by logging in and following this link:<br>\n
                     <a href='$link'>$link</a>";
 
-          notify_send_notification_to_user($account_user_id, $tmsg, $content->cid, 'engagement');
+          notify_send_notification_to_user($account_uid, $tmsg, $content->cid, 'engagement');
         }
       }
-    } // if student_user_id
+    } // if student_uid
 
 
 
@@ -3385,7 +3385,7 @@ function engagements_handle_tracking_pixel_request($cid, $token)
   $content->published = 1;
   $content->delete_flag = 0;
   $content->title = t('Student opened email titled "@et".', array("@et" => $email_content->title));
-  $content->field__student_id['value'] = $email_content->field__student_id['value'];
+  $content->field__student_cwid['value'] = $email_content->field__student_cwid['value'];
   $content->field__activity_type['value'] = 'mail';
   content_save($content);
 
@@ -3412,7 +3412,7 @@ function engagements_perm()
     'administer_engagements' => array(
       'title' => 'Administer Engagements',
       'description' => t('The user can edit the system config settings for the Engagements module.  Only give to admin users.'),
-      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
+      "admin_restricted" => TRUE, // means only appears for admin (uid == 1)
     ),
     'can_view_engagements' => array(
       'title' => 'Can view Engagements',
@@ -3499,7 +3499,7 @@ function engagements_content_register_content_type()
   $fields = array();
 
 
-  $fields['faculty_id'] = array(
+  $fields['faculty_cwid'] = array(
     'type' => 'textfield',
     'label' => 'Faculty/Staff',
     'weight' => 5,
@@ -3515,7 +3515,7 @@ function engagements_content_register_content_type()
     'weight' => 7,
   );
 
-  $fields['student_id'] = array(
+  $fields['student_cwid'] = array(
     'type' => 'textfield',
     'label' => 'Student',
     'weight' => 10,
@@ -3658,7 +3658,7 @@ function engagements_convert_to_valid_phone_number($num)
 
 
 /**
- * Returns the user_id of whoever has this mobile phone number.
+ * Returns the uid of whoever has this mobile phone number.
  *
  * @param string|false $phone_number
  *   From engagements_convert_to_valid_phone_number().  It might be FALSE, since texts can also come from
@@ -3667,13 +3667,13 @@ function engagements_convert_to_valid_phone_number($num)
  * @return int
  *   0 if there is no such user.
  */
-function engagements_get_user_id_for_mobile_phone($phone_number) {
+function engagements_get_uid_for_mobile_phone($phone_number) {
   $phone_number = trim((string) $phone_number);
   if ($phone_number === "") {
     return 0;
   }
 
-  return intval(db_result(db_query("SELECT user_id FROM user_attributes WHERE `name` = 'mobile_phone' AND `value` = ?", array($phone_number))));
+  return intval(db_result(db_query("SELECT uid FROM user_attributes WHERE `name` = 'mobile_phone' AND `value` = ?", array($phone_number))));
 }
 
 
@@ -3761,32 +3761,32 @@ function engagements_form_alter(&$form, $form_id)
 
         $initials = variable_get_for_school("school_initials", "DEMO", $user->school_id);
 
-        if (isset($_GET['faculty_id'])) {
-          $form['faculty_id']['value'] = $_GET['faculty_id'];
+        if (isset($_GET['faculty_cwid'])) {
+          $form['faculty_cwid']['value'] = $_GET['faculty_cwid'];
 
-          $form['faculty_id']['attributes'] = array('class' => 'hidden');
+          $form['faculty_cwid']['attributes'] = array('class' => 'hidden');
           $form['mark_from'] = array(
             'type' => 'markup',
             'value' => "<div class='engagement-field-mark engagement-from'><label>" . t("From") . ":</label>
-                                " . $db->get_faculty_name($form['faculty_id']['value']) . "
+                                " . $db->get_faculty_name($form['faculty_cwid']['value']) . "
                         </div>",
-            'weight' => $form['faculty_id']['weight'],
+            'weight' => $form['faculty_cwid']['weight'],
           );
         }
 
 
-        if (isset($_GET['student_id'])) {
-          $form['student_id']['value'] = $_GET['student_id'];
+        if (isset($_GET['student_cwid'])) {
+          $form['student_cwid']['value'] = $_GET['student_cwid'];
 
 
-          $initials = variable_get_for_school("school_initials", "DEMO", db_get_school_id_for_student_id($_GET['student_id']));
+          $initials = variable_get_for_school("school_initials", "DEMO", db_get_school_id_for_student_cwid($_GET['student_cwid']));
 
 
-          $form['student_id']['attributes'] = array('class' => 'hidden');
+          $form['student_cwid']['attributes'] = array('class' => 'hidden');
           $extra_mark = "";
 
           if ($form['engagement_type']['value'] == 'email') {
-            $extra_mark = fp_trim(fp_get_student_email($form['student_id']['value']));
+            $extra_mark = fp_trim(fp_get_student_email($form['student_cwid']['value']));
             $bool_no_email = FALSE;
             if ($extra_mark == "") {
               $extra_mark = "(" . t("NO EMAIL ADDRESS AVAILABLE") . ")";
@@ -3794,7 +3794,7 @@ function engagements_form_alter(&$form, $form_id)
             }
 
             // TODO:  The EMAIL header may need to be a setting with replacement values
-            $form['engagement_msg']['prefix'] = "<div>" . t("Your message will automatically begin with <strong>(@initials) from @name:</strong>", array("@initials" => $initials, "@name" => $db->get_faculty_name($form['faculty_id']['value']))) . "</div>";
+            $form['engagement_msg']['prefix'] = "<div>" . t("Your message will automatically begin with <strong>(@initials) from @name:</strong>", array("@initials" => $initials, "@name" => $db->get_faculty_name($form['faculty_cwid']['value']))) . "</div>";
 
 
             if (trim($extra_mark) != "" && $bool_no_email) {
@@ -3815,8 +3815,8 @@ function engagements_form_alter(&$form, $form_id)
           }
 
 
-          $student_user_id = db_get_user_id_from_cwid($_GET['student_id'], 'student');
-          $student_account = fp_load_user($student_user_id);
+          $student_uid = db_get_uid_from_cwid($_GET['student_cwid'], 'student');
+          $student_account = fp_load_user($student_uid);
           if ($form['engagement_type']['value'] == 'txt_msg') {
 
 
@@ -3852,7 +3852,7 @@ function engagements_form_alter(&$form, $form_id)
             $extra_mark = "(NO MOBILE NUMBER AVAILABLE)";
 
 
-            $mobile_phone = user_get_attribute($student_user_id, "mobile_phone");
+            $mobile_phone = user_get_attribute($student_uid, "mobile_phone");
             if ($mobile_phone) {
               $extra_mark = engagements_convert_to_pretty_phone_number($mobile_phone, TRUE);
             } else {
@@ -3895,9 +3895,9 @@ function engagements_form_alter(&$form, $form_id)
           $form['mark_to'] = array(
             'type' => 'markup',
             'value' => "<div class='engagement-field-mark engagement-to'><label>" . t("To") . ":</label>
-                               " . $db->get_student_name($form['student_id']['value'], TRUE) . "<span class='engagement-student-extra-mark'>$extra_mark</span>
+                               " . $db->get_student_name($form['student_cwid']['value'], TRUE) . "<span class='engagement-student-extra-mark'>$extra_mark</span>
                         </div>",
-            'weight' => $form['student_id']['weight'],
+            'weight' => $form['student_cwid']['weight'],
           );
         }
 
@@ -3958,19 +3958,19 @@ function engagements_form_alter(&$form, $form_id)
 /**
  * Get an array of numbers which the user should be notified of when they receive an SMS.
  */
-function engagements_get_user_notify_sms_receipt_values($user_id = NULL) {
+function engagements_get_user_notify_sms_receipt_values($uid = NULL) {
   global $user;
 
   $rtn = array();
 
-  if ($user_id === NULL) {
-    $user_id = $user->id;
+  if ($uid === NULL) {
+    $uid = $user->uid;
   }
   $options = engagements_get_from_phones_for_fapi(TRUE);
   $options += engagements_get_from_phones_for_fapi(TRUE, NULL, TRUE);
 
   foreach ($options as $num => $val) {
-    $test = user_get_setting($user_id, "notify_sms_receipt__" . $num);
+    $test = user_get_setting($uid, "notify_sms_receipt__" . $num);
     if (intval($test) === intval($num)) {
       $rtn[$num] = $num;
     }
@@ -3986,10 +3986,10 @@ function engagements_get_user_notify_sms_receipt_values($user_id = NULL) {
 function engagements_get_users_to_be_notified_for_sms_on_number($num) {
   $rtn = array();
 
-  $res = db_query("SELECT user_id FROM user_settings
+  $res = db_query("SELECT uid FROM user_settings
                     WHERE name = ?", array('notify_sms_receipt__' . $num));
   while ($cur = db_fetch_array($res)) {
-    $rtn[$cur['user_id']] = intval($cur['user_id']);
+    $rtn[$cur['uid']] = intval($cur['uid']);
   }
 
 
@@ -4059,20 +4059,20 @@ function engagements_get_from_phones_for_fapi($bool_return_all = TRUE, $account 
  *
  * @param string $engagement_type
  *   Either "email" or "txt_msg".
- * @param string $student_id
+ * @param string $student_cwid
  * @param string $from_number
  *   For txt_msg, the phone line which the user selected.
  *
  * @return string
  *   Why the message cannot be sent, or blank if it is allowed.
  */
-function engagements_get_send_access_error($engagement_type, $student_id, $from_number = '')
+function engagements_get_send_access_error($engagement_type, $student_cwid, $from_number = '')
 {
   global $user;
 
-  $student_id = trim((string) $student_id);
+  $student_cwid = trim((string) $student_cwid);
 
-  if ($student_id === '' || !advise_can_access_view($student_id)) {
+  if ($student_cwid === '' || !advise_can_access_view($student_cwid)) {
     return t("Sorry, but you do not have access to this student.");
   }
 
@@ -4120,8 +4120,8 @@ function engagements_send_email_or_txt_form_validate($form, &$form_state)
     return;   // we are not interested, harmlessly return.
   }
 
-  $student_id = $values['student_id'];
-  $faculty_id = $values['faculty_id'];
+  $student_cwid = $values['student_cwid'];
+  $faculty_cwid = $values['faculty_cwid'];
   $msg = $values['engagement_msg'];
 
   $from_number = trim((string) $values['from_sms_phone']);
@@ -4130,7 +4130,7 @@ function engagements_send_email_or_txt_form_validate($form, &$form_state)
 
   // If we are really going to send something (not just log it), make sure the user is allowed to.
   if ($manual_entry != 'Y') {
-    $access_error = engagements_get_send_access_error($engagement_type, $student_id, $from_number);
+    $access_error = engagements_get_send_access_error($engagement_type, $student_cwid, $from_number);
     if ($access_error != '') {
       form_error('engagement_msg', $access_error);
       return;
@@ -4138,7 +4138,7 @@ function engagements_send_email_or_txt_form_validate($form, &$form_state)
   }
 
   if ($engagement_type == 'email' && $manual_entry != 'Y') {
-    $student_email = fp_get_student_email($student_id);
+    $student_email = fp_get_student_email($student_cwid);
     if (!filter_var($student_email, FILTER_VALIDATE_EMAIL)) {  // take advantage of pho built-in email validator
       form_error('engagement_msg', t("Sorry, but the email provided for the student appears to be invalid."));
       return;
@@ -4148,10 +4148,10 @@ function engagements_send_email_or_txt_form_validate($form, &$form_state)
 
   if ($engagement_type == 'txt_msg' && $manual_entry != 'Y') {
 
-    $student_user_id = db_get_user_id_from_cwid($student_id, 'student');
+    $student_uid = db_get_uid_from_cwid($student_cwid, 'student');
 
 
-    $temp = user_get_attribute($student_user_id, 'mobile_phone');
+    $temp = user_get_attribute($student_uid, 'mobile_phone');
     $mobile_phone = engagements_convert_to_valid_phone_number(trim($temp));
 
     if (!$mobile_phone) {
@@ -4189,7 +4189,7 @@ function engagements_send_email_or_txt_form_submit($form, &$form_state)
 
   // The validate handler already checked this, but never send a message without being sure.
   if ($manual_entry != 'Y') {
-    $access_error = engagements_get_send_access_error($engagement_type, $values['student_id'], $values['from_sms_phone']);
+    $access_error = engagements_get_send_access_error($engagement_type, $values['student_cwid'], $values['from_sms_phone']);
     if ($access_error != '') {
       fp_add_message($access_error, 'error');
       return;
@@ -4197,12 +4197,12 @@ function engagements_send_email_or_txt_form_submit($form, &$form_state)
   }
 
   $db = get_global_database_handler();
-  $student_id = $values['student_id'];
-  $faculty_id = $values['faculty_id'];
-  $faculty_name = $db->get_faculty_name($faculty_id);
+  $student_cwid = $values['student_cwid'];
+  $faculty_cwid = $values['faculty_cwid'];
+  $faculty_name = $db->get_faculty_name($faculty_cwid);
 
 
-  $initials = variable_get_for_school("school_initials", "DEMO", db_get_school_id_for_student_id($student_id));
+  $initials = variable_get_for_school("school_initials", "DEMO", db_get_school_id_for_student_cwid($student_cwid));
 
   // get the "from_number"
   $from_number = $values['from_sms_phone'];
@@ -4216,7 +4216,7 @@ function engagements_send_email_or_txt_form_submit($form, &$form_state)
   $db = get_global_database_handler();
 
   if ($engagement_type == 'email' && $manual_entry != 'Y') {
-    $student_email = fp_get_student_email($student_id);
+    $student_email = fp_get_student_email($student_cwid);
 
     $subject = $values['title'];
 
@@ -4270,14 +4270,14 @@ function engagements_send_email_or_txt_form_submit($form, &$form_state)
 
   if ($engagement_type == 'txt_msg' && $manual_entry != 'Y') {
 
-    $student_user_id = db_get_user_id_from_cwid($student_id, 'student');
+    $student_uid = db_get_uid_from_cwid($student_cwid, 'student');
 
-    $temp = user_get_attribute($student_user_id, 'mobile_phone');
+    $temp = user_get_attribute($student_uid, 'mobile_phone');
     $mobile_phone = engagements_convert_to_valid_phone_number(trim($temp));
     // Since we have passed validation, we will assume we have a valid phone number for this student.
 
     // Send the message!
-    $external_msg_id = engagements_send_sms_to_number($mobile_phone, $header . "\n" . $msg, $student_id, $from_number);
+    $external_msg_id = engagements_send_sms_to_number($mobile_phone, $header . "\n" . $msg, $student_cwid, $from_number);
 
     if ($external_msg_id) {
       fp_add_message(t("Text Message has been successfully sent."));
@@ -4293,13 +4293,13 @@ function engagements_send_email_or_txt_form_submit($form, &$form_state)
   } // type == 'txt_msg'
 
   if ($manual_entry != 'Y') {
-    watchdog("engagements", "sent $engagement_type to $student_id ($mobile_phone)");
+    watchdog("engagements", "sent $engagement_type to $student_cwid ($mobile_phone)");
   }
   else {
-    watchdog("engagements", "logged $engagement_type to $student_id");
+    watchdog("engagements", "logged $engagement_type to $student_cwid");
   }
 
-  watchdog("engagements", "$engagement_type message to $student_id: $header <br> $msg", array(), WATCHDOG_DEBUG);
+  watchdog("engagements", "$engagement_type message to $student_cwid: $header <br> $msg", array(), WATCHDOG_DEBUG);
 } // ... send email or txt form submit
 
 
@@ -4428,11 +4428,11 @@ function engagements_create_new_tracking_img_url($cid)
  */
 function engagements_display_main()
 {
-  global $user, $current_student_id;
+  global $user, $current_student_cwid;
 
-  $faculty_id = 0;
+  $faculty_cwid = 0;
   if ($user->is_faculty) {
-    $faculty_id = $user->cwid;
+    $faculty_cwid = $user->cwid;
   }
 
   fp_set_title('');
@@ -4466,15 +4466,15 @@ function engagements_display_main()
 
   $rtn .= "<div class='add-engagements-buttons'>";
   if (user_has_permission('can_send_email_engagements')) {
-    $rtn .= "<a href='javascript:engagementsNewEngagementDialog(\"email\",\"New Email\",\"$current_student_id\",\"$faculty_id\");' class='button'><i class='fa fa-envelope-o'></i>&nbsp; New Email</a>";
+    $rtn .= "<a href='javascript:engagementsNewEngagementDialog(\"email\",\"New Email\",\"$current_student_cwid\",\"$faculty_cwid\");' class='button'><i class='fa fa-envelope-o'></i>&nbsp; New Email</a>";
   }
 
   if (user_has_permission('can_send_txt_engagements') && $bool_sms_enabled) {
-    $rtn .= "<a href='javascript:engagementsNewEngagementDialog(\"txt_msg\",\"New Text Message\",\"$current_student_id\",\"$faculty_id\");' class='button'><i class='fa fa-comment-o'></i>&nbsp; New Text Msg</a>";
+    $rtn .= "<a href='javascript:engagementsNewEngagementDialog(\"txt_msg\",\"New Text Message\",\"$current_student_cwid\",\"$faculty_cwid\");' class='button'><i class='fa fa-comment-o'></i>&nbsp; New Text Msg</a>";
   }
 
   if (user_has_permission('can_log_engagements')) {
-    $rtn .= "<a href='javascript:engagementsNewEngagementDialog(\"\",\"Log New Engagement\",\"$current_student_id\",\"$faculty_id\");' class='button'><i class='fa fa-plus'></i>&nbsp; Log New Engagement</a>";
+    $rtn .= "<a href='javascript:engagementsNewEngagementDialog(\"\",\"Log New Engagement\",\"$current_student_cwid\",\"$faculty_cwid\");' class='button'><i class='fa fa-plus'></i>&nbsp; Log New Engagement</a>";
   }
 
   $rtn .= "</div> <!-- add-engagements-buttons -->
@@ -4488,14 +4488,14 @@ function engagements_display_main()
 
 
 
-  $res = pager_query("SELECT DISTINCT(a.cid) FROM content__engagement a, content n
-                   WHERE field__student_id = ?
+  $res = pager_query("SELECT a.cid FROM content__engagement a, content n
+                   WHERE field__student_cwid = ?
                    AND a.vid = n.vid
                    AND a.cid = n.cid
                    AND n.delete_flag = 0
                    AND n.published = 1
-                   ORDER BY field__activity_datetime DESC, a.vid DESC", array($current_student_id), 5, 0, "SELECT COUNT(DISTINCT(a.cid)) FROM content__engagement a, content n
-                                                                                                         WHERE field__student_id = ?
+                   ORDER BY field__activity_datetime DESC, a.vid DESC", array($current_student_cwid), 5, 0, "SELECT COUNT(DISTINCT(a.cid)) FROM content__engagement a, content n
+                                                                                                         WHERE field__student_cwid = ?
                                                                                                          AND a.vid = n.vid
                                                                                                          AND a.cid = n.cid
                                                                                                          AND n.delete_flag = 0
@@ -4670,8 +4670,8 @@ function engagements_display_main()
 
 
 
-    $author_user_id = intval($content->user_id);
-    $author_account = fp_load_user($author_user_id);
+    $author_uid = intval($content->uid);
+    $author_account = fp_load_user($author_uid);
     $author_name = "";
     if (isset($author_account->f_name) && isset($author_account->l_name)) {
       $author_name = $author_account->f_name . " " . $author_account->l_name;
@@ -4735,7 +4735,7 @@ function engagements_display_main()
 
 
 
-  watchdog("engagements", "view $current_student_id");
+  watchdog("engagements", "view $current_student_cwid");
 
 
   return $rtn;

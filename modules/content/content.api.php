@@ -54,7 +54,7 @@ function hook_content_register_content_type() {
 
   $fields = array();
 
-  $fields['student_id'] = array(
+  $fields['student_cwid'] = array(
     'type' => 'textfield',
     'label' => 'Student',
     'weight' => 10,

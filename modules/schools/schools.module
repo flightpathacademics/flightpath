@@ -826,9 +826,9 @@ function schools_form_alter(&$form, $form_id) {
 
     if ($form_id == 'user_edit_user_form' || $form_id == 'user_edit_student_user_form') {
       $entity_type = 'user';
-      $user_id = intval($form['user_id']['value']);
-      $entity_id = $user_id;
-      $school_id = $db->get_school_id_for_user_id($user_id, TRUE);
+      $uid = intval($form['uid']['value']);
+      $entity_id = $uid;
+      $school_id = $db->get_school_id_for_uid($uid, TRUE);
       $weight = 95;
     } // user edit form
 
@@ -874,7 +874,7 @@ function schools_form_alter(&$form, $form_id) {
 
 
     // If this is a NEW group, then don't show them anything!
-    if (($entity_type == 'group' && @$form['group_id']['value'] === 'new') || ($entity_type == 'course' && @$form['course_id']['value'] === 'new') || ($entity_type == 'user' && @intval($form['user_id']['value']) === 0)) {
+    if (($entity_type == 'group' && @$form['group_id']['value'] === 'new') || ($entity_type == 'course' && @$form['course_id']['value'] === 'new') || ($entity_type == 'user' && @intval($form['uid']['value']) === 0)) {
       $form['schools_school'] = array(
         'type' => 'markup',
         'label' => t('School:'),
@@ -1196,7 +1196,7 @@ function schools_data_form_submit($form, &$form_state) {
   @$degree_id = intval($form_state['values']['degree_id']);
   @$group_id = intval($form_state['values']['group_id']);
   @$course_id = intval($form_state['values']['course_id']);
-  @$user_id = intval($form_state['values']['user_id']);
+  @$uid = intval($form_state['values']['uid']);
   @$catalog_year = $form_state['values']['de_catalog_year'];
   if ($catalog_year == "") {
     @$catalog_year = $form_state['values']['catalog_year'];
@@ -1237,7 +1237,7 @@ function schools_data_form_submit($form, &$form_state) {
   }
   if ($schools_entity_type == 'user') {
     $table_name = "users";
-    $field_name = "user_id";
+    $field_name = "uid";
   }
 
 
@@ -1524,8 +1524,8 @@ function schools_get_school_id_from_school_code($code) {
 
 
 
-function schools_get_school_id_for_user($user_id) {
-  return db_result(db_query("SELECT school_id FROM users WHERE user_id = ?", array($user_id)));
+function schools_get_school_id_for_user($uid) {
+  return db_result(db_query("SELECT school_id FROM users WHERE uid = ?", array($uid)));
 }
 
 

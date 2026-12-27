@@ -2,7 +2,7 @@ name: Semgrep
 
 on:
   push:
-    branches: [flightpath-7.x]
+    branches: [flightpath-8.x]
   pull_request:
 
 jobs:

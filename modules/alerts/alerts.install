@@ -16,8 +16,8 @@ function alerts_install() {
 CREATE TABLE `content__alert` (
   `cid` int(10) unsigned NOT NULL,
   `vid` int(10) unsigned NOT NULL,
-  `field__student_id` varchar(255) DEFAULT NULL,
-  `field__target_faculty_id` varchar(255) DEFAULT NULL,
+  `field__student_cwid` varchar(255) DEFAULT NULL,
+  `field__target_faculty_cwid` varchar(255) DEFAULT NULL,
   `field__exclude_advisor` tinyint(4) DEFAULT 0,  
   `field__alert_status` varchar(255) DEFAULT NULL,
   `field__tags` text DEFAULT NULL,
@@ -25,12 +25,12 @@ CREATE TABLE `content__alert` (
   `field__visibility` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`vid`),
   KEY `cid` (`cid`),
-  KEY `field__student_id` (`field__student_id`),
+  KEY `field__student_cwid` (`field__student_cwid`),
   KEY `field__alert_status` (`field__alert_status`),
   KEY `field__alert_msg` (`field__alert_msg`(768)),
   KEY `field__visibility` (`field__visibility`),
   KEY `field__exclude_advisor` (`field__exclude_advisor`),
-  KEY `field__target_faculty_id` (`field__target_faculty_id`),  
+  KEY `field__target_faculty_cwid` (`field__target_faculty_cwid`),  
   KEY `field__tags` (`field__tags`(500))
 );  
   ";
@@ -46,14 +46,14 @@ CREATE TABLE `content__alert` (
 CREATE TABLE `content__activity_record` (
   `cid` int unsigned NOT NULL,
   `vid` int unsigned NOT NULL,
-  `field__student_id` varchar(255) DEFAULT NULL,
-  `field__faculty_id` varchar(255) DEFAULT NULL,
+  `field__student_cwid` varchar(255) DEFAULT NULL,
+  `field__faculty_cwid` varchar(255) DEFAULT NULL,
   `field__activity_type` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`vid`) ,
   KEY `cid` (`cid`) ,
-  KEY `field__student_id` (`field__student_id`) ,
+  KEY `field__student_cwid` (`field__student_cwid`) ,
   KEY `field__alert_status` (`field__activity_type`),
-  KEY `field__faculty_id` (`field__faculty_id`)
+  KEY `field__faculty_cwid` (`field__faculty_cwid`)
 );  
   ";
   db_query($q);

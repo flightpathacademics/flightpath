@@ -1,5 +1,4 @@
 name = System
 description = This module controls various settings for FlightPath, and is required for FlightPath to run.  It cannot be disabled.
-core = 7.x
+core = 8.x
 required = true
-schema = 10

@@ -1175,10 +1175,10 @@ class DegreePlan extends stdClass
   }
 
 
-  function add_semester_developmental($student_id)
+  function add_semester_developmental($student_cwid)
   {
     // This will add the developmental courses in as
-    // a semester.  Will check the studentID to see if any
+    // a semester.  Will check the student_cwid to see if any
     // developmentals are required.
     // -55 is the developmental semester.
     $sem = new Semester(DegreePlan::SEMESTER_NUM_FOR_DEVELOPMENTALS);
@@ -1186,7 +1186,7 @@ class DegreePlan extends stdClass
     $is_empty = true;
 
 
-    $temp_array = $this->db->get_developmental_requirements($student_id, $this->school_id);
+    $temp_array = $this->db->get_developmental_requirements($student_cwid, $this->school_id);
     // We expect this to give us back an array like:
     // 0 => ART~101
     // 1 => MATH~090

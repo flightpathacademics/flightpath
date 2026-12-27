@@ -56,9 +56,9 @@ function popupUpdateVarHoursBasedOnSelectedRadio() {
 
 
 
-function changeTerm(term_id) {
-  document.getElementById("advising_term_id").value = term_id;
-  document.getElementById("log_addition").value = "change_term~" + term_id;
+function changeTerm(term_code) {
+  document.getElementById("advising_term_code").value = term_code;
+  document.getElementById("log_addition").value = "change_term~" + term_code;
 
   // rebuild the cache.
   document.getElementById("load_from_cache").value="no";
@@ -302,24 +302,24 @@ function unassignTransferEqv(course_id) {
 }
 
 
-function popupUnassignFromGroup(course_id, term_id, transferFlag, group_id, degree_id) {
+function popupUnassignFromGroup(course_id, term_code, transferFlag, group_id, degree_id) {
   var x = confirm("Are you sure you wish to remove this course?");
   if (x)
   {
-    parent.unassignFromGroup(course_id, term_id, transferFlag, group_id, degree_id);
+    parent.unassignFromGroup(course_id, term_code, transferFlag, group_id, degree_id);
     fpCloseSmallIframeDialog();
   }
 }
 
 
 
-function unassignFromGroup(course_id, term_id, transferFlag, group_id, degree_id) {
+function unassignFromGroup(course_id, term_code, transferFlag, group_id, degree_id) {
 
   var hiddenElements = document.getElementById("hidden_elements");
   var e = document.createElement("input");
   e.setAttribute("name","unassign_group");
   e.setAttribute("type","hidden");
-  e.setAttribute("value","" + course_id + "~" + term_id + "~" + transferFlag + "~" + group_id + "~" + degree_id + "");
+  e.setAttribute("value","" + course_id + "~" + term_code + "~" + transferFlag + "~" + group_id + "~" + degree_id + "");
   hiddenElements.appendChild(e);
 
   // rebuild the cache.
@@ -508,7 +508,7 @@ function popupDescribeSelected(group_id, semester_num, optionalCourseID, selecte
   }
 
   // To make compatible with non-clean URLs, we need to always supply the "unclean" URL version.
-  window.location = FlightPath.settings.basePath + "/index.php?q=advise/popup-group-select" + "&window_mode=popup&perform_action2=describe_course&course_id=" + encodeURI(course_id) + "&group_id=" + group_id + "&semester_num=" + semester_num + "&selected_subject=" + encodeURI(selectedSubject) + "&current_student_id=" + FlightPath.settings.currentStudentId + "&" + extraVars;
+  window.location = FlightPath.settings.basePath + "/index.php?q=advise/popup-group-select" + "&window_mode=popup&perform_action2=describe_course&course_id=" + encodeURI(course_id) + "&group_id=" + group_id + "&semester_num=" + semester_num + "&selected_subject=" + encodeURI(selectedSubject) + "&current_student_cwid=" + FlightPath.settings.currentStudentCwid + "&" + extraVars;
 
 }
 
@@ -522,7 +522,7 @@ function popupBackToGroupSelect(course_id, group_id, semester_num, extraVars) {
   // of the course whose description I was just reading.
 
   // To make compatible with non-clean URLs, we need to always supply the "unclean" URL version.
-  window.location = FlightPath.settings.basePath + "/index.php?q=advise/popup-group-select" + "&window_mode=popup&course_id=" + course_id + "&group_id=" + group_id + "&semester_num=" + semester_num + "&current_student_id=" + FlightPath.settings.currentStudentId + "&" + extraVars;
+  window.location = FlightPath.settings.basePath + "/index.php?q=advise/popup-group-select" + "&window_mode=popup&course_id=" + course_id + "&group_id=" + group_id + "&semester_num=" + semester_num + "&current_student_cwid=" + FlightPath.settings.currentStudentCwid + "&" + extraVars;
 }
 
 
@@ -547,14 +547,14 @@ function popupSubstituteSelected(course_id, group_id, semester_num, req_by_degre
   }
 
   // To make compatible with non-clean URLs, we need to always supply the "unclean" URL version.
-  window.location = FlightPath.settings.basePath + "/index.php?q=advise/popup-substitute-selected" + "&window_mode=popup&course_id=" + encodeURI(course_id) + "&group_id=" + group_id + "&req_by_degree_id=" + req_by_degree_id + "&semester_num=" + semester_num + "&current_student_id=" + FlightPath.settings.currentStudentId + "&" + extraVars;
+  window.location = FlightPath.settings.basePath + "/index.php?q=advise/popup-substitute-selected" + "&window_mode=popup&course_id=" + encodeURI(course_id) + "&group_id=" + group_id + "&req_by_degree_id=" + req_by_degree_id + "&semester_num=" + semester_num + "&current_student_cwid=" + FlightPath.settings.currentStudentCwid + "&" + extraVars;
 }
 
 
 /**
  * Meant to be called from our group select popup.
  */
-function popupAssignSelectedCourseToGroup(semester_num, group_id, advising_term_id, db_group_requirement_id) {
+function popupAssignSelectedCourseToGroup(semester_num, group_id, advising_term_code, db_group_requirement_id) {
 
   //var var_hours = document.getElementById("varHours").value;
   var var_hours = $("#varHours").val();
@@ -573,7 +573,7 @@ function popupAssignSelectedCourseToGroup(semester_num, group_id, advising_term_
 
 
 
-      parent.assignSelectedCourseToGroup(course_id, semester_num, group_id, var_hours, advising_term_id, db_group_requirement_id);
+      parent.assignSelectedCourseToGroup(course_id, semester_num, group_id, var_hours, advising_term_code, db_group_requirement_id);
       fpCloseSmallIframeDialog();
 
     }
@@ -584,8 +584,8 @@ function popupAssignSelectedCourseToGroup(semester_num, group_id, advising_term_
 
 
 
-function popupUpdateSubData(max_hours, term_id, transferFlag, groupHoursAvail, subCourseHours) {
-  document.getElementById("subTermID").value = term_id;
+function popupUpdateSubData(max_hours, term_code, transferFlag, groupHoursAvail, subCourseHours) {
+  document.getElementById("subTermCode").value = term_code;
   document.getElementById("subTransferFlag").value = transferFlag;
   // if the addition checkbox is checked, use the groupHoursAvail as
   // the max.
@@ -741,14 +741,14 @@ function decimalPlaces(num) {
 
 
 /* Saves a substitution from the popup */
-function saveSubstitution(course_id, group_id, req_by_degree_id, semester_num, subCourseID, subTermID, subTransferFlag, subHours, subAddition, subRemarks) {
+function saveSubstitution(course_id, group_id, req_by_degree_id, semester_num, subCourseID, subTermCode, subTransferFlag, subHours, subAddition, subRemarks) {
 
 
   var hiddenElements = document.getElementById("hidden_elements");
   var e = document.createElement("input");
   e.setAttribute("name","savesubstitution");
   e.setAttribute("type","hidden");
-  e.setAttribute("value","" + course_id + "~" + group_id + "~" + req_by_degree_id + "~" + semester_num + "~" + subCourseID + "~" + subTermID + "~" + subTransferFlag + "~" + subHours + "~" + subAddition + "~" + subRemarks + "");
+  e.setAttribute("value","" + course_id + "~" + group_id + "~" + req_by_degree_id + "~" + semester_num + "~" + subCourseID + "~" + subTermCode + "~" + subTransferFlag + "~" + subHours + "~" + subAddition + "~" + subRemarks + "");
   hiddenElements.appendChild(e);
 
   // rebuild the cache.
@@ -763,7 +763,7 @@ function saveSubstitution(course_id, group_id, req_by_degree_id, semester_num, s
 /**
  * Meant to actually advise a course into a group.
  */
-function assignSelectedCourseToGroup(course_id, semester_num, group_id, var_hours, advising_term_id, db_group_requirement_id)
+function assignSelectedCourseToGroup(course_id, semester_num, group_id, var_hours, advising_term_code, db_group_requirement_id)
 {
 
 
@@ -780,7 +780,7 @@ function assignSelectedCourseToGroup(course_id, semester_num, group_id, var_hour
   group_id = str_replace("_", "U", group_id);  // replace _ with "U" for "underscore".  We will change it back in _FlightPath.php.
 
   // The "group" tells FlightPath to figure out the degree_id from the group_id var.
-  e.setAttribute("name","advcr_" + course_id + "_" + semester_num + "_" + group_id + "_" + var_hours + "_r7" + "_" + advising_term_id + "_" + "group");
+  e.setAttribute("name","advcr_" + course_id + "_" + semester_num + "_" + group_id + "_" + var_hours + "_r7" + "_" + advising_term_code + "_" + "group");
 
   // note, the "r7" above is taking the place of a "random number."  Since it's the only one being submitted, it doesn't
   // really need to be random.
@@ -852,7 +852,7 @@ function popupSaveSubstitution(course_id, group_id, semester_num, req_by_degree_
 
 
 
-  var subTermID = document.getElementById("subTermID").value;
+  var subTermCode = document.getElementById("subTermCode").value;
   var subTransferFlag = document.getElementById("subTransferFlag").value;
   var subRemarks = document.getElementById("subRemarks").value;
 
@@ -867,7 +867,7 @@ function popupSaveSubstitution(course_id, group_id, semester_num, req_by_degree_
     return;
   }
 
-  parent.saveSubstitution(course_id, group_id, req_by_degree_id, semester_num, subCourseID, subTermID, subTransferFlag, subHours, subAddition, subRemarks);
+  parent.saveSubstitution(course_id, group_id, req_by_degree_id, semester_num, subCourseID, subTermCode, subTransferFlag, subHours, subAddition, subRemarks);
   fpCloseSmallIframeDialog();
 
 }
@@ -877,14 +877,14 @@ function popupSaveSubstitution(course_id, group_id, semester_num, req_by_degree_
 
 
 
-function updateSelectedCourse(course_id, group_id, semester_num, varHours, random_id, advising_term_id, degree_id) {
+function updateSelectedCourse(course_id, group_id, semester_num, varHours, random_id, advising_term_code, degree_id) {
 
 
   var hiddenElements = document.getElementById("hidden_elements");
   var e = document.createElement("input");
   e.setAttribute("name","updatecourse");
   e.setAttribute("type","hidden");
-  e.setAttribute("value","" + course_id + "~" + group_id + "~" + semester_num + "~" + varHours + "~" + random_id + "~" + advising_term_id + "~" + degree_id);
+  e.setAttribute("value","" + course_id + "~" + group_id + "~" + semester_num + "~" + varHours + "~" + random_id + "~" + advising_term_code + "~" + degree_id);
   hiddenElements.appendChild(e);
 
   submitForm(true);
@@ -988,10 +988,10 @@ function popupSetVarHours() {
 }
 
 
-function popupUpdateSelectedCourse(course_id, group_id, semester_num, random_id, advising_term_id, degree_id) {
+function popupUpdateSelectedCourse(course_id, group_id, semester_num, random_id, advising_term_code, degree_id) {
   var varHours = document.getElementById("varHours").value;
 
-  parent.updateSelectedCourse(course_id, group_id, semester_num, varHours, random_id, advising_term_id, degree_id);
+  parent.updateSelectedCourse(course_id, group_id, semester_num, varHours, random_id, advising_term_code, degree_id);
   fpCloseSmallIframeDialog();
 
 
@@ -1039,10 +1039,10 @@ function popupWindowNew(url, extraVars) {
     win_options = "toolbar=no,status=2,scrollbars=yes,resizable=yes,width=460,height=375";
   }
 
-  var myurl = url + "&window_mode=popup&current_student_id=" + FlightPath.settings.currentStudentId + "&" + extraVars
+  var myurl = url + "&window_mode=popup&current_student_cwid=" + FlightPath.settings.currentStudentCwid + "&" + extraVars
 
 
-  //var my_windowx = window.open(myurl, "courseinfox" + FlightPath.settings.currentStudentId, win_options);
+  //var my_windowx = window.open(myurl, "courseinfox" + FlightPath.settings.currentStudentCwid, win_options);
   //my_windowx.focus();  // make sure the popup window is on top.
   //openSmallDialog(myurl, 'hey');
 
@@ -1052,7 +1052,7 @@ function popupWindowNew(url, extraVars) {
 
 function popupSmallIframeDialog(url, title, extraVars) {
 
-  var theURL = url + "&window_mode=popup&current_student_id=" + FlightPath.settings.currentStudentId;
+  var theURL = url + "&window_mode=popup&current_student_cwid=" + FlightPath.settings.currentStudentCwid;
   if (extraVars) {
     theURL += "&" + extraVars;
   }
@@ -1064,7 +1064,7 @@ function popupSmallIframeDialog(url, title, extraVars) {
 
 function popupLargeIframeDialog(url, title, extraVars) {
 
-  var theURL = url + "&window_mode=popup&current_student_id=" + FlightPath.settings.currentStudentId;
+  var theURL = url + "&window_mode=popup&current_student_cwid=" + FlightPath.settings.currentStudentCwid;
   if (extraVars) {
     theURL += "&" + extraVars;
   }
@@ -1089,8 +1089,8 @@ function popupPrintWindow(url) {
     win_options = "toolbar=no,status=2,scrollbars=yes,resizable=yes,width=750,height=600";
   }
 
-  var my_windowx2p = window.open(url + "&window_mode=popup&current_student_id=" + FlightPath.settings.currentStudentId,
-  "courseinfoxprint" + FlightPath.settings.currentStudentId,win_options);
+  var my_windowx2p = window.open(url + "&window_mode=popup&current_student_cwid=" + FlightPath.settings.currentStudentCwid,
+  "courseinfoxprint" + FlightPath.settings.currentStudentCwid,win_options);
 
   my_windowx2p.focus();  // make sure the popup window is on top.
 
@@ -1116,7 +1116,7 @@ function popupHelpWindow(url) {
 
 // function popupWindow(action, extraVars) {
 //
-  // var my_windowx = window.open("' . $script_filename . '?windowMode=popup&performAction=" + action + "&current_student_id=" + csid + "&" + extraVars,
+  // var my_windowx = window.open("' . $script_filename . '?windowMode=popup&performAction=" + action + "&current_student_cwid=" + csid + "&" + extraVars,
   // "courseinfox" + csid,"toolbar=no,status=2,scrollbars=yes,resizable=yes,width=460,height=375");
 //
   // my_windowx.focus();  // make sure the popup window is on top.

@@ -11,6 +11,16 @@
 // only show us errors and warnings. (Hide "notice" and "strict" messages)
 error_reporting(E_ERROR | E_CORE_ERROR | E_COMPILE_ERROR | E_WARNING);
 
+// Check the PHP version first, since the rest of FlightPath might not even load in an older one.
+if (PHP_VERSION_ID < 80200) {
+  install_output_to_browser("<h2 class='title'>Check Requirements</h2>
+          <p>FlightPath requires PHP 8.2 or newer.  This web server is using PHP " . PHP_VERSION . ".</p>
+          <p>Please upgrade PHP, then reload this page to try again.</p>");
+  die;
+}
+
+// Use the same name for our cookie as index.php does, so we do not disturb a login on another FlightPath site.
+session_name("FP8" . substr(hash("sha256", __DIR__), 0, 16));
 session_start();
 
 header("Cache-control: private");
@@ -26,9 +36,11 @@ require_once("modules/system/system.module");
 // Check here to see if FlightPath has already been installed.
 // We will do this by simply looking for the settings.php file.
 if (file_exists("custom/settings.php")) {
-  die("FlightPath has already been installed.  If you wish to re-install FlightPath,
-        DELETE the custom/settings.php file, and drop all of the tables in FlightPath's
-        database.");
+  install_output_to_browser("<h2 class='title'>" . st("Already Installed") . "</h2>
+          <p>" . st("FlightPath has already been installed.  If you wish to re-install FlightPath,
+                      DELETE the custom/settings.php file, and drop all of the tables in FlightPath's
+                      database.") . "</p>");
+  die;
 }
 
 /*
@@ -38,7 +50,7 @@ if (file_exists("custom/settings.php")) {
  */
 $lang = "";
 if (isset($_REQUEST["lang"])) {
-  $lang = $_REQUEST["lang"];
+  $lang = preg_replace('/[^a-zA-Z\-]/', '', (string) $_REQUEST["lang"]);
 }
 
 if ($lang == "") {
@@ -69,10 +81,7 @@ else {
   die;
 }
 
-
-
-die;
-
+//////////////////////////////////////////////////////
 
 
 
@@ -109,7 +118,8 @@ function install_perform_install() {
   if (!isset($user)) {
     $user = new stdClass();
   }
-  $user->id = 1;  // set to admin during install
+  $user->uid = 1;  // set to admin during install
+  $user->name = "admin";
 
   $db_name = trim($_POST["db_name"]);
   $db_host = trim($_POST["db_host"]);
@@ -152,6 +162,7 @@ function install_perform_install() {
   $GLOBALS["fp_system_settings"]["db_user"] = $db_user;
   $GLOBALS["fp_system_settings"]["db_pass"] = $db_pass;
   $GLOBALS["fp_system_settings"]["db_name"] = $db_name;
+  $GLOBALS["fp_system_settings"]["base_url"] = "";  // We figure this out further down.
 
 
   // Make sure admin information is OK.
@@ -172,20 +183,114 @@ function install_perform_install() {
                                     created the database already, and given the user all of the permissions
                                     (except Grant).  Then, make sure you typed the username and
                                     password correctly, as well as the database name itself.
-                                    <br><br>Full exception message: " . $e->getMessage()) . "</div>");
+                                    <br><br>Full exception message: ") . fp_no_html_xss($e->getMessage()) . "</div>");
 
   }
 
+  // Installing can take a while.  Give it enough time, and keep going even if the user closes their browser.
+  set_time_limit(300);  // 300 seconds = 5 minutes.
+  ignore_user_abort(TRUE);
+
+  ///////////////////////////////
+  // Now, let's make sure this is a database we can use.
+  $db_errors = array();
+  try {
+    $db_version = (string) $pdo->query("SELECT VERSION()")->fetchColumn();
+    $db_type = "MySQL";
+    $db_min_version = "8.0";
+    if (stristr($db_version, "mariadb")) {
+      $db_type = "MariaDB";
+      $db_min_version = "10.4";
+    }
+    if (version_compare($db_version, $db_min_version, "<")) {
+      $db_errors[] = st("FlightPath requires MySQL 8.0 or newer, or MariaDB 10.4 or newer.  This database server is") . " $db_type " . fp_no_html_xss($db_version) . ".";
+    }
+
+    $db_charset = $pdo->query("SELECT @@character_set_database")->fetchColumn();
+    if ($db_charset !== "utf8mb4") {
+      $db_errors[] = st("The database's default character set must be 'utf8mb4', but it is") . " '" . fp_no_html_xss($db_charset) . "'.  "
+                      . st("You can change it by running this in MySQL:")
+                      . "<br><code>ALTER DATABASE `" . fp_no_html_xss($db_name) . "` CHARACTER SET utf8mb4;</code>";
+    }
+
+    // Do not let two people install to the same database at once.  The lock ends when this script does.
+    if (intval($pdo->query("SELECT GET_LOCK('flightpath_install_" . md5($db_name) . "', 0)")->fetchColumn()) !== 1) {
+      $db_errors[] = st("FlightPath is already being installed in this database.  Please wait for it to finish.");
+    }
+
+    if (count($db_errors) == 0) {
+      // The database must be empty.  The exception is when it has our "in progress" table.  We only create that in an
+      // empty database, and remove it when we finish.  So, everything here was left by an installation which failed,
+      // and we can safely remove it and start over.
+      $tables = $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+      if (in_array("flightpath_install_in_progress", $tables)) {
+        // Remove our "in progress" table last, in case we get interrupted.
+        $tables = array_diff($tables, array("flightpath_install_in_progress"));
+        $tables[] = "flightpath_install_in_progress";
+        foreach ($tables as $table) {
+          $pdo->exec("DROP TABLE `" . str_replace("`", "``", $table) . "`");
+        }
+      }
+      else if (count($tables) > 0) {
+        $db_errors[] = st("This database is not empty.  Please use a new, empty database, so that no existing data is harmed.");
+      }
+    }
+
+    if (count($db_errors) == 0) {
+      $pdo->exec("CREATE TABLE flightpath_install_in_progress (id int NOT NULL, PRIMARY KEY (id))");
+    }
+  }
+  catch (Exception $e) {
+    $db_errors[] = st("FlightPath connected to the database, but could not set it up.  Please check that the database user has
+                       all of the permissions (except Grant).")
+                    . "<br><br>" . st("Full exception message:") . " " . fp_no_html_xss($e->getMessage());
+  }
+
+  if (count($db_errors) > 0) {
+    return install_display_db_form("<div style='color:red;'>" . join("<br><br>", $db_errors) . "</div>");
+  }
+
+
+  // Until we are finished, our settings go in a temporary file.  FlightPath considers itself installed once
+  // custom/settings.php exists, so we do not create that until the very end.
+  // The name must end in .php, so that a web visitor can never read what is in it.
+  $temp_settings_file = __DIR__ . "/custom/settings.installing.php";
+
+  // If anything goes wrong from here on, remove the temporary file and show the form again, so the user can try again.
+  // We hold on to anything which gets printed, so that we can show it to them there.
+  ob_start();
+  register_shutdown_function(function() use ($temp_settings_file) {
+    clearstatcache();
+    if (file_exists(__DIR__ . "/custom/settings.php")) return;  // We finished successfully.
+
+    if (file_exists($temp_settings_file)) {
+      unlink($temp_settings_file);
+    }
+
+    $output = "";
+    while (ob_get_level() > 0) {
+      $output = ob_get_clean() . $output;
+    }
+    $output = preg_replace("/<(style|title)\b.*?<\/\\1>/is", "", $output);
+    $output = trim(html_entity_decode(strip_tags($output), ENT_QUOTES, "UTF-8"));
+
+    install_display_db_form("<div style='color:red;'>" . st("The installation did not finish.  Please correct the problem, then click
+                              Install to try again.  You do not need to empty the database first.") . "
+                              <br><br>" . nl2br(fp_no_html_xss($output)) . "</div>");
+  });
+
   ///////////////////////////////
   // If we have made it here, then we have been provided valid database credentials.
-  // Let's write out our settings.php file.
+  // Let's write out our settings file.
   $settings_template = trim(install_get_settings_file_template());
-  // Add in our replacements
-  $settings_template = str_replace("%DB_HOST%", $db_host, $settings_template);
-  $settings_template = str_replace("%DB_PORT%", $db_port, $settings_template);
-  $settings_template = str_replace("%DB_NAME%", $db_name, $settings_template);
-  $settings_template = str_replace("%DB_USER%", $db_user, $settings_template);
-  $settings_template = str_replace("%DB_PASS%", $db_pass, $settings_template);
+  // Add in our replacements.  These go inside of double quotes, where the characters \ " and $ have a special meaning
+  // to PHP, so we must place a backslash before each one.
+  $special_chars = '\\"$';
+  $settings_template = str_replace("%DB_HOST%", addcslashes($db_host, $special_chars), $settings_template);
+  $settings_template = str_replace("%DB_PORT%", addcslashes($db_port, $special_chars), $settings_template);
+  $settings_template = str_replace("%DB_NAME%", addcslashes($db_name, $special_chars), $settings_template);
+  $settings_template = str_replace("%DB_USER%", addcslashes($db_user, $special_chars), $settings_template);
+  $settings_template = str_replace("%DB_PASS%", addcslashes($db_pass, $special_chars), $settings_template);
   $settings_template = str_replace("%CRON_SECURITY_TOKEN%", bin2hex(random_bytes(32)), $settings_template);
   $settings_template = str_replace("%ENCRYPTION_KEY_STRING%", install_get_random_string(99) , $settings_template);
 
@@ -196,7 +301,7 @@ function install_perform_install() {
   // Get rid of the last character, which should be a / at this point.
   $file_system_path = substr($file_system_path, 0, -1);
 
-  $settings_template = str_replace("%FILE_SYSTEM_PATH%", $file_system_path, $settings_template);
+  $settings_template = str_replace("%FILE_SYSTEM_PATH%", addcslashes($file_system_path, $special_chars), $settings_template);
 
   // Attempt to figure out the base URL.
   $protocol = "http";
@@ -210,23 +315,27 @@ function install_perform_install() {
   $base_url = $protocol . "://" . $host . $script;
   $base_url = str_replace("/install.php", "", $base_url);
 
-  $settings_template = str_replace("%BASE_URL%", $base_url, $settings_template);
+  $settings_template = str_replace("%BASE_URL%", addcslashes($base_url, $special_chars), $settings_template);
 
   // Figure out the base_path and add it in.
   $base_path = str_replace($protocol . "://" . $host, "", $base_url);
   if ($base_path == "") $base_path = "/";  // If it is empty, then we are on a bare URL and it should just be /
 
-  $settings_template = str_replace("%BASE_PATH%", $base_path, $settings_template);
+  $settings_template = str_replace("%BASE_PATH%", addcslashes($base_path, $special_chars), $settings_template);
 
   // Okay, we have completed all the changes to the settings template string, we can
   // write it out to a file now.
-  if (!file_put_contents("custom/settings.php", $settings_template)) {
-    die("There was an error trying to write out the /custom/settings.php file.  Please
+  if (!file_put_contents($temp_settings_file, $settings_template)) {
+    die("There was an error trying to write out the /custom/settings.installing.php file.  Please
          make sure the /custom directory is writable to the webserver.");
+  }
+  if (function_exists("opcache_invalidate")) {
+    // Make sure PHP does not use a copy it remembers from an earlier attempt.
+    opcache_invalidate($temp_settings_file, TRUE);
   }
 
   ///////////////////////////////////
-  // Okay, we have just written out our settings.php file.
+  // Okay, we have just written out our settings file.
   // We now need to install our database.  We will do this by
   // running the system module's hook_install, as it contains all
   // of our various tables needed to run FlightPath.
@@ -239,7 +348,7 @@ function install_perform_install() {
 
   // With db tables created, let's include our settings file so we can get some
   // important GLOBAL variables set up.
-  include("custom/settings.php");
+  include($temp_settings_file);
   // Re-establish DatabaseHandler object connection since we just re-loaded the settings file.
   $temp_db = new DatabaseHandler();
 
@@ -247,7 +356,7 @@ function install_perform_install() {
   $new_pass = user_hash_password($admin_pass);
 
   // Add the admin user to the newly-created users table and the "faculty" table.
-  db_query("INSERT INTO users (user_id, user_name, cwid, password, email, is_faculty, f_name, l_name)
+  db_query("INSERT INTO users (uid, user_name, cwid, password, email, is_faculty, f_name, l_name)
             VALUES ('1', ?, '1', ?, ?, '1', 'Admin', 'User') ", $admin_name, $new_pass, $admin_email);
 
   db_query("INSERT INTO faculty (cwid) VALUES ('1') ");
@@ -262,6 +371,7 @@ function install_perform_install() {
   // as well as load all of our new modules.
   $skip_flightpath_settings = FALSE;
   $skip_flightpath_modules = FALSE;
+  $override_settings_filepath = $temp_settings_file;
   include("bootstrap.inc");
   // Re-establish DatabaseHandler object connection since we just re-loaded the settings file.
   $temp_db = new DatabaseHandler();
@@ -270,6 +380,15 @@ function install_perform_install() {
 
   // Now, we need to clear our caches and re-build the menu router.
   fp_clear_cache();
+
+  // Everything worked, so put our settings file in its permanent place.  We remove the "in progress" table first, since
+  // a finished site must never have it.  If it did, installing again would erase the database.
+  $pdo->exec("DROP TABLE flightpath_install_in_progress");
+  if (!rename($temp_settings_file, __DIR__ . "/custom/settings.php")) {
+    $pdo->exec("CREATE TABLE flightpath_install_in_progress (id int NOT NULL, PRIMARY KEY (id))");
+    die("There was an error trying to create the /custom/settings.php file.  Please
+         make sure the /custom directory is writable to the webserver.");
+  }
 
   // wipe out the SESSION to remove any extraneous messages.
   session_destroy();
@@ -302,8 +421,8 @@ function install_get_settings_file_template() {
  */
 
 // Set the PHP error reporting level for FlightPath.  In this case,
-// only show us errors and warnings. (Hide "notice" and "strict" messages)
-error_reporting(E_ALL ^ E_NOTICE ^ E_STRICT);
+// only show us errors and warnings. (Hide "notice" messages)
+error_reporting(E_ALL ^ E_NOTICE);
 
 // Set the PHP max time limit which any one page is allowed to take up while
 // running.  The default is 30 seconds.  Change this value (or remove it)
@@ -511,11 +630,16 @@ else {
   $_SESSION["fp_db_host_ip"] = $db_host_ip;
 }
 
+// Allow LOAD DATA LOCAL INFILE.  This option has a new name as of PHP 8.4, and the old name is deprecated as of PHP 8.5.
+if (PHP_VERSION_ID >= 80400) {
+  $db_options = array(Pdo\Mysql::ATTR_LOCAL_INFILE => TRUE);
+}
+else {
+  $db_options = array(PDO::MYSQL_ATTR_LOCAL_INFILE => TRUE);
+}
+
 // Connect using PDO
-$GLOBALS["pdo"] = new PDO("mysql:host=$db_host_ip;port=$db_port;dbname=$db_name;charset=utf8mb4", $db_user, $db_pass,
-  array(
-    PDO::MYSQL_ATTR_LOCAL_INFILE => TRUE,
-  ));
+$GLOBALS["pdo"] = new PDO("mysql:host=$db_host_ip;port=$db_port;dbname=$db_name;charset=utf8mb4", $db_user, $db_pass, $db_options);
 // Set our error handling...  (using "silent" so I can catch errors in try/catch and display them, email, etc, if wanted.)
 $GLOBALS["pdo"]->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
@@ -577,6 +701,17 @@ function install_display_db_form($msg = "") {
     $admin_email = $_POST["admin_email"];
   }
 
+  // These get printed inside of the form fields below.
+  $db_name = fp_no_html_xss($db_name);
+  $db_host = fp_no_html_xss($db_host);
+  $db_port = fp_no_html_xss($db_port);
+  $db_user = fp_no_html_xss($db_user);
+  $db_pass = fp_no_html_xss($db_pass);
+  $admin_pass = fp_no_html_xss($admin_pass);
+  $admin_pass2 = fp_no_html_xss($admin_pass2);
+  $admin_name = fp_no_html_xss($admin_name);
+  $admin_email = fp_no_html_xss($admin_email);
+
 
   if ($db_port == "") $db_port = "3306";
 
@@ -586,7 +721,7 @@ function install_display_db_form($msg = "") {
           <p>" . st("You should have already set up a database and database user
                       (with all privileges except Grant) for FlightPath.
                       <br><br>
-                      <strong>Required:  The database default Character set must be 'utf8mb4'.</strong>
+                      <strong>Required:  The database must be empty, and its default Character set must be 'utf8mb4'.</strong>
                       <br><br>
                       Please enter database credentials and information below.") . "</p>
 
@@ -682,6 +817,21 @@ function install_display_db_form($msg = "") {
 function install_check_requirements() {
   $rtn = array();
 
+  // Are the PHP extensions we need available?
+  $extensions = array(
+    "pdo_mysql" => st("to connect to the database"),
+    "curl" => st("to communicate with other servers"),
+    "dom" => st("to process HTML"),
+    "fileinfo" => st("to check the type of uploaded or emailed files"),
+    "gd" => st("to draw the pie charts on degree plans"),
+    "mbstring" => st("to work with accented and other international characters"),
+  );
+  foreach ($extensions as $extension => $reason) {
+    if (!extension_loaded($extension)) {
+      $rtn[] = st("Please enable the <em>@extension</em> extension for PHP.  FlightPath needs it @reason.", array("@extension" => $extension, "@reason" => $reason));
+    }
+  }
+
   // Is the /custom directory writable?
   if (!is_writable("custom")) {
     $rtn[] = st("Please make sure the <em>/custom</em> directory is writable to the web server.
@@ -759,17 +909,19 @@ function install_display_lang_selection() {
 
 
 
-function install_output_to_browser($page_content, $page_title = "Install FlightPath 7") {
+function install_output_to_browser($page_content, $page_title = "Install FlightPath 8") {
   print "
           <html>
             <head>
               <meta http-equiv='Content-Type' content='text/html; charset=UTF-8' />
               <title>$page_title</title>
+              <link rel='shortcut icon' href='favicon.ico' type='image/x-icon'>
               <style>
 
                   body
                   {
-                    font-family: Arial, Helvetica, sans serif;
+                    font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+                    color: #555;
                     background-color: white;
                   }
 
@@ -792,8 +944,8 @@ function install_output_to_browser($page_content, $page_title = "Install FlightP
                     margin-top: 50px;
                     margin-left: auto;
                     margin-right: auto;
-                    padding-left: 10px;
-                    padding-right: 10px;
+                    padding-left: 20px;
+                    padding-right: 20px;
                     padding-top: 5px;
                     padding-bottom: 50px;
                     border: 1px solid #ccc;
@@ -801,6 +953,16 @@ function install_output_to_browser($page_content, $page_title = "Install FlightP
                     border-radius: 5px;
                     background-color: white;
                   }
+                  .page-logo {
+                    text-align: center;
+                    margin-top: 15px;
+                    margin-bottom: 15px;
+                  }
+
+                  .page-logo img {
+                    max-width: 100%;
+                  }
+
                   .page-is-popup .page-content {
                     min-height: 250px;
                     width: 90%;
@@ -811,6 +973,7 @@ function install_output_to_browser($page_content, $page_title = "Install FlightP
             </head>
             <body>
                     <div class='page-content'>
+                          <div class='page-logo'><img src='themes/fp_clean/images/fp_banner_default.png' alt='FlightPath'></div>
                           $page_content
                     </div>
             </body>

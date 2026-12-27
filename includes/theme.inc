@@ -24,11 +24,11 @@
  */
 function theme_table_header_sortable($headers = array(), $element_id = "default") {
 
-  // Is there a "current student id" being specified in the URL? If so, let's keep it in our links.
-  $csid = fp_trim(@$_REQUEST['current_student_id']);
+  // Is there a "current student cwid" being specified in the URL? If so, let's keep it in our links.
+  $csid = fp_trim(@$_REQUEST['current_student_cwid']);
   if ($csid) {
     // Encoded, because l() does not escape the query string.
-    $csid = "&current_student_id=" . rawurlencode($csid);
+    $csid = "&current_student_cwid=" . rawurlencode($csid);
   }
 
   // l() does not escape the path, either.
@@ -598,7 +598,7 @@ function fp_render_menu_block($title = "Tools", $menu_root = "tools") {
  */
 function fp_display_page($page) {
 
-  global $current_student_id, $screen, $user;
+  global $current_student_cwid, $screen, $user;
   $page_title = $page["title"];
   if (@$GLOBALS["fp_set_title"] != "") {
     $page_title = $GLOBALS["fp_set_title"];
@@ -614,7 +614,7 @@ function fp_display_page($page) {
   $student = $screen->student;
   if (!is_object($student)) {
     $student = new Student();
-    $student->student_id = $current_student_id;
+    $student->student_cwid = $current_student_cwid;
     $student->load_student_data();
   }
   if (is_object($student)) {
@@ -750,7 +750,7 @@ function fp_display_page($page) {
     // To do this, we need to make sure the $screen->student object is loaded.
     $screen->page_display_currently_advising = TRUE;
     if (!$screen->student) {
-      $screen->student = new Student($current_student_id);
+      $screen->student = new Student($current_student_cwid);
     }
   }
 
@@ -765,7 +765,7 @@ function fp_display_page($page) {
 
   $screen->page_content = $content_top .= $page["content"];
 
-  if ($user->id > 0) {
+  if ($user->uid > 0) {
     // meaning, they are logged in.
     $screen->page_content .= fp_render_mobile_hamburger_menu(); // add to the bottom
   }
@@ -826,11 +826,11 @@ function fp_push_and_balance_profile_items(&$profile_items, array $item) {
  * Returns the HTML for the "profile" header html for a student
  */
 function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_items = array()) {
-  global $current_student_id, $screen, $user, $student;
+  global $current_student_cwid, $screen, $user, $student;
 
-  $csid = $current_student_id;
+  $csid = $current_student_cwid;
 
-  $school_id = db_get_school_id_for_student_id($current_student_id);
+  $school_id = db_get_school_id_for_student_cwid($current_student_cwid);
   $degree_plan = NULL;
   $rtn = "";
 
@@ -847,7 +847,7 @@ function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_item
   }
 
   if (!isset($student) || $student == NULL || !is_object($student)) {
-    $student = new Student($current_student_id);
+    $student = new Student($current_student_cwid);
   }
 
   if ($degree_plan == NULL) {
@@ -1094,9 +1094,9 @@ function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_item
 
   // Figure out what the user's image is based on their account.
   $image_url = "";
-  $student_account_user_id = db_get_user_id_from_cwid($student->student_id, 'student');
-  if ($student_account_user_id) {
-    $student_account = fp_load_user($student_account_user_id);
+  $student_account_uid = db_get_uid_from_cwid($student->student_cwid, 'student');
+  if ($student_account_uid) {
+    $student_account = fp_load_user($student_account_uid);
     if ($student_account) {
       $image_url = @$student_account->settings['image_url'];
     }
@@ -1136,7 +1136,7 @@ function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_item
   if ($student_name == '') {
     // This person may not be in the "students" table, and so their name may not show up.  Look in
     // the users table only to see if we can get a name.
-    $student_name = fp_get_student_name($student->student_id);
+    $student_name = fp_get_student_name($student->student_cwid);
     $student_name .= "<span class='catalog-year-alert-early'>" . fp_get_js_alert_link(t("This student's name was not found in the normal way.
                                                 They may not have been imported correctly as a regular student."), "<i class='fa fa-exclamation-triangle'></i>", "", "Important Notice") . "</span>";
   }
@@ -1144,7 +1144,7 @@ function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_item
 
   $rtn .= "        <div class='profile-top-details-wrapper profile-top-wrapper-left-side'>
                           <div class='profile-detail-line profile-detail-line-student-name-cwid'>
-                            <h2>$student_name &nbsp; &nbsp; ($student->student_id)</h2>
+                            <h2>$student_name &nbsp; &nbsp; ($student->student_cwid)</h2>
                           </div>
 
                           $school_html
@@ -1524,7 +1524,7 @@ function fp_render_top_nav_content($bool_for_hamburger_menu = FALSE) {
 
   $name = "";
 
-  if (intval($user->id) !== 2 && intval($user->id) !== 0) { // 0 = anon user, 2 == anonymous user in database
+  if (intval($user->uid) !== 0) { // 0 = anonymous user
     if ($user->is_faculty) {
       $name = fp_get_faculty_name($user->cwid);
     }
@@ -1565,7 +1565,7 @@ function fp_render_top_nav_content($bool_for_hamburger_menu = FALSE) {
         $sname = trim(fp_get_student_name($csid));
         if ($sname) {
           $sname = htmlentities($sname, ENT_QUOTES);
-          $cur_stu_link = l("<i class='fa fa-id-card-o'></i>", "student-select","current_student_id=$csid",array("title" => t("Return to @sname", array("@sname" => $sname))));
+          $cur_stu_link = l("<i class='fa fa-id-card-o'></i>", "student-select","current_student_cwid=$csid",array("title" => t("Return to @sname", array("@sname" => $sname))));
           $html .= "<li class='current-student-link'>$cur_stu_link</li>";
         }
       }
@@ -1755,7 +1755,7 @@ function fp_render_c_fieldset($content, $legend = "Click to expand/collapse", $b
  * but it contains only this page's sub-tab siblings.
  */
 function fp_build_sub_tab_array($page) {
-  global $current_student_id;
+  global $current_student_cwid;
 
   $tab_array = array();
 
@@ -1777,8 +1777,8 @@ function fp_build_sub_tab_array($page) {
     $on_click = @$page["page_settings"]["tab_on_click"];
     if ($on_click == "") {
       // Just a simple link to the path
-      // Add the current_student_id to the query!
-      $query = "current_student_id=" . urlencode((string) $current_student_id);
+      // Add the current_student_cwid to the query!
+      $query = "current_student_cwid=" . urlencode((string) $current_student_cwid);
 
       $turl = fp_url($path, $query, TRUE);
 
@@ -1809,7 +1809,7 @@ function fp_build_sub_tab_array($page) {
  * Meant for the top of the screen.
  */
 function fp_build_tab_array($page) {
-    global $current_student_id;
+    global $current_student_cwid;
     $tab_array = array();
 
     $tab_family = $page["router_item"]["tab_family"];
@@ -1874,8 +1874,8 @@ function fp_build_tab_array($page) {
       $href = "";
       if ($on_click == "") {
         // Just a simple link to the path
-        // Include the current_student_id!
-        $query = "current_student_id=" . urlencode((string) $current_student_id);
+        // Include the current_student_cwid!
+        $query = "current_student_cwid=" . urlencode((string) $current_student_cwid);
 
         $turl = fp_url($url_path, $query, TRUE);
 
@@ -1915,7 +1915,7 @@ function fp_build_tab_array($page) {
  * Similar to render_tab_array.
  */
 function fp_render_sub_tab_array($tab_array) {
-  global $current_student_id;
+  global $current_student_cwid;
 
   $rtn = "";
 

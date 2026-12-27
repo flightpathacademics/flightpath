@@ -10,7 +10,7 @@ class Course extends stdClass
   // Some public variables and what they are used for.
 
 
-  const COURSE_UNKNOWN_TERM_ID = 11111;
+  const COURSE_UNKNOWN_TERM_CODE = 11111;
   const ASSIGNMENT_REJECTION_MIN_GRADE = 'min_grade';
 
 
@@ -28,7 +28,7 @@ class Course extends stdClass
   public $array_valid_names, $school_id = 0;
 
   // Student record related:
-  public $bool_taken, $term_id = '', $section_number = '', $quality_points = 0, $grade = '', $db_grade = '', $level_code = '';
+  public $bool_taken, $term_code = '', $section_number = '', $quality_points = 0, $grade = '', $db_grade = '', $level_code = '';
   public $bool_transfer, $institution_id = '', $institution_name = '', $course_transfer;
   public $transfer_eqv_text, $transfer_footnote;
 
@@ -44,7 +44,7 @@ class Course extends stdClass
   public $advised_hours, $bool_selected, $bool_advised_to_take;
   public $course_list_fulfilled_by;
   public $bool_added_course, $group_list_unassigned;
-  public $advised_term_id, $temp_old_course_id;
+  public $advised_term_code, $temp_old_course_id;
   public $bool_use_draft;
 
 
@@ -628,7 +628,7 @@ class Course extends stdClass
     $rtn .= $grd . "~";
 
     $rtn .= $this->get_hours_awarded() * 1 . "~";
-    $rtn .= $this->term_id . "~";
+    $rtn .= $this->term_code . "~";
     $rtn .= $this->advised_hours * 1 . "~";
 
     $rtn .= intval($this->bool_transfer) . "~";
@@ -798,7 +798,7 @@ class Course extends stdClass
 
 
     $this->set_hours_awarded(0,floatval($temp[7]) * 1);  // *1 to force numeric, and trim extra zeros.
-    $this->term_id        =   $temp[8];
+    $this->term_code        =   $temp[8];
     $this->advised_hours      = floatval($temp[9]) * 1;
 
     $this->bool_transfer    =   (bool) $temp[10];
@@ -807,7 +807,7 @@ class Course extends stdClass
     if ($this->bool_transfer == true)
     {
       $t_course = new Course($temp[11], true);
-      $t_course->term_id = $this->term_id;
+      $t_course->term_code = $this->term_code;
       $this->course_transfer = $t_course;
     }
 
@@ -1853,20 +1853,20 @@ class Course extends stdClass
    * Similar to load_descriptive_data(), this will load whatever we have
    * for $this transfer course.
    *
-   * @param string $student_id
+   * @param string $student_cwid
    *        - If != '', we will look for the course data which has been
    *          assigned for this particular student.  If it == '', we will
    *          just use the first bit of data we find.
    *
    */
-  function load_descriptive_transfer_data($student_id = "", $term_id = NULL)
+  function load_descriptive_transfer_data($student_cwid = "", $term_code = NULL)
   {
 
     // This method should be called to load transfer course data
     // into THIS object.  It assumes that $this->course_id is a transfer
     // course's ID, which can be looked up in flightpath.transfer_courses.
 
-    // If a student_id is specified, it will load eqv information.
+    // If a student_cwid is specified, it will load eqv information.
     if ($this->db == null)
     {
       $this->db = get_global_database_handler();
@@ -1888,14 +1888,14 @@ class Course extends stdClass
     // Try to figure out the institution name for this course...
     $this->institution_name = $this->db->get_institution_name($this->institution_id);
 
-    if ($student_id != "")
+    if ($student_cwid != "")
     {
       // Because transfer credit titles may differ from student
       // to student, let's look up the title in the per-student transfer courses table...
       $res = $this->db->db_query("SELECT * FROM student_transfer_courses
-                  WHERE student_id = ?
+                  WHERE student_cwid = ?
                   AND transfer_course_id = ?
-                   ", $student_id, $this->course_id);
+                   ", $student_cwid, $this->course_id);
       $cur = $this->db->db_fetch_array($res);
       if ($cur) {
         if (fp_trim(@$cur["student_specific_course_title"]) != "") {
@@ -1904,16 +1904,16 @@ class Course extends stdClass
         // Also assign hours_awarded and other values while we are here
         $this->set_hours_awarded(0, floatval($cur["hours_awarded"]));
         $this->grade = $cur["grade"];
-        $this->term_id = $cur["term_id"];
+        $this->term_code = $cur["term_code"];
 
         ///////////////////
-        // If a term_id was specified, then let's try to see if we can get more specific information for this course.
-        if ($term_id != NULL) {
+        // If a term_code was specified, then let's try to see if we can get more specific information for this course.
+        if ($term_code != NULL) {
           $res = $this->db->db_query("SELECT * FROM student_transfer_courses
-                      WHERE student_id = ?
+                      WHERE student_cwid = ?
                       AND transfer_course_id = ?
-                      AND term_id = ?
-                       ", $student_id, $this->course_id, $term_id);
+                      AND term_code = ?
+                       ", $student_cwid, $this->course_id, $term_code);
           if ($res) {
             $cur = $this->db->db_fetch_array($res);
             if ($cur) {
@@ -1925,10 +1925,10 @@ class Course extends stdClass
                 $this->set_hours_awarded(0, $cur["hours_awarded"] * 1);
                 $this->grade = $cur["grade"];
               }
-              $this->term_id = $cur["term_id"];
+              $this->term_code = $cur["term_code"];
             }
           }
-        } // if term_id != NULL
+        } // if term_code != NULL
 
 
 
@@ -1938,9 +1938,9 @@ class Course extends stdClass
 
 
         $res2 = $this->db->db_query("SELECT * FROM transfer_eqv_per_student
-                        WHERE student_id = ?
+                        WHERE student_cwid = ?
                         AND transfer_course_id = ?
-                         ", $student_id, $this->course_id);
+                         ", $student_cwid, $this->course_id);
         while($cur2 = $this->db->db_fetch_array($res2))
         {
 
@@ -1953,18 +1953,18 @@ class Course extends stdClass
         }
 
       } // if cur
-    } // if student_id
+    } // if student_cwid
 
 
   }
 
 
   /**
-   * Based on $this->term_id, set what catalog year should go with
+   * Based on $this->term_code, set what catalog year should go with
    * the course.
    *
    */
-  function set_catalog_year_from_term_id()
+  function set_catalog_year_from_term_code()
   {
 
     if ($this->db == null)
@@ -1972,13 +1972,13 @@ class Course extends stdClass
       $this->db = get_global_database_handler();
     }
 
-    if (strstr($this->term_id, "1111"))
+    if (strstr($this->term_code, "1111"))
     {
 
       $this->catalog_year = variable_get_for_school("earliest_catalog_year", 2006, $this->school_id);
     }
 
-    $this->catalog_year = trim(substr($this->term_id,0,4));
+    $this->catalog_year = trim(substr($this->term_code,0,4));
 
     // If the catalog year is greater than the currentCatalogYear
     // setting, then set it to that.
@@ -1994,7 +1994,7 @@ class Course extends stdClass
   }
 
   /**
-   * Based on $this->term_id, returns a plain english description
+   * Based on $this->term_code, returns a plain english description
    * of the term.  For example, 20061 would return "Spring of 2006".
    *
    * @param bool $bool_abbreviate
@@ -2007,7 +2007,7 @@ class Course extends stdClass
   function get_term_description($bool_abbreviate = FALSE)
   {
     // Let's use the built-in FP function
-    return get_term_description($this->term_id, $bool_abbreviate, $this->school_id);
+    return get_term_description($this->term_code, $bool_abbreviate, $this->school_id);
   }
 
   /**
@@ -2073,7 +2073,7 @@ class Course extends stdClass
     $x = '';
     if ($bool_show_random) {$x = "rnd:$this->random_id -";}
 
-    $rtn = $pad . "$this->course_id $x- $this->subject_id $this->course_num (" . $this->get_hours_awarded() . ") $this->grade $this->term_id";
+    $rtn = $pad . "$this->course_id $x- $this->subject_id $this->course_num (" . $this->get_hours_awarded() . ") $this->grade $this->term_code";
 
     if ($this->course_list_fulfilled_by->is_empty != true) {
       // In other words, if this is a requirement, and it is
@@ -2226,7 +2226,7 @@ class Course extends stdClass
     "subject_id", "course_num", "course_id", "requirement_type", "catalog_year",
     "min_hours", "max_hours", "repeat_hours", "bool_outdated_sub",
 
-    "bool_taken", "term_id", "section_number", "grade", "db_grade", "quality_points",
+    "bool_taken", "term_code", "section_number", "grade", "db_grade", "quality_points",
     "bool_transfer", "institution_id", "institution_name", "course_transfer", "transfer_footnote",
     "substitution_footnote",
 

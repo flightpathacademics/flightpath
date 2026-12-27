@@ -105,8 +105,8 @@ class CourseList extends ObjList
    *       - The course_id to look for.  Do not set if using
    *         $use_course.
    *
-   * @param int $term_id
-   *       - The term_id for the course to look for.  Do not set if using
+   * @param int $term_code
+   *       - The term_code for the course to look for.  Do not set if using
    *         $use_course.
    *
    * @param bool $bool_transfer
@@ -120,7 +120,7 @@ class CourseList extends ObjList
    * @param Course $use_course
    *       - Optional.  If you already have a course object which can be used
    *         as a template to search for, specify it here.  Otherwise, set to
-   *         NULL.  If using this, then $course_id, $term_id, and $bool_transfer
+   *         NULL.  If using this, then $course_id, $term_code, and $bool_transfer
    *         will be ignored.
    *
    * @param int $sub_req_by_degree_id
@@ -130,15 +130,15 @@ class CourseList extends ObjList
    *
    * @return Course|false
    */
-  function find_specific_course($course_id = 0, $term_id = 0, $bool_transfer = FALSE, $bool_exclude_substitutions = TRUE, ?Course $use_course = NULL, $sub_req_by_degree_id = 0)
+  function find_specific_course($course_id = 0, $term_code = 0, $bool_transfer = FALSE, $bool_exclude_substitutions = TRUE, ?Course $use_course = NULL, $sub_req_by_degree_id = 0)
   {
     if ($use_course != null && is_object($use_course))
     {
       $course_id = $use_course->course_id;
-      $term_id = $use_course->term_id;
+      $term_code = $use_course->term_code;
       $bool_transfer = $use_course->bool_transfer;
     }
-    // Look through the array for a course with this id, termId, and
+    // Look through the array for a course with this id, termCode, and
     // transfer credit status.
     for ($t = 0; $t < $this->count; $t++)
     {
@@ -150,7 +150,7 @@ class CourseList extends ObjList
         $check_course_id = $course->course_transfer->course_id;
       }
 
-      if ($check_course_id == $course_id && $course->term_id == $term_id && $course->bool_transfer == $bool_transfer)
+      if ($check_course_id == $course_id && $course->term_code == $term_code && $course->bool_transfer == $bool_transfer)
       {
 
         if ($bool_exclude_substitutions == true)
@@ -193,13 +193,13 @@ class CourseList extends ObjList
    * every course in the list.  Meant for transfer courses.
    *
    */
-  function load_descriptive_transfer_data($student_id = 0)
+  function load_descriptive_transfer_data($student_cwid = 0)
   {
 
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      $course->load_descriptive_transfer_data($student_id);
+      $course->load_descriptive_transfer_data($student_cwid);
     }
   }
 
@@ -1211,9 +1211,9 @@ class CourseList extends ObjList
 
   /**
    * This method will sort by the most recently taken
-   * courses (determined by the term_id).
+   * courses (determined by the term_code).
    * The easiest way I can think to do this is to temporarily
-   * put their term_id's and index#'s into an array, and then
+   * put their term_code's and index#'s into an array, and then
    * have PHP sort the array itself.  PHP's sorting algorithm
    * is faster than anything I can program right now, anyway.
    *
@@ -1252,7 +1252,7 @@ class CourseList extends ObjList
         $cn = strrev($c->subject_id) . "," . strrev("$c->course_num");
 
       }
-      $str = "$c->term_id ~~ $cn ~~ $t";
+      $str = "$c->term_code ~~ $cn ~~ $t";
 
       array_push($tarray,$str);
     }
@@ -1275,7 +1275,7 @@ class CourseList extends ObjList
       $courses_by_term = array();
       foreach ($new_list->array_list as $course)
       {
-        $courses_by_term[$course->term_id][] = $course;
+        $courses_by_term[$course->term_code][] = $course;
       }
       ksort($courses_by_term);
 
@@ -1298,7 +1298,7 @@ class CourseList extends ObjList
 
   /**
    * Convenience function, used to sort the course list by
-   * most recent (based on term_id) LAST.
+   * most recent (based on term_code) LAST.
    */
   function sort_most_recent_last($bool_maintain_alpha_order = TRUE) {
     $this->sort_most_recent_first($bool_maintain_alpha_order, TRUE);

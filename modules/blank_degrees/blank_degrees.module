@@ -196,7 +196,7 @@ function blank_degrees_display_blank_degree() {
 
   $student = new Student();
   $student->load_student();
-  $student->student_id = "000000000";
+  $student->student_cwid = "000000000";
   $student->school_id = $school_id;
   $student->name = "Blank Degree";
   $degree_plan = new DegreePlan($blank_degree_id);

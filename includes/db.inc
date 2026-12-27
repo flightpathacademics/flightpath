@@ -60,14 +60,14 @@ function watchdog($type, $message, $variables = array(), $severity = WATCHDOG_NO
   global $user;
 
 
-  $user_id = 0;
+  $uid = 0;
   $cwid = 0;
   $user_name = "";
   $is_student = 0;
   $is_faculty = 0;
   $school_id = 0;
   if (is_object($user)) {
-    $user_id = @$user->id;
+    $uid = @$user->uid;
     $cwid = @$user->cwid;
     $user_name = @$user->name;
     $is_student = (int) @$user->is_student;
@@ -87,10 +87,10 @@ function watchdog($type, $message, $variables = array(), $severity = WATCHDOG_NO
   }
 
   db_query("INSERT INTO watchdog
-            (user_id, user_name, cwid, type, message, variables, severity, extra_data, location, referer, ip, is_mobile, is_student, is_faculty, timestamp, school_id)
+            (uid, user_name, cwid, type, message, variables, severity, extra_data, location, referer, ip, is_mobile, is_student, is_faculty, timestamp, school_id)
             VALUES
             (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ", $user_id, $user_name, $cwid, $type, $message, $ser_variables, $severity, $extra_data, $location, $referer, $ip, $is_mobile, $is_student, $is_faculty, time(), $school_id);
+            ", $uid, $user_name, $cwid, $type, $message, $ser_variables, $severity, $extra_data, $location, $referer, $ip, $is_mobile, $is_student, $is_faculty, time(), $school_id);
 
 
 }
@@ -393,22 +393,22 @@ function fp_get_faculty_name($cwid) {
 
 
 /**
- * Returns back a user object for this user_id.
+ * Returns back a user object for this uid.
  * If the user is not found in the users table, it will return NULL.
- * If the user_id requested is 0, the anonymous user object is returned.
+ * If the uid requested is 0, the anonymous user object is returned.
  */
-function fp_load_user($user_id) {
+function fp_load_user($uid) {
 
   // Already in GLOBALS cache?
-  if (isset($GLOBALS['fp_load_user'][$user_id]) && is_object($GLOBALS['fp_load_user'][$user_id])) {
-    return $GLOBALS['fp_load_user'][$user_id];
+  if (isset($GLOBALS['fp_load_user'][$uid]) && is_object($GLOBALS['fp_load_user'][$uid])) {
+    return $GLOBALS['fp_load_user'][$uid];
   }
 
   $rtn = new stdClass();
 
-  if ($user_id <= 0) {
+  if ($uid <= 0) {
     // Return the anonymous user.
-    $rtn->id = 0;
+    $rtn->uid = 0;
     $rtn->name = t("Anonymous");
     $rtn->f_name = '';
     $rtn->l_name = '';
@@ -427,11 +427,11 @@ function fp_load_user($user_id) {
     return $rtn;
   }
 
-  $res = db_query("SELECT * FROM users WHERE user_id = ? ", $user_id);
+  $res = db_query("SELECT * FROM users WHERE uid = ? ", $uid);
 
   if (db_num_rows($res) == 0) return NULL;
   $cur = db_fetch_object($res);
-  $rtn->id = $cur->user_id;
+  $rtn->uid = $cur->uid;
   $rtn->name = $cur->user_name;
   $rtn->f_name = $cur->f_name;
   $rtn->l_name = $cur->l_name;
@@ -448,8 +448,8 @@ function fp_load_user($user_id) {
   // Load the user's roles and
   $res = db_query("SELECT * FROM user_roles a,
                                 roles c
-                  WHERE a.user_id = ?
-                  AND a.rid = c.rid ", array($user_id));
+                  WHERE a.uid = ?
+                  AND a.rid = c.rid ", array($uid));
   while($cur = db_fetch_array($res)) {
     if (!isset($rtn->roles[$cur['rid']])) {
       $rtn->roles[$cur["rid"]] = $cur["name"];
@@ -470,7 +470,7 @@ function fp_load_user($user_id) {
 
   // Load settings from the user_settings table (if any exist)
   $rtn->settings = array();
-  $res = db_query("SELECT * FROM user_settings WHERE user_id = ?", array($user_id));
+  $res = db_query("SELECT * FROM user_settings WHERE uid = ?", array($uid));
   while ($cur = db_fetch_array($res)) {
     $rtn->settings[$cur['name']] = $cur['value'];
   }
@@ -494,13 +494,13 @@ function fp_load_user($user_id) {
 
   // load attributes from user_attributes table (if any exist)
   $rtn->attributes = array();
-  $res = db_query("SELECT * FROM user_attributes WHERE user_id = ?", array($user_id));
+  $res = db_query("SELECT * FROM user_attributes WHERE uid = ?", array($uid));
   while ($cur = db_fetch_array($res)) {
     $rtn->attributes[$cur['name']] = $cur['value'];
   }
 
   // Add to GLOBALS cache
-  $GLOBALS['fp_load_user'][$user_id] = $rtn;
+  $GLOBALS['fp_load_user'][$uid] = $rtn;
 
   return $rtn;
 }
@@ -541,15 +541,15 @@ function fp_get_user_timezone($account = NULL) {
 
 
 /**
- * Look up the user_id based on the the user_name.  Returns FALSE if it cannot find it.
+ * Look up the uid based on the the user_name.  Returns FALSE if it cannot find it.
  *
  * @param string $user_name
  */
-function db_get_user_id($user_name) {
-  $user_id = db_result(db_query("SELECT user_id FROM users WHERE user_name = ?", $user_name));
+function db_get_uid($user_name) {
+  $uid = db_result(db_query("SELECT uid FROM users WHERE user_name = ?", $user_name));
 
-  if ($user_id) {
-    return $user_id;
+  if ($uid) {
+    return $uid;
   }
 
   return FALSE;
@@ -557,23 +557,23 @@ function db_get_user_id($user_name) {
 }
 
 
-function db_get_cwid_from_user_id($user_id) {
-  return db_result(db_query("SELECT cwid FROM users WHERE user_id = ?", array($user_id)));
+function db_get_cwid_from_uid($uid) {
+  return db_result(db_query("SELECT cwid FROM users WHERE uid = ?", array($uid)));
 }
 
 
-function db_get_user_id_from_cwid($cwid, $type = "faculty") {
+function db_get_uid_from_cwid($cwid, $type = "faculty") {
 
   $type_line = " is_faculty='1' ";
   if ($type == "student") {
     $type_line = " is_student='1' ";
   }
 
-  $user_id = db_result(db_query("SELECT user_id FROM users WHERE cwid = ?
+  $uid = db_result(db_query("SELECT uid FROM users WHERE cwid = ?
                                     AND $type_line ", $cwid));
 
-  if ($user_id) {
-    return $user_id;
+  if ($uid) {
+    return $uid;
   }
 
   return FALSE;
@@ -581,7 +581,7 @@ function db_get_user_id_from_cwid($cwid, $type = "faculty") {
 }
 
 
-function db_get_user_id_from_email($email, $type = "faculty") {
+function db_get_uid_from_email($email, $type = "faculty") {
 
   $type_line = " is_faculty='1' ";
   if ($type == "student") {
@@ -591,10 +591,10 @@ function db_get_user_id_from_email($email, $type = "faculty") {
   // Force email to be lowercase
   $email = trim(strtolower($email));
 
-  $user_id = db_result(db_query("SELECT user_id FROM users WHERE email = ? AND $type_line ", $email));
+  $uid = db_result(db_query("SELECT uid FROM users WHERE email = ? AND $type_line ", $email));
 
-  if ($user_id) {
-    return $user_id;
+  if ($uid) {
+    return $uid;
   }
 
   return FALSE;
@@ -602,7 +602,7 @@ function db_get_user_id_from_email($email, $type = "faculty") {
 }
 
 
-function db_get_user_id_from_user_name($user_name, $type = "faculty") {
+function db_get_uid_from_user_name($user_name, $type = "faculty") {
 
   $type_line = " is_faculty='1' ";
   if ($type == "student") {
@@ -612,10 +612,10 @@ function db_get_user_id_from_user_name($user_name, $type = "faculty") {
   // Force to be lowercase
   $user_name = trim(strtolower($user_name));
 
-  $user_id = db_result(db_query("SELECT user_id FROM users WHERE user_name = ? AND $type_line ", $user_name));
+  $uid = db_result(db_query("SELECT uid FROM users WHERE user_name = ? AND $type_line ", $user_name));
 
-  if ($user_id) {
-    return $user_id;
+  if ($uid) {
+    return $uid;
   }
 
   return FALSE;
@@ -744,7 +744,7 @@ function fp_get_faculty_email($cwid) {
 
 function fp_get_permissions_for_role($rid) {
   $rtn = array();
-  $res = db_query("SELECT pid, perm FROM role_permissions
+  $res = db_query("SELECT MIN(pid) AS pid, perm FROM role_permissions
                    WHERE rid = ?
                    GROUP BY perm
                    ORDER BY perm", array($rid));
@@ -777,15 +777,15 @@ function db_insert_id() {
 
 
 
-function db_get_school_id_for_student_id($student_id) {
+function db_get_school_id_for_student_cwid($student_cwid) {
   $db = get_global_database_handler();
-  return $db->get_school_id_for_student_id($student_id);
+  return $db->get_school_id_for_student_cwid($student_cwid);
 }
 
 
-function db_get_school_id_for_user_id($user_id) {
+function db_get_school_id_for_uid($uid) {
   $db = get_global_database_handler();
-  return $db->get_school_id_for_user_id($user_id);
+  return $db->get_school_id_for_uid($uid);
 }
 
 

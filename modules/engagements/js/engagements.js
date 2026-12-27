@@ -75,7 +75,7 @@ function engagementsUpdateForm() {
   
   if (etype != 'email') {
     $('#element-wrapper-title').hide();
-    $('#element-title').val('Engagement: ' + etype + ' for student ' + $('#element-student_id').val());    
+    $('#element-title').val('Engagement: ' + etype + ' for student ' + $('#element-student_cwid').val());    
   }
   else {
     $('#element-title').val(e_original_title_val);
@@ -96,12 +96,12 @@ function engagementsUpdateForm() {
 
 
 
-function engagementsNewEngagementDialog(etype, title, student_id, faculty_id) {
+function engagementsNewEngagementDialog(etype, title, student_cwid, faculty_cwid) {
   
   var url = FlightPath.settings.basePath + "/index.php?q=content/add/engagement";
   
-  var extra = "student_id=" + student_id;
-  extra += "&faculty_id=" + faculty_id;
+  var extra = "student_cwid=" + student_cwid;
+  extra += "&faculty_cwid=" + faculty_cwid;
   extra += "&engagement_type=" + etype;
    
   

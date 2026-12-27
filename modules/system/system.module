@@ -25,7 +25,7 @@ function system_perm() {
     "administer_modules" => array(
       "title" => t("Administer modules"),
       "description" => t("This will allow a user to install, enable, disable, and uninstall modules."),
-      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
+      "admin_restricted" => TRUE, // means only appears for admin (uid == 1)
     ),
 
     "clear_system_cache" => array(
@@ -63,7 +63,7 @@ function system_perm() {
       "title" => t("View debug output from the fpm() function"),
       "description" => t("The user may view debug output from the fpm() function.
                         Useful for developers."),
-      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
+      "admin_restricted" => TRUE, // means only appears for admin (uid == 1)
     ),
 
 
@@ -77,7 +77,7 @@ function system_perm() {
       "description" => t("WARNING: This is a very VERY powerful and DANGEROUS permission.  Only give it to
                        developers.  An 'Execute PHP' link will appear on the admin menu, which
                        lets the user execute any arbitrary PHP code."),
-      "admin_restricted" => TRUE, // means only appears for admin (user_id == 1)
+      "admin_restricted" => TRUE, // means only appears for admin (uid == 1)
     ),
 
 
@@ -174,13 +174,13 @@ function system_fp_get_student_majors($student_cwid, $bool_return_as_full_record
  * Return an array containing the roles which have been assigned to
  * a specific user.
  */
-function system_get_roles_for_user($user_id) {
+function system_get_roles_for_user($uid) {
 
   $rtn = array();
 
   $res = db_query("SELECT * FROM user_roles a, roles b
-                   WHERE user_id = '?'
-                   AND a.rid = b.rid ", $user_id);
+                   WHERE uid = '?'
+                   AND a.rid = b.rid ", $uid);
   while ($cur = db_fetch_array($res)) {
     $rtn[$cur["rid"]] = $cur["name"];
   }
@@ -188,7 +188,7 @@ function system_get_roles_for_user($user_id) {
   // Is this person in the users table?  If so, they will get the rid 2 (authenticated)
   // If not, they will get the role 1 (anonymous)
 
-  $res2 = db_query("SELECT user_id FROM users WHERE user_id = '?' AND user_id <> '0' ", $user_id);
+  $res2 = db_query("SELECT uid FROM users WHERE uid = '?' AND uid <> '0' ", $uid);
   if (db_num_rows($res2) > 0) {
     $rtn[2] = t("authenticated user");
   }
@@ -642,34 +642,34 @@ function system_display_login_help_page() {
 /**
  * Used by the menu to determine if the user can access some basic information about the student (like Profile page, etc)
  */
-function system_can_access_student($student_id = "") {
-  global $current_student_id, $user;
+function system_can_access_student($student_cwid = "") {
+  global $current_student_cwid, $user;
 
-  if ($student_id == "") $student_id = $current_student_id;
+  if ($student_cwid == "") $student_cwid = $current_student_cwid;
 
 
   // must be logged in first...
   if (!user_has_permission("access_logged_in_content")) return FALSE;
 
-  if ($student_id == "" || $student_id === 0) return FALSE;
+  if ($student_cwid == "" || $student_cwid === 0) return FALSE;
 
-  if ($user->id == 1) return TRUE; // the admin user.
+  if ($user->uid == 1) return TRUE; // the admin user.
 
   // Can the user view ANY advising session?
   if (user_has_permission("view_any_advising_session")) return TRUE;
 
   // can the user only see their own advisees, and is this student one of their advisees?
   if (user_has_permission("view_advisee_advising_session")) {
-    // Is the student_id in their list of advisees?
+    // Is the student_cwid in their list of advisees?
     $advisees = advise_get_advisees();
 
-    if (in_array($student_id, $advisees)) return TRUE;
+    if (in_array($student_cwid, $advisees)) return TRUE;
   }
 
   // Is this user viewing THEIR OWN advising session?
   if (user_has_permission("view_own_advising_session")) {
 
-    if ($student_id == $user->cwid && ($student_id != "" && $student_id !== 0)) return TRUE;
+    if ($student_cwid == $user->cwid && ($student_cwid != "" && $student_cwid !== 0)) return TRUE;
   }
 
 
@@ -1347,11 +1347,11 @@ function system_school_data_form($school_id = 0) {
 
 
 
-  $form["term_id_structure" . $fs] = array(
+  $form["term_code_structure" . $fs] = array(
     "type" => "textarea",
-    "label" => t("Structure of term ID's:"),
-    "value" => variable_get_for_school("term_id_structure", "", $school_id, TRUE),
-    "description" => t("Use this space to define termID structures, one per line.
+    "label" => t("Structure of term codes:"),
+    "value" => variable_get_for_school("term_code_structure", "", $school_id, TRUE),
+    "description" => t("Use this space to define term code structures, one per line.
                 Please see the
                 <b><a href='https://docs.flightpathacademics.com/flightpath-settings/advanced-settings/term-id-structure/' target='_blank'>FlightPath documentation</a></b>
                 on how to set up this field.") . "
@@ -3185,7 +3185,7 @@ function system_handle_logout() {
   global $user;
 
   $user_name = $user->name;
-  $uid = $user->id;
+  $uid = $user->uid;
 
   // Finish up logging out.
 
@@ -3201,26 +3201,11 @@ function system_handle_logout() {
   $_SESSION = array();
   if (isset($_COOKIE[session_name()]))  // remove cookie by setting it to expire, if it's there.
   {
+     // Only remove our own cookie.  The others might belong to a different website at the same address.
      $cookie_expires  = time() - 3600;
-     setcookie(session_name(), "", $cookie_expires, '/');
+     $cookie_params = session_get_cookie_params();
+     setcookie(session_name(), "", $cookie_expires, $cookie_params['path'], $cookie_params['domain']);
   }
-
-  // unset cookies  from https://stackoverflow.com/questions/2310558/how-to-delete-all-cookies-of-my-website-in-php
-  // We won't use $_COOKIE for this, as we might get an array for the $val, if the cookie was set using array notation.  This
-  // code snippit should fix that.
-  if (isset($_SERVER['HTTP_COOKIE'])) {
-      $cookies = explode(';', $_SERVER['HTTP_COOKIE']);
-      foreach($cookies as $cookie) {
-          $parts = explode('=', $cookie);
-          $name = trim($parts[0]);
-          // Only do this for non-mfa related cookies.
-          if (!str_starts_with($name, "flightpath_mfa_remember")) {
-            setcookie($name, '', time() - 3600);
-            setcookie($name, '', time() - 3600, '/');
-          }
-      }
-  }
-
 
 
   // I know this is repetitive, but I want to make ABSOLUTELY SURE
@@ -3552,7 +3537,7 @@ function system_mfa_login_form_validate($form, $form_state) {
   $pending = $_SESSION['mfa__code'] ?? NULL;
 
   // Without a login in progress and an unexpired code, there is nothing the entry could match.
-  if (!is_array($db_row) || intval($db_row['user_id'] ?? 0) < 1 || !is_array($pending) || intval($pending['expires'] ?? 0) <= time()) {
+  if (!is_array($db_row) || intval($db_row['uid'] ?? 0) < 1 || !is_array($pending) || intval($pending['expires'] ?? 0) <= time()) {
     system_mfa_clear_pending_login();
     form_error('mfa_code', t("Your validation code has expired.  Please log in again to receive a new code."));
     return;
@@ -3564,9 +3549,9 @@ function system_mfa_login_form_validate($form, $form_state) {
   }
 
   // Has this account had too many codes entered lately?  (This counts the one we are about to check.)
-  $user_id = intval($db_row['user_id']);
-  if (function_exists('user_flood_allow_event') && !user_flood_allow_event($user_id, 'mfa_code', USER_FLOOD_MFA_MAX_CODES, USER_FLOOD_MFA_WINDOW)) {
-    watchdog("mfa-login", "Too many validation codes have been entered for user_id @uid.", array("@uid" => $user_id), WATCHDOG_ALERT);
+  $uid = intval($db_row['uid']);
+  if (function_exists('user_flood_allow_event') && !user_flood_allow_event($uid, 'mfa_code', USER_FLOOD_MFA_MAX_CODES, USER_FLOOD_MFA_WINDOW)) {
+    watchdog("mfa-login", "Too many validation codes have been entered for uid @uid.", array("@uid" => $uid), WATCHDOG_ALERT);
     system_mfa_clear_pending_login();
     form_error('mfa_code', user_flood_mfa_blocked_message());
     return;
@@ -3590,7 +3575,7 @@ function system_mfa_login_form_validate($form, $form_state) {
   }
 
   // The code was right, so forget the ones before it.  (They were counted by user_flood_allow_event(), above.)
-  variable_delete('user_flood_event_mfa_code_' . $user_id);
+  variable_delete('user_flood_event_mfa_code_' . $uid);
 
 } // mfa_login_form_validate
 
@@ -3603,7 +3588,7 @@ function system_mfa_login_form_submit($form, $form_state) {
 
   $db_row = $_SESSION['mfa__form_state_db_row'];
 
-  $user_id = intval($db_row['user_id']);
+  $uid = intval($db_row['uid']);
 
   // The code has been used, so neither it nor the login in progress can be used again.
   system_mfa_clear_pending_login();
@@ -3611,19 +3596,19 @@ function system_mfa_login_form_submit($form, $form_state) {
   $mfa_remember = intval($form_state['values']['mfa_remember']);
   // If we should remember for 30 days, then store a device token in a cookie.
   if ($mfa_remember == TRUE) {
-    system_mfa_remember_device($user_id);
+    system_mfa_remember_device($uid);
   }
   else {
     // Forget this device, if it had been remembered.
-    system_mfa_forget_device($user_id);
+    system_mfa_forget_device($uid);
   }
 
 
   // Actually log in the user.
-  $account = system_perform_user_login($user_id);
+  $account = system_perform_user_login($uid);
 
   // Watchdog
-  watchdog("mfa-login", "@user has logged in via mfa. CWID: @cwid", array("@user" => "$account->name ($account->id)", "@cwid" => $account->cwid));
+  watchdog("mfa-login", "@user has logged in via mfa. CWID: @cwid", array("@user" => "$account->name ($account->uid)", "@cwid" => $account->cwid));
 
   fp_goto("<front>");
 
@@ -3684,14 +3669,14 @@ function system_mfa_clear_pending_login() {
 /**
  * Returns the name of the cookie that remembers a device for a user's MFA.
  *
- * @param int $user_id
+ * @param int $uid
  *   The user.
  *
  * @return string
  *   The cookie name.
  */
-function system_mfa_device_cookie_name($user_id) {
-  return "flightpath_mfa_remember__" . intval($user_id);
+function system_mfa_device_cookie_name($uid) {
+  return "flightpath_mfa_remember__" . intval($uid);
 }
 
 
@@ -3702,14 +3687,14 @@ function system_mfa_device_cookie_name($user_id) {
  * Each remembered device stores this fingerprint, so changing the password (by any means)
  * makes the user confirm every device again.
  *
- * @param int $user_id
+ * @param int $uid
  *   The user.
  *
  * @return string
  *   A 64-character hex SHA-256 of the stored password hash.
  */
-function system_mfa_password_fingerprint($user_id) {
-  $password = db_result(db_query("SELECT password FROM users WHERE user_id = ?", array(intval($user_id))));
+function system_mfa_password_fingerprint($uid) {
+  $password = db_result(db_query("SELECT password FROM users WHERE uid = ?", array(intval($uid))));
 
   return hash('sha256', (string) $password);
 }
@@ -3719,7 +3704,7 @@ function system_mfa_password_fingerprint($user_id) {
 /**
  * Creates a token that remembers a device for a user's MFA.
  *
- * @param int $user_id
+ * @param int $uid
  *   The user.
  * @param int $lifetime
  *   The number of seconds the device is remembered.
@@ -3727,8 +3712,8 @@ function system_mfa_password_fingerprint($user_id) {
  * @return string|FALSE
  *   The token for the device's cookie, or FALSE if it could not be stored.
  */
-function system_mfa_create_device_token($user_id, $lifetime) {
-  return user_token_create($user_id, 'mfa_device', $lifetime, array('password_fingerprint' => system_mfa_password_fingerprint($user_id)));
+function system_mfa_create_device_token($uid, $lifetime) {
+  return user_token_create($uid, 'mfa_device', $lifetime, array('password_fingerprint' => system_mfa_password_fingerprint($uid)));
 }
 
 
@@ -3739,23 +3724,23 @@ function system_mfa_create_device_token($user_id, $lifetime) {
  * The device's cookie must hold an unexpired "mfa_device" token that belongs to this user
  * and was created since the user's password last changed.
  *
- * @param int $user_id
+ * @param int $uid
  *   The user who is logging in.
  *
  * @return bool
  *   TRUE if the MFA code may be skipped.
  */
-function system_mfa_device_is_remembered($user_id) {
-  $token = $_COOKIE[system_mfa_device_cookie_name($user_id)] ?? '';
+function system_mfa_device_is_remembered($uid) {
+  $token = $_COOKIE[system_mfa_device_cookie_name($uid)] ?? '';
 
   $row = user_token_load($token, 'mfa_device');
-  if (!$row || intval($row['user_id']) !== intval($user_id)) {
+  if (!$row || intval($row['uid']) !== intval($uid)) {
     return FALSE;
   }
 
   $fingerprint = $row['data']['password_fingerprint'] ?? '';
 
-  return is_string($fingerprint) && hash_equals(system_mfa_password_fingerprint($user_id), $fingerprint);
+  return is_string($fingerprint) && hash_equals(system_mfa_password_fingerprint($uid), $fingerprint);
 }
 
 
@@ -3763,19 +3748,19 @@ function system_mfa_device_is_remembered($user_id) {
 /**
  * Remembers this device for the user's MFA for 30 days.
  *
- * @param int $user_id
+ * @param int $uid
  *   The user who has just entered a correct code.
  */
-function system_mfa_remember_device($user_id) {
+function system_mfa_remember_device($uid) {
   $lifetime = 30 * 24 * 60 * 60;
 
-  $token = system_mfa_create_device_token($user_id, $lifetime);
+  $token = system_mfa_create_device_token($uid, $lifetime);
   if ($token === FALSE) {
     // The user_tokens table does not exist until the database updates have run.
     return;
   }
 
-  system_mfa_set_device_cookie($user_id, $token, time() + $lifetime);
+  system_mfa_set_device_cookie($uid, $token, time() + $lifetime);
 }
 
 
@@ -3783,17 +3768,17 @@ function system_mfa_remember_device($user_id) {
 /**
  * Stops remembering this device for the user's MFA.
  *
- * @param int $user_id
+ * @param int $uid
  *   The user.
  */
-function system_mfa_forget_device($user_id) {
-  $name = system_mfa_device_cookie_name($user_id);
+function system_mfa_forget_device($uid) {
+  $name = system_mfa_device_cookie_name($uid);
 
   if (isset($_COOKIE[$name])) {
     user_token_delete($_COOKIE[$name], 'mfa_device');
   }
 
-  system_mfa_set_device_cookie($user_id, '', 1);
+  system_mfa_set_device_cookie($uid, '', 1);
 }
 
 
@@ -3801,14 +3786,14 @@ function system_mfa_forget_device($user_id) {
 /**
  * Sets the cookie that remembers a device for MFA, or deletes it.
  *
- * @param int $user_id
+ * @param int $uid
  *   The user.
  * @param string $value
  *   The device token, or "" when deleting the cookie.
  * @param int $expires
  *   When the cookie expires, as a timestamp.  A time in the past deletes it.
  */
-function system_mfa_set_device_cookie($user_id, $value, $expires) {
+function system_mfa_set_device_cookie($uid, $value, $expires) {
   // Use the site's base path.  Browsers gave the older form of this cookie the same path
   // by default, so a new value replaces it.
   $path = rtrim((string) ($GLOBALS['fp_system_settings']['base_path'] ?? ''), '/');
@@ -3816,7 +3801,7 @@ function system_mfa_set_device_cookie($user_id, $value, $expires) {
     $path = '/';
   }
 
-  setcookie(system_mfa_device_cookie_name($user_id), $value, array(
+  setcookie(system_mfa_device_cookie_name($uid), $value, array(
     'expires' => $expires,
     'path' => $path,
     // Like the session cookie (see index.php), send it only over HTTPS when the site uses HTTPS.
@@ -3948,7 +3933,7 @@ function system_login_form_validate($form, &$form_state) {
   // If the GRANT_FULL_ACCESS is turned on, skip trying to validate
   if ($GLOBALS["fp_system_settings"]["GRANT_FULL_ACCESS"] == TRUE) {
     $form_state["passed_authentication"] = TRUE;
-    $form_state["db_row"]["user_id"] = 1;
+    $form_state["db_row"]["uid"] = 1;
     $form_state["db_row"]["user_name"] = "FULL ACCESS USER";
 
     return;
@@ -3972,11 +3957,11 @@ function system_login_form_validate($form, &$form_state) {
 
   // Too many failed logins for this account?  Then refuse, even with the right password, until the
   // block ends or the password is reset.  (See user_flood_login_register_failure().)
-  $flood_user_id = 0;
+  $flood_uid = 0;
   if (is_array($cur)) {
-    $flood_user_id = intval($cur["user_id"]);
+    $flood_uid = intval($cur["uid"]);
   }
-  if ($flood_user_id > 0 && function_exists("user_flood_login_begin") && !user_flood_login_begin($flood_user_id)) {
+  if ($flood_uid > 0 && function_exists("user_flood_login_begin") && !user_flood_login_begin($flood_uid)) {
     watchdog("login", "@user has not logged in.  Too many failed logins; the account is temporarily blocked.", array("@user" => $user), WATCHDOG_ALERT);
     form_error("password", user_flood_login_blocked_message());
     return;
@@ -3986,7 +3971,7 @@ function system_login_form_validate($form, &$form_state) {
   $stored_hash = @$cur["password"];
   if (!user_check_password($password, $stored_hash)) {
     watchdog("login", "@user has not logged in.  Username/password could not be verified.  Incorrect password?", array("@user" => $user), WATCHDOG_ALERT);
-    if ($flood_user_id > 0 && function_exists("user_flood_login_register_failure") && user_flood_login_register_failure($flood_user_id)) {
+    if ($flood_uid > 0 && function_exists("user_flood_login_register_failure") && user_flood_login_register_failure($flood_uid)) {
       form_error("password", user_flood_login_blocked_message());
       return;
     }
@@ -3996,13 +3981,13 @@ function system_login_form_validate($form, &$form_state) {
   }
 
   // The password was right, so forget any earlier failed logins.
-  if ($flood_user_id > 0 && function_exists("user_flood_clear")) {
-    user_flood_clear($flood_user_id);
+  if ($flood_uid > 0 && function_exists("user_flood_clear")) {
+    user_flood_clear($flood_uid);
   }
 
 
   // Have we disabled all logins except for "admin" (user id = 1)?
-  if (intval($cur['user_id']) !== 1 && variable_get('disable_login_except_admin', 'no') == 'yes') {
+  if (intval($cur['uid']) !== 1 && variable_get('disable_login_except_admin', 'no') == 'yes') {
     watchdog("login", "@user has not logged in.  All logins except admin are disabled.", array("@user" => $user), WATCHDOG_ALERT);
     fp_goto("disable-login");
     return;
@@ -4029,7 +4014,7 @@ function system_login_form_validate($form, &$form_state) {
   // Do we have a "whitelist" and is this user part of it?  Note: ignore if we are admin.
   $bool_pass_whitelist_test = FALSE;
   $list = system_get_user_whitelist();
-  if (intval($cur['user_id']) !== 1 && $list) {
+  if (intval($cur['uid']) !== 1 && $list) {
     if (!in_array($cur['user_name'], $list) && !in_array($cur['cwid'], $list) && ($cur['email'] == '' || !in_array($cur['email'], $list))) {
       form_error("password", t("Sorry, but only certain users are allowed access at this time.  If you believe you need access, please contact your system administrator."));
       watchdog("login", "@user has not logged in.  Only certain users allowed at this time.", array("@user" => $user), WATCHDOG_ALERT);
@@ -4091,7 +4076,7 @@ function system_login_form_submit($form, &$form_state) {
 
   $db_row = $form_state["db_row"];
 
-  $user_id = $db_row['user_id'];
+  $uid = $db_row['uid'];
   $email = trim($db_row['email']);
 
 
@@ -4106,10 +4091,10 @@ function system_login_form_submit($form, &$form_state) {
   // if we have MFA turned on AND the user has an email address saved, then we should redirect the user now to the MFA form.
   // Skip the MFA form only if this device has been remembered for this user (see system_mfa_device_is_remembered()).
   $mfa_enabled = variable_get("mfa_enabled", "no");
-  if ($email && $mfa_enabled === "yes" && !system_mfa_device_is_remembered($user_id)) {
+  if ($email && $mfa_enabled === "yes" && !system_mfa_device_is_remembered($uid)) {
     // If too many codes have been entered for this account lately, do not send another one yet.  (This only checks.
     // Codes are counted when they are entered.)
-    if (function_exists('user_flood_allow_event') && !user_flood_allow_event($user_id, 'mfa_code', USER_FLOOD_MFA_MAX_CODES, USER_FLOOD_MFA_WINDOW, FALSE)) {
+    if (function_exists('user_flood_allow_event') && !user_flood_allow_event($uid, 'mfa_code', USER_FLOOD_MFA_MAX_CODES, USER_FLOOD_MFA_WINDOW, FALSE)) {
       watchdog("mfa-login", "@user has not logged in.  Too many validation codes have been entered for the account.", array("@user" => $user), WATCHDOG_ALERT);
       fp_add_message(user_flood_mfa_blocked_message(), "error");
       fp_goto("login");
@@ -4135,13 +4120,13 @@ function system_login_form_submit($form, &$form_state) {
 
 
   // Actually log in the user.
-  $account = system_perform_user_login($db_row['user_id']);
+  $account = system_perform_user_login($db_row['uid']);
 
   // Watchdog
-  watchdog("login", "@user has logged in. CWID: @cwid", array("@user" => "$account->name ($account->id)", "@cwid" => $account->cwid));
+  watchdog("login", "@user has logged in. CWID: @cwid", array("@user" => "$account->name ($account->uid)", "@cwid" => $account->cwid));
 
   if ($zoom_install == 'marketplace' && module_enabled('zoomapi')) {
-    fp_goto(zoomapi_get_zoom_install_url($account->id, FALSE, TRUE));
+    fp_goto(zoomapi_get_zoom_install_url($account->uid, FALSE, TRUE));
     die();
   }
 
@@ -4152,9 +4137,9 @@ function system_login_form_submit($form, &$form_state) {
 
 
 /**
- * Actually performs the logging in of a user with user_id.
+ * Actually performs the logging in of a user with uid.
  */
-function system_perform_user_login($user_id) {
+function system_perform_user_login($uid) {
 
   $_SESSION["fp_logged_in"] = TRUE;
 
@@ -4162,12 +4147,12 @@ function system_perform_user_login($user_id) {
   // Set up a new $account object.
   $account = new stdClass();
 
-  $account = fp_load_user($user_id);
+  $account = fp_load_user($uid);
 
   // Set the $account to the SESSION.
   $_SESSION["fp_user_object"] = $account;
 
-  db_query("UPDATE users SET last_login = ? WHERE user_id = ?", array(time(), $user_id));
+  db_query("UPDATE users SET last_login = ? WHERE uid = ?", array(time(), $uid));
 
   // Invoke our hook so other modules can act.
   invoke_hook("user_login", array(&$account));
@@ -4830,8 +4815,8 @@ function system_display_dashboard_page () {
       unset($_POST[$key]);
     }
 
-    global $current_student_id;
-    $current_student_id = "";  // clear this so the fp_goto doesn't try to add it.
+    global $current_student_cwid;
+    $current_student_cwid = "";  // clear this so the fp_goto doesn't try to add it.
 
     @session_destroy();  // In a rare occasion, the session hasn't had time to initialize yet, so this destroy triggers a warning.  The @ suppresses it.
     session_commit();
@@ -4905,7 +4890,7 @@ function system_display_dashboard_page () {
                  <div class='contents'>";
 
 
-  $res = db_query("SELECT DISTINCT(a.cid) FROM content__announcement a, content n
+  $res = db_query("SELECT a.cid FROM content__announcement a, content n
                    WHERE a.vid = n.vid
                    AND a.cid = n.cid
                    AND n.delete_flag = 0
@@ -5024,8 +5009,8 @@ function system_display_dashboard_page () {
 
       // Needs to only be within my advisees list....
       $adv_array = student_search_display_my_advisees(TRUE);
-      $student_ids = array_keys($adv_array);
-      $students_line = "'" . join("','", $student_ids) . "'";
+      $student_cwids = array_keys($adv_array);
+      $students_line = "'" . join("','", $student_cwids) . "'";
 
       $icons = array(
         'alert' => 'fa-bell-o',
@@ -5034,12 +5019,12 @@ function system_display_dashboard_page () {
         'calendar' => 'fa-calendar-o',
       );
 
-      $res = db_query("SELECT DISTINCT(a.cid) FROM content__activity_record a, content n
+      $res = db_query("SELECT a.cid FROM content__activity_record a, content n
                          WHERE a.vid = n.vid
                          AND a.cid = n.cid
                          AND n.delete_flag = 0
                          AND n.published = 1
-                         AND field__student_id IN ($students_line)
+                         AND field__student_cwid IN ($students_line)
                          ORDER BY updated DESC, a.vid DESC
                          LIMIT 10");
         $bool_is_empty = TRUE;
@@ -5047,7 +5032,7 @@ function system_display_dashboard_page () {
           $cid = $cur->cid;
           $content = content_load($cid);
 
-          $student_name = fp_get_student_name($content->field__student_id['value'], TRUE);
+          $student_name = fp_get_student_name($content->field__student_cwid['value'], TRUE);
 
           $disp_date = date("m/d/Y g:ia", convert_time($content->updated));
 
@@ -5088,8 +5073,8 @@ function system_display_dashboard_page () {
 
 
 
-    $advising_term_id = variable_get("advising_term_id", "");
-    $advising_term_desc = get_term_description($advising_term_id, FALSE, $user->school_id);
+    $advising_term_code = variable_get("advising_term_code", "");
+    $advising_term_desc = get_term_description($advising_term_code, FALSE, $user->school_id);
 
     $url = fp_url("render-advising-snapshot-for-iframe", "window_mode=popup&fp_messages=none");
 
@@ -5142,22 +5127,22 @@ function system_display_dashboard_page () {
 
 
     $res = db_query("SELECT * FROM advising_sessions
-                WHERE student_id = ?
+                WHERE student_cwid = ?
                 AND is_draft = 0
                 AND is_empty = 0
                 AND delete_flag = 0
-                ORDER BY `posted` DESC, `term_id` DESC
+                ORDER BY `posted` DESC, `term_code` DESC
                 LIMIT 5", $user->cwid);
     $c = 0;
     while($cur = db_fetch_array($res)) {
 
       $dt = date("n/j/y g:ia",$cur['posted']);
-      $fac_name = fp_get_faculty_name($cur['faculty_id']);
+      $fac_name = fp_get_faculty_name($cur['faculty_cwid']);
       $html = "";
 
       $turl = fp_url("advise/popup-display-summary", "advising_session_id=" . $cur['advising_session_id']);
       $advising_session_id_array[] = $cur['advising_session_id'];
-      $term = get_term_description($cur['term_id'], FALSE, $user->school_id);
+      $term = get_term_description($cur['term_code'], FALSE, $user->school_id);
       $link = "popupLargeIframeDialog(\"" . $turl . "\",\"" . t("Advising Session @term - @date", array("@term" => $term, "@date" => $dt)) . "\",\"\");";
       $html .= "<div class='feed-item'>
                   <div class='feed-item-icon'><i class='fa fa-graduation-cap'></i></div>
@@ -5208,7 +5193,7 @@ function system_render_advising_snapshop_for_iframe() {
 
 
   if (!isset($_SESSION["fp_pie_chart_token"])) {
-    $_SESSION["fp_pie_chart_token"] = md5(fp_token());
+    $_SESSION["fp_pie_chart_token"] = bin2hex(random_bytes(16));
   }
 
   $school_ids = array(0);
@@ -5240,8 +5225,8 @@ function system_render_advising_snapshop_for_iframe() {
     $pie_chart_url_advised_percent = base_path() . "/libraries/pchart/fp_pie_chart.php?size=75&radius=35&progress=$advised_percent&unfinished=$unfinished&unfinished_col=cccccc&progress_col=5780FF&token=" . $_SESSION["fp_pie_chart_token"];
 
 
-    $advising_term_id = variable_get_for_school("advising_term_id", "", $selected_school_id);
-    $advising_term_desc = get_term_description($advising_term_id, FALSE, $selected_school_id);
+    $advising_term_code = variable_get_for_school("advising_term_code", "", $selected_school_id);
+    $advising_term_desc = get_term_description($advising_term_code, FALSE, $selected_school_id);
 
 
     // If we have more than one school, then we should also display a selector which auto-submits when changed.
@@ -5273,7 +5258,7 @@ function system_render_advising_snapshop_for_iframe() {
               <div class='pie-image'>
                 <img src='$pie_chart_url_advised_percent'>
               </div>
-              <div class='pie-term-title'>$advising_term_desc ($advising_term_id)</div>
+              <div class='pie-term-title'>$advising_term_desc ($advising_term_code)</div>
               <div class='pie-term-caption'>" . t("You have advised %p of your advisees @math", array("%p" => "$advised_percent%", "@math" => "($advised_count/$total)")) . "</div>
              </div>
             ";
@@ -5338,7 +5323,7 @@ function system_init() {
     // To make sure we pick up the user's newest permissions, re-load
     // the user here.
 
-    $user = fp_load_user($user->id);
+    $user = fp_load_user($user->uid);
 
 
   }
@@ -5362,19 +5347,19 @@ function system_init() {
   }
 
 
-  // Since current_student_id is coming from the REQUEST, sanitize it.
-  //$current_student_id = "";
+  // Since current_student_cwid is coming from the REQUEST, sanitize it.
+  //$current_student_cwid = "";
 
-  $current_student_id = (string) ($_REQUEST['current_student_id'] ?? '');
-  if (!is_string($current_student_id)) $current_student_id = '';
-  $current_student_id = str_replace("'", "", $current_student_id);  // remove single quotes
-  $current_student_id = str_replace('"', "", $current_student_id);  // remove back quotes
-  $current_student_id = str_replace(';', "", $current_student_id);  // remove semicolons
+  $current_student_cwid = (string) ($_REQUEST['current_student_cwid'] ?? '');
+  if (!is_string($current_student_cwid)) $current_student_cwid = '';
+  $current_student_cwid = str_replace("'", "", $current_student_cwid);  // remove single quotes
+  $current_student_cwid = str_replace('"', "", $current_student_cwid);  // remove back quotes
+  $current_student_cwid = str_replace(';', "", $current_student_cwid);  // remove semicolons
 
   // Add in our custom JS settings.
   $settings = array(
       "themeLocation" => fp_theme_location(),
-      "currentStudentId" => $current_student_id,
+      "currentStudentCwid" => $current_student_cwid,
       "basePath" => base_path(),
       // Add in the popup window options....
       "popupAdminWinOptions" => variable_get("popup_admin_win_options", "toolbar=no,status=2,scrollbars=yes,resizable=yes,width=600,height=400"),  // used by admin groups, edit definitions, degrees, and popup contact form.

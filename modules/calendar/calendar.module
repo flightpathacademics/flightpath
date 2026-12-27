@@ -487,7 +487,7 @@ function calendar_access_can_cancel_appointment($cid) {
   }
 
   if (user_has_permission("can_cancel_own_appointments")) {
-    if ($user->cwid == $content->field__student_id['value'] || $user->cwid == $content->field__faculty_id['value'] || $user->id == 1) {
+    if ($user->cwid == $content->field__student_cwid['value'] || $user->cwid == $content->field__faculty_cwid['value'] || $user->uid == 1) {
       return TRUE;
     }
   }
@@ -525,8 +525,8 @@ function calendar_confirm_cancel_appointment_form($cid) {
   }
 
 
-  $student_name = @fp_get_student_name($content->field__student_id['value'], TRUE);
-  $faculty_name = @fp_get_faculty_name($content->field__faculty_id['value']);
+  $student_name = @fp_get_student_name($content->field__student_cwid['value'], TRUE);
+  $faculty_name = @fp_get_faculty_name($content->field__faculty_cwid['value']);
 
   // Make a nice title for this appointment.
   $apt_title = t("Meeting between @ft and @st on @dt", array("@ft" => $faculty_name, "@st" => $student_name, "@dt" => $content->field__appointment_datetime['display_value']));
@@ -656,8 +656,8 @@ function calendar_confirm_cancel_appointment_form_submit(&$form, &$form_state) {
 
   $utc_appointment_datetime = strtotime($content->field__appointment_datetime['value']);
 
-  $student_cwid = $content->field__student_id['value'];
-  $faculty_cwid = $content->field__faculty_id['value'];
+  $student_cwid = $content->field__student_cwid['value'];
+  $faculty_cwid = $content->field__faculty_cwid['value'];
 
 
   // If the appointment had meeting data (eg, Zoom or Teams), make sure we send a request to delete the Zoom/Teams meeting as well.
@@ -667,17 +667,17 @@ function calendar_confirm_cancel_appointment_form_submit(&$form, &$form_state) {
 
     if ($video_provider == "zoom") {
       $id = $data->id;
-      $video_account_user_id = $data->video_account_owner_user_id;
+      $video_account_uid = $data->video_account_owner_uid;
       if (module_enabled("zoomapi")) {
-        zoomapi_cancel_zoom_meeting($id, $video_account_user_id);
+        zoomapi_cancel_zoom_meeting($id, $video_account_uid);
       }
     }
 
     if ($video_provider == "teams") {
       $id = $data->id;
-      $video_account_user_id = $data->video_account_owner_user_id;
+      $video_account_uid = $data->video_account_owner_uid;
       if (module_enabled("teamsapi")) {
-        teamsapi_cancel_teams_meeting($id, $video_account_user_id);
+        teamsapi_cancel_teams_meeting($id, $video_account_uid);
       }
     }
 
@@ -686,8 +686,8 @@ function calendar_confirm_cancel_appointment_form_submit(&$form, &$form_state) {
 
 
   // First, send a notification to the student.
-  $student_user_id = db_get_user_id_from_cwid($student_cwid, 'student');
-  $student_account = fp_load_user($student_user_id);
+  $student_uid = db_get_uid_from_cwid($student_cwid, 'student');
+  $student_account = fp_load_user($student_uid);
   $student_tz = fp_get_user_timezone($student_account);
 
   $apt_date = format_date(convert_time($utc_appointment_datetime, 'UTC', $student_tz), 'short');
@@ -696,13 +696,13 @@ function calendar_confirm_cancel_appointment_form_submit(&$form, &$form_state) {
     $msg .= "\n\n<br><br>--- Reason given: " . $reason_msg;
   }
 
-  notify_send_notification_to_user($student_user_id, $msg, $cid, 'appointment');
+  notify_send_notification_to_user($student_uid, $msg, $cid, 'appointment');
 
 
 
   // Now, send message to faculty member
-  $faculty_user_id = db_get_user_id_from_cwid($faculty_cwid, 'faculty');
-  $faculty_account = fp_load_user($faculty_user_id);
+  $faculty_uid = db_get_uid_from_cwid($faculty_cwid, 'faculty');
+  $faculty_account = fp_load_user($faculty_uid);
   $faculty_tz = fp_get_user_timezone($faculty_account);
 
   $apt_date = format_date(convert_time($utc_appointment_datetime, 'UTC', $faculty_tz), 'short');
@@ -712,7 +712,7 @@ function calendar_confirm_cancel_appointment_form_submit(&$form, &$form_state) {
   }
 
 
-  notify_send_notification_to_user($faculty_user_id, $msg, $cid, 'appointment');
+  notify_send_notification_to_user($faculty_uid, $msg, $cid, 'appointment');
 
 
   // Okay, now we set the content to be "unpublished" and save.
@@ -745,10 +745,10 @@ function calendar_display_schedule_staff_page() {
     $your_options = array();
 
     $advisors = advise_get_advisors_for_student($user->cwid);
-    foreach ($advisors as $c => $faculty_id) {
+    foreach ($advisors as $c => $faculty_cwid) {
 
       // Does this faculty member accept appointments?
-      $event_types = content_get_content_for_faculty_id('schedule_event_type', $faculty_id);
+      $event_types = content_get_content_for_faculty_cwid('schedule_event_type', $faculty_cwid);
 
       $bool_at_least_one_enabled = FALSE;
       foreach ($event_types as $content) {
@@ -758,7 +758,7 @@ function calendar_display_schedule_staff_page() {
       }
 
       if ($bool_at_least_one_enabled) {
-        $your_options['advisors'][0][$faculty_id] = $faculty_id;
+        $your_options['advisors'][0][$faculty_cwid] = $faculty_cwid;
       }
 
     } // foreach
@@ -789,12 +789,12 @@ function calendar_display_schedule_staff_page() {
                        ORDER BY l_name, f_name ", $params);
       while ($cur = db_fetch_array($res)) {
 
-        $faculty_id = $cur['cwid'];
+        $faculty_cwid = $cur['cwid'];
         $uid = intval($cur['uid']);
         $dept_code = $cur['department_code'];
 
         // Does this faculty member accept appointments?
-        $event_types = content_get_content_for_faculty_id('schedule_event_type', $faculty_id);
+        $event_types = content_get_content_for_faculty_cwid('schedule_event_type', $faculty_cwid);
 //  fpm($event_types);
         $bool_at_least_one_enabled = FALSE;
         foreach ($event_types as $content) {
@@ -803,8 +803,8 @@ function calendar_display_schedule_staff_page() {
           }
         }
 
-        if ($bool_at_least_one_enabled && !in_array($faculty_id, $your_options['advisors'][0])) {
-          $your_options['staff'][$dept_code][$faculty_id] = $faculty_id;
+        if ($bool_at_least_one_enabled && !in_array($faculty_cwid, $your_options['advisors'][0])) {
+          $your_options['staff'][$dept_code][$faculty_cwid] = $faculty_cwid;
         }
 
       } // while
@@ -827,10 +827,10 @@ function calendar_display_schedule_staff_page() {
 
       foreach ($your_options[$type] as $dept_code => $details2) {
 
-        foreach ($your_options[$type][$dept_code] as $faculty_id) {
+        foreach ($your_options[$type][$dept_code] as $faculty_cwid) {
 
-          $faculty_name = fp_get_faculty_name($faculty_id);
-          $faculty_user_id = db_get_user_id_from_cwid($faculty_id);
+          $faculty_name = fp_get_faculty_name($faculty_cwid);
+          $faculty_uid = db_get_uid_from_cwid($faculty_cwid);
 
           $title = t("Your Advisor(s)");
           if ($type == 'staff') {
@@ -846,7 +846,7 @@ function calendar_display_schedule_staff_page() {
           $rtn .= "<h3>" . $title . "</h3>
                     <ul>";
           $base_url = $GLOBALS['fp_system_settings']['base_url'];
-          $link = $base_url . '/' . fp_url("schedule-appointment/$faculty_user_id", '', FALSE);
+          $link = $base_url . '/' . fp_url("schedule-appointment/$faculty_uid", '', FALSE);
 
           $rtn .= "<li>" . $faculty_name . " - <a href='$link'><i class='fa fa-calendar-plus-o'></i> Schedule appointment</a></li>";
 
@@ -887,7 +887,7 @@ function calendar_display_schedule_staff_page() {
 function calendar_can_schedule_appointment() {
   global $user;
 
-  if (!is_object($user) || intval($user->id ?? 0) <= 0) {
+  if (!is_object($user) || intval($user->uid ?? 0) <= 0) {
     return TRUE;
   }
 
@@ -904,7 +904,7 @@ function calendar_can_schedule_appointment() {
 function calendar_user_may_schedule_appointment() {
   global $user;
 
-  if (!is_object($user) || intval($user->id ?? 0) <= 0) {
+  if (!is_object($user) || intval($user->uid ?? 0) <= 0) {
     return FALSE;
   }
 
@@ -925,7 +925,7 @@ function calendar_user_may_schedule_appointment() {
 function calendar_get_schedule_appointment_login_message() {
   global $user;
 
-  if (is_object($user) && intval($user->id ?? 0) > 0) {
+  if (is_object($user) && intval($user->uid ?? 0) > 0) {
     return "<p class='schedule-appointment-login-message'>" . t("Sorry, you do not have permission to schedule appointments.") . "</p>";
   }
 
@@ -1011,7 +1011,7 @@ function calendar_can_view_appointment_completed_page($appointment_cid) {
   global $user;
 
   // Must be logged in.
-  if (!isset($user) || !is_object($user) || intval($user->id ?? 0) === 0 || trim((string) ($user->cwid ?? '')) === '') {
+  if (!isset($user) || !is_object($user) || intval($user->uid ?? 0) === 0 || trim((string) ($user->cwid ?? '')) === '') {
     return FALSE;
   }
 
@@ -1026,8 +1026,8 @@ function calendar_can_view_appointment_completed_page($appointment_cid) {
   }
 
   $cwid = (string) $user->cwid;
-  $student_cwid = (string) ($content->field__student_id['value'] ?? '');
-  $faculty_cwid = (string) ($content->field__faculty_id['value'] ?? '');
+  $student_cwid = (string) ($content->field__student_cwid['value'] ?? '');
+  $faculty_cwid = (string) ($content->field__faculty_cwid['value'] ?? '');
 
   // A student and a faculty member may share a CWID, so match on the kind of user too.
   if (!empty($user->is_student) && $student_cwid !== '' && $student_cwid === $cwid) {
@@ -1083,7 +1083,7 @@ function calendar_display_user_appointment_settings_page() {
   $day_names = array('Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat');
 
   $base_url = $GLOBALS['fp_system_settings']['base_url'];
-  $url = $base_url . '/' . fp_url("schedule-appointment/$user->id", '', false);
+  $url = $base_url . '/' . fp_url("schedule-appointment/$user->uid", '', false);
 
   fp_set_title($user->f_name . " " . $user->l_name . " (" . $user->cwid . ")");
 
@@ -1092,7 +1092,7 @@ function calendar_display_user_appointment_settings_page() {
               <p>To begin, create a new Appointment Type you wish to offer
               (for example: Office Meeting, Video Call, etc), then specify what your availability is.</p>";
 
-  $url = fp_url("content/add/schedule_event_type", "faculty_id=" . $user->cwid . "&window_mode=popup");
+  $url = fp_url("content/add/schedule_event_type", "faculty_cwid=" . $user->cwid . "&window_mode=popup");
   $dtitle = t("Create New Appointment Type");
 
   $rtn .= "<a href='javascript:fpOpenLargeIframeDialog(\"$url\",\"$dtitle\");' class='button'><i class='fa fa-plus'></i> $dtitle</a>";
@@ -1110,7 +1110,7 @@ function calendar_display_user_appointment_settings_page() {
 
   // Display all of the event types for this faculty member.
 
-  $event_types = content_get_content_for_faculty_id('schedule_event_type', $user->cwid);
+  $event_types = content_get_content_for_faculty_cwid('schedule_event_type', $user->cwid);
   foreach ($event_types as $cid => $content) {
 
     $dtitle = t("Edit Event Type");
@@ -1150,7 +1150,7 @@ function calendar_display_user_appointment_settings_page() {
     $button_text = t("Link Zoom Account");
     $link_class = "button";
     // is the user already set up with Zoom?  If so, display a message, and change the install link to something like "Re-install Zoom", etc.
-    $zoomapi_data = zoomapi_get_zoomapi_data_for_user($user->id);
+    $zoomapi_data = zoomapi_get_zoomapi_data_for_user($user->uid);
 
     if ($zoomapi_data) {
       $msg = t("You have already linked your FlightPath account with Zoom!  If you need to re-link your account, click the following:");
@@ -1176,7 +1176,7 @@ function calendar_display_user_appointment_settings_page() {
     $button_text = t("Link Microsoft Teams Account");
     $link_class = "button";
 
-    $teamsapi_data = teamsapi_get_teamsapi_data_for_user($user->id);
+    $teamsapi_data = teamsapi_get_teamsapi_data_for_user($user->uid);
 
     if ($teamsapi_data) {
       $msg = t("You have already linked your FlightPath account with Microsoft Teams!  If you need to re-link your account, click the following:");
@@ -1204,7 +1204,7 @@ function calendar_display_user_appointment_settings_page() {
             <p>To create specific one-off dates and times, you may enter appointments into your calendar.</p>
             <p>You may also provide a URL to an outside calendar (in ICS format) to mark your unavailable times.</p>";
 
-  $url = fp_url("content/add/schedule_unavailable_time", "faculty_id=" . $user->cwid . "&window_mode=popup");
+  $url = fp_url("content/add/schedule_unavailable_time", "faculty_cwid=" . $user->cwid . "&window_mode=popup");
   $dtitle = t("Create New Unavailable Time");
 
   $rtn .= "<a href='javascript:fpOpenLargeIframeDialog(\"$url\",\"$dtitle\");' class='button'><i class='fa fa-plus'></i> Create New Unavailable Time</a>";
@@ -1224,7 +1224,7 @@ function calendar_display_user_appointment_settings_page() {
           </tr>";
 
   // Display all of the event types for this faculty member.
-  $unavail_time = content_get_content_for_faculty_id('schedule_unavailable_time', $user->cwid);
+  $unavail_time = content_get_content_for_faculty_cwid('schedule_unavailable_time', $user->cwid);
   foreach($unavail_time as $cid => $content) {
 
     $tz = (string) @$content->field__timezone['value'];
@@ -1399,7 +1399,7 @@ function calendar_find_and_remind_notify_upcoming_appointments() {
   $start_date = date('Y-m-d H:i:s', time());
   $end_date = date("Y-m-d H:i:s", strtotime("NOW + 30 MINUTES"));
 
-  $res = db_query("SELECT DISTINCT(a.cid) FROM content__appointment a, content n
+  $res = db_query("SELECT a.cid FROM content__appointment a, content n
                    WHERE (field__appointment_datetime BETWEEN ? AND ?)
                    AND a.vid = n.vid
                    AND a.cid = n.cid
@@ -1419,15 +1419,15 @@ function calendar_find_and_remind_notify_upcoming_appointments() {
     $content = content_load($cid);
     $utc_appointment_datetime = strtotime($content->field__appointment_datetime['value']);
 
-    $student_cwid = $content->field__student_id['value'];
-    $faculty_cwid = $content->field__faculty_id['value'];
+    $student_cwid = $content->field__student_cwid['value'];
+    $faculty_cwid = $content->field__faculty_cwid['value'];
 
     $student_name = fp_get_student_name($student_cwid);
     $faculty_name = fp_get_faculty_name($faculty_cwid);
 
     // First, send a notification to the student.
-    $student_user_id = db_get_user_id_from_cwid($student_cwid, 'student');
-    $student_account = fp_load_user($student_user_id);
+    $student_uid = db_get_uid_from_cwid($student_cwid, 'student');
+    $student_account = fp_load_user($student_uid);
     $student_tz = fp_get_user_timezone($student_account);
 
     $apt_date = format_date(convert_time($utc_appointment_datetime, 'UTC', $student_tz), 'short');
@@ -1442,13 +1442,13 @@ function calendar_find_and_remind_notify_upcoming_appointments() {
 
     }
 
-    notify_send_notification_to_user($student_user_id, $msg, $cid, 'appointment', 'remind');
+    notify_send_notification_to_user($student_uid, $msg, $cid, 'appointment', 'remind');
 
 
 
     // Now, send message to faculty member
-    $faculty_user_id = db_get_user_id_from_cwid($faculty_cwid, 'faculty');
-    $faculty_account = fp_load_user($faculty_user_id);
+    $faculty_uid = db_get_uid_from_cwid($faculty_cwid, 'faculty');
+    $faculty_account = fp_load_user($faculty_uid);
     $faculty_tz = fp_get_user_timezone($faculty_account);
 
     $apt_date = format_date(convert_time($utc_appointment_datetime, 'UTC', $faculty_tz), 'short');
@@ -1459,7 +1459,7 @@ function calendar_find_and_remind_notify_upcoming_appointments() {
       $msg .= "\n" . $video_info;
     }
 
-    notify_send_notification_to_user($faculty_user_id, $msg, $cid, 'appointment', 'remind');
+    notify_send_notification_to_user($faculty_uid, $msg, $cid, 'appointment', 'remind');
 
     // No need to insert into the notification_history table, since these notification functions would have already done it.
 
@@ -1507,8 +1507,8 @@ function calendar_get_upcoming_appointments_for_cwid($cwid, $start_date = "", $e
   }
 
 
-  $res = db_query("SELECT DISTINCT(a.cid) FROM content__appointment a, content n
-                   WHERE (field__faculty_id = ? OR field__student_id = ?)
+  $res = db_query("SELECT a.cid FROM content__appointment a, content n
+                   WHERE (field__faculty_cwid = ? OR field__student_cwid = ?)
                    AND (field__appointment_datetime BETWEEN ? AND ?)
                    AND a.vid = n.vid
                    AND a.cid = n.cid
@@ -1526,8 +1526,8 @@ function calendar_get_upcoming_appointments_for_cwid($cwid, $start_date = "", $e
     $day = date('j', $ap_datetime_ts);
 
 
-    $faculty_name = @fp_get_faculty_name($content->field__faculty_id['value']);
-    $student_name = @fp_get_student_name($content->field__student_id['value'], TRUE);
+    $faculty_name = @fp_get_faculty_name($content->field__faculty_cwid['value']);
+    $student_name = @fp_get_student_name($content->field__student_cwid['value'], TRUE);
 
     $rtn[] = array(
       'utc_start_ts' => $ap_datetime_ts,
@@ -1554,7 +1554,7 @@ function calendar_get_upcoming_appointments_for_cwid($cwid, $start_date = "", $e
  * dates expected to look like:  Y-m-d
  *
  */
-function calendar_get_appointments_for_faculty($faculty_id, $start_date, $end_date, $bool_include_external_cals = FALSE) {
+function calendar_get_appointments_for_faculty($faculty_cwid, $start_date, $end_date, $bool_include_external_cals = FALSE) {
 
   $rtn = array();
 
@@ -1563,14 +1563,14 @@ function calendar_get_appointments_for_faculty($faculty_id, $start_date, $end_da
 
 
 
-  $res = db_query("SELECT DISTINCT(a.cid) FROM content__appointment a, content n
-                   WHERE field__faculty_id = ?
+  $res = db_query("SELECT a.cid FROM content__appointment a, content n
+                   WHERE field__faculty_cwid = ?
                    AND (field__appointment_datetime BETWEEN ? AND ?)
                    AND a.vid = n.vid
                    AND a.cid = n.cid
                    AND n.delete_flag = 0
                    AND published = 1
-                   ORDER BY a.vid DESC", array($faculty_id, $start_date, $end_date));
+                   ORDER BY a.vid DESC", array($faculty_cwid, $start_date, $end_date));
   while ($cur = db_fetch_object($res)) {
     $cid = $cur->cid;
     $content = content_load($cid);
@@ -1595,8 +1595,8 @@ function calendar_get_appointments_for_faculty($faculty_id, $start_date, $end_da
 
   } // while
 
-  $faculty_user_id = db_get_user_id_from_cwid($faculty_id, 'faculty');
-  $faculty_tz = fp_get_user_timezone($faculty_user_id);
+  $faculty_uid = db_get_uid_from_cwid($faculty_cwid, 'faculty');
+  $faculty_tz = fp_get_user_timezone($faculty_uid);
 
   if ($bool_include_external_cals) {
     // Meaning, we should also look up the external ics feeds we may have.
@@ -1609,13 +1609,13 @@ function calendar_get_appointments_for_faculty($faculty_id, $start_date, $end_da
     $ics_feeds = array();
 
     $res = db_query("SELECT * FROM content__schedule_unavailable_time a, content n
-                     WHERE field__faculty_id = ?
+                     WHERE field__faculty_cwid = ?
                      AND field__ics_url != ''
                      AND a.vid = n.vid
                      AND a.cid = n.cid
                      AND n.delete_flag = 0
                      AND published = 1
-                     ORDER BY a.vid DESC", array($faculty_id));
+                     ORDER BY a.vid DESC", array($faculty_cwid));
     while ($cur = db_fetch_array($res)) {
       $ics_url = trim($cur['field__ics_url']);
       if ($ics_url) {
@@ -1650,11 +1650,11 @@ function calendar_get_appointments_for_faculty($faculty_id, $start_date, $end_da
         // grab from cache or re-download the ics file?
         // See if more than 5 number of minutes have passed since we last pulled this file,
         // and regenerate it if so. Otherwise, use a database cache.  Maybe serialized into the user_attributes table?
-        $test = user_get_attribute($faculty_user_id, 'cache_ics_feed__' . $cid . '_reload_after_ts', 0);
+        $test = user_get_attribute($faculty_uid, 'cache_ics_feed__' . $cid . '_reload_after_ts', 0);
 
         if (time() < $test) {
           // It has been cached previously, and the cache is still valid.  Let's see if we can get what's there.
-          $ical_str = user_get_attribute($faculty_user_id, 'cache_ics_feed__' . $cid, "");
+          $ical_str = user_get_attribute($faculty_uid, 'cache_ics_feed__' . $cid, "");
           watchdog('calendar_ical', "Loading cached ics $ics ($cid)", array(), WATCHDOG_DEBUG);
         }
 
@@ -1664,8 +1664,8 @@ function calendar_get_appointments_for_faculty($faculty_id, $start_date, $end_da
           // from a server listed in settings.php).  Otherwise, it could be used to reach other servers on our network.
           $ical_str = fp_url_get_contents($ics, array("public_only" => TRUE, "allowed_hosts" => calendar_get_private_feed_hosts()));
           // Save to user_attributes as a cache for later retrieval
-          user_set_attribute($faculty_user_id, 'cache_ics_feed__' . $cid, $ical_str);
-          user_set_attribute($faculty_user_id, 'cache_ics_feed__' . $cid . '_reload_after_ts', time() + (5 * 60));
+          user_set_attribute($faculty_uid, 'cache_ics_feed__' . $cid, $ical_str);
+          user_set_attribute($faculty_uid, 'cache_ics_feed__' . $cid . '_reload_after_ts', time() + (5 * 60));
 
         }
 
@@ -1770,13 +1770,13 @@ function calendar_get_appointments_for_faculty($faculty_id, $start_date, $end_da
  * We will convert all times to local timezone as well.
  *
  */
-function calendar_get_available_faculty_schedule($faculty_id, $event_type_cid, $month, $year) {
+function calendar_get_available_faculty_schedule($faculty_cwid, $event_type_cid, $month, $year) {
 
   $rtn = array();
 
   $event_type_content = content_load($event_type_cid);
-  // Confirm that the faculty_id in this content matches our supplied faculty_id.
-  if ($event_type_content->field__faculty_id['value'] != $faculty_id) {
+  // Confirm that the faculty_cwid in this content matches our supplied faculty_cwid.
+  if ($event_type_content->field__faculty_cwid['value'] != $faculty_cwid) {
     fp_add_message(t("Invalid schedule link."));
     fp_goto("<front>");
     return;
@@ -1785,11 +1785,11 @@ function calendar_get_available_faculty_schedule($faculty_id, $event_type_cid, $
   $prevent_less_than_hours = intval($event_type_content->field__prevent_less_than_hours['value']);
 
   // Get this faculty user's timezone.
-  $faculty_user_id = db_get_user_id_from_cwid($faculty_id);
-  $tz = fp_get_user_timezone($faculty_user_id);
+  $faculty_uid = db_get_uid_from_cwid($faculty_cwid);
+  $tz = fp_get_user_timezone($faculty_uid);
 
   // Get all of our unavailable times into a single array, organized by days.
-  $unavailable_times = content_get_content_for_faculty_id('schedule_unavailable_time', $faculty_id);
+  $unavailable_times = content_get_content_for_faculty_cwid('schedule_unavailable_time', $faculty_cwid);
   $unavailable_by_days = array();
   foreach ($unavailable_times as $ut_content) {
         // If this is an ICS link, then skip for now.
@@ -1912,7 +1912,7 @@ function calendar_get_available_faculty_schedule($faculty_id, $event_type_cid, $
 
 
 
-  $existing_appointments = calendar_get_appointments_for_faculty($faculty_id, date('Y-m-d', strtotime("NOW - 24 HOURS")), date('Y-m-d', strtotime('NOW + 4 MONTHS')), TRUE);
+  $existing_appointments = calendar_get_appointments_for_faculty($faculty_cwid, date('Y-m-d', strtotime("NOW - 24 HOURS")), date('Y-m-d', strtotime('NOW + 4 MONTHS')), TRUE);
 
   // Okay, we need to find out how long this event lasts + any buffer time.
   // how_long_min is basically when we can create our "slots" for the user to select.  So if the number is 20 minutes, and we start at 11:30am, then
@@ -2137,7 +2137,7 @@ function calendar_load_event_type_for_faculty($event_type_cid, $faculty_cwid) {
   if (intval($content->delete_flag ?? 0) === 1) {
     return FALSE;
   }
-  if ((string) ($content->field__faculty_id['value'] ?? '') !== $faculty_cwid) {
+  if ((string) ($content->field__faculty_cwid['value'] ?? '') !== $faculty_cwid) {
     return FALSE;
   }
   if (($content->field__enabled['value'] ?? '') != 'enabled') {
@@ -2171,22 +2171,22 @@ function calendar_get_utc_time_for_selected_slot($schedule_date, $schedule_begin
  * The confirmation form the user will see once they have made
  * their schedule selections.
  */
-function calendar_schedule_appointment_confirm_form($faculty_user_id) {
+function calendar_schedule_appointment_confirm_form($faculty_uid) {
   global $user;
 
   $form = array();
 
   fp_add_css(fp_get_module_path('calendar') . '/css/style.css');
 
-  $faculty_user = fp_load_user($faculty_user_id);
+  $faculty_user = fp_load_user($faculty_uid);
 
   if (!$faculty_user || $faculty_user->is_faculty != TRUE) {
     return "<p>" . t("We're sorry! The link you followed is either invalid, or the selected user ID is not listed as a faculty/staff member at your
             insititution.") . "</p>";
   }
 
-  $faculty_id = $faculty_user->cwid;
-  $faculty_name = fp_get_faculty_name($faculty_id);
+  $faculty_cwid = $faculty_user->cwid;
+  $faculty_name = fp_get_faculty_name($faculty_cwid);
 
   $faculty_tz = fp_get_user_timezone($faculty_user);
 
@@ -2201,7 +2201,7 @@ function calendar_schedule_appointment_confirm_form($faculty_user_id) {
   }
 
   $event_type_cid = intval($_REQUEST['event_type_cid'] ?? 0);
-  $content = calendar_load_event_type_for_faculty($event_type_cid, $faculty_id);
+  $content = calendar_load_event_type_for_faculty($event_type_cid, $faculty_cwid);
   if (!$content) {
     $form['mark_invalid'] = array(
       'value' => "<p>" . t("We're sorry! The link you followed is either invalid, or that appointment type is no longer available.") . "</p>",
@@ -2223,7 +2223,7 @@ function calendar_schedule_appointment_confirm_form($faculty_user_id) {
 
 
 
-  $url = fp_url("schedule-appointment/$faculty_user_id", "stage=3&event_type_cid=$content->cid&day=$day&month_year=$month_year");
+  $url = fp_url("schedule-appointment/$faculty_uid", "stage=3&event_type_cid=$content->cid&day=$day&month_year=$month_year");
   $link_back = "<a href='$url' title='Back'><i class='fa fa-arrow-circle-left'></i></a>&nbsp; &nbsp;";
 
   $form['mark_top'] = array(
@@ -2259,9 +2259,9 @@ function calendar_schedule_appointment_confirm_form($faculty_user_id) {
     'value' => $begin_hm,
   );
 
-  $form['faculty_user_id'] = array(
+  $form['faculty_uid'] = array(
     'type' => 'hidden',
-    'value' => $faculty_user_id,
+    'value' => $faculty_uid,
   );
 
   $form['event_type_cid'] = array(
@@ -2322,16 +2322,16 @@ function calendar_schedule_appointment_confirm_form($faculty_user_id) {
   $crumbs = array();
   $crumbs[] = array(
     'text' => t('Schedule Appointment with @name', array("@name" => $faculty_name)),
-    'path' => "schedule-appointment/$faculty_user_id",
+    'path' => "schedule-appointment/$faculty_uid",
   );
   $crumbs[] = array(
     'text' => $content->title,
-    'path' => "schedule-appointment/$faculty_user_id",
+    'path' => "schedule-appointment/$faculty_uid",
     'query' => "stage=2&event_type_cid=$content->cid",
   );
   $crumbs[] = array(
     'text' => t('Select Time'),
-    'path' => "schedule-appointment/$faculty_user_id",
+    'path' => "schedule-appointment/$faculty_uid",
     'query' => "stage=3&event_type_cid=$content->cid&day=$day&month_year=$month_year",
   );
 
@@ -2361,8 +2361,8 @@ function calendar_schedule_appointment_confirm_form_validate($form, &$form_state
   }
 
 
-  $faculty_user_id = intval($form_state['values']['faculty_user_id']);
-  $faculty_user = fp_load_user($faculty_user_id);
+  $faculty_uid = intval($form_state['values']['faculty_uid']);
+  $faculty_user = fp_load_user($faculty_uid);
   if (!$faculty_user || $faculty_user->is_faculty != TRUE) {
     form_error('', t("Sorry, but there was an issue attempting to save this appointment.  Please try again."));
     return;
@@ -2419,7 +2419,7 @@ function calendar_schedule_appointment_confirm_form_validate($form, &$form_state
 
   $bool_found_it = FALSE;
   $available_slots = calendar_get_available_faculty_schedule($faculty_cwid, $event_type_cid, $month, $year);
-  $avail_times = calendar_get_available_times_on_date($available_slots, $faculty_user_id, $year, $month, $day, $event_type_cid);
+  $avail_times = calendar_get_available_times_on_date($available_slots, $faculty_uid, $year, $month, $day, $event_type_cid);
   foreach ($avail_times as $disp_hm => $details) {
     if ($disp_hm == $schedule_begin_hm){
       $bool_found_it = TRUE;
@@ -2453,7 +2453,7 @@ function calendar_schedule_appointment_confirm_form_validate($form, &$form_state
     //gmt_date_time must look like yyyy-MM-ddTHH:mm:ssZ.  For example: 2020-03-31T22:02:00Z.  The Z tells it that we are using GMT/UTC time.
     $gmt_date_time = date("Y-m-d\TH:i:s\Z", $utc_schedule_time_ts);
 
-    $response = zoomapi_create_zoom_meeting($faculty_user_id, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
+    $response = zoomapi_create_zoom_meeting($faculty_uid, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
     if (!$response) {
       form_error("", t("Sorry, but there was an issue creating the Zoom meeting for this appointment.  Your appointment has not been saved.
                         Please try another method, or contact the IT administrator to let them know of this issue."));
@@ -2461,7 +2461,7 @@ function calendar_schedule_appointment_confirm_form_validate($form, &$form_state
     }
     $form_state['values']['video_data'] = $response;
     $form_state['values']['video_type'] = "zoom";
-    $form_state['values']['video_account_owner_user_id'] = $faculty_user_id;
+    $form_state['values']['video_account_owner_uid'] = $faculty_uid;
   }
   */
 
@@ -2473,7 +2473,7 @@ function calendar_schedule_appointment_confirm_form_validate($form, &$form_state
     // gmt_date_time must look like yyyy-MM-ddTHH:mm:ssZ.  For example: 2020-03-31T22:02:00Z.  The Z tells it that we are using GMT/UTC time.
     $gmt_date_time = date("Y-m-d\TH:i:s\Z", $utc_schedule_time_ts);
 
-    $response = zoomapi_create_zoom_meeting($faculty_user_id, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
+    $response = zoomapi_create_zoom_meeting($faculty_uid, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
     if (!$response) {
       form_error("", t("Sorry, but there was an issue creating the Zoom meeting for this appointment.  Your appointment has not been saved.
                         Please try another method, or contact the IT administrator to let them know of this issue."));
@@ -2481,7 +2481,7 @@ function calendar_schedule_appointment_confirm_form_validate($form, &$form_state
     }
     $form_state['values']['video_data'] = $response;
     $form_state['values']['video_type'] = "zoom";
-    $form_state['values']['video_account_owner_user_id'] = $faculty_user_id;
+    $form_state['values']['video_account_owner_uid'] = $faculty_uid;
   }
 
   // If this is a Microsoft Teams meeting, then attempt to create the Teams meeting.
@@ -2490,7 +2490,7 @@ function calendar_schedule_appointment_confirm_form_validate($form, &$form_state
     // gmt_date_time must look like yyyy-MM-ddTHH:mm:ssZ.  The Z tells it that we are using GMT/UTC time.
     $gmt_date_time = date("Y-m-d\TH:i:s\Z", $utc_schedule_time_ts);
 
-    $response = teamsapi_create_teams_meeting($faculty_user_id, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
+    $response = teamsapi_create_teams_meeting($faculty_uid, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
     if (!$response) {
       form_error("", t("Sorry, but there was an issue creating the Microsoft Teams meeting for this appointment.  Your appointment has not been saved.
                         Please try another method, or contact the IT administrator to let them know of this issue."));
@@ -2498,7 +2498,7 @@ function calendar_schedule_appointment_confirm_form_validate($form, &$form_state
     }
     $form_state['values']['video_data'] = $response;
     $form_state['values']['video_type'] = "teams";
-    $form_state['values']['video_account_owner_user_id'] = $faculty_user_id;
+    $form_state['values']['video_account_owner_uid'] = $faculty_uid;
   }
 
 
@@ -2535,8 +2535,8 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
   $utc_schedule_time_ts = calendar_get_utc_time_for_selected_slot($schedule_date, $schedule_begin_hm);
 
 
-  $faculty_user_id = intval($form_state['values']['faculty_user_id']);
-  $faculty_user = fp_load_user($faculty_user_id);
+  $faculty_uid = intval($form_state['values']['faculty_uid']);
+  $faculty_user = fp_load_user($faculty_uid);
   $faculty_cwid = $faculty_user ? $faculty_user->cwid : '';
 
   $fstudent_tz = friendly_timezone(fp_get_user_timezone());
@@ -2591,7 +2591,7 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
 
       $decoded->video_info = $video_info;  // add to our json object for ease of use later.
       $decoded->video_provider = "zoom";  // declare that this is a "zoom" meeting.
-      $decoded->video_account_owner_user_id = $form_state['values']['video_account_owner_user_id'];
+      $decoded->video_account_owner_uid = $form_state['values']['video_account_owner_uid'];
       $video_data = json_encode($decoded); // re-encode as a simple string, so we can add to the database.
     } // zoom
 
@@ -2608,7 +2608,7 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
 
       $decoded->video_info = $video_info;  // add to our json object for ease of use later.
       $decoded->video_provider = "teams";  // declare that this is a "teams" meeting.
-      $decoded->video_account_owner_user_id = $form_state['values']['video_account_owner_user_id'];
+      $decoded->video_account_owner_uid = $form_state['values']['video_account_owner_uid'];
       $video_data = json_encode($decoded); // re-encode as a simple string, so we can add to the database.
     }
 
@@ -2647,8 +2647,8 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
 
   $content->field__appointment_datetime['value'] = date('Y-m-d H:i:s', $utc_schedule_time_ts);
   $content->field__appointment_duration_minutes['value'] = $event_duration_minutes;
-  $content->field__faculty_id['value'] = $faculty_cwid;
-  $content->field__student_id['value'] = $student_cwid;
+  $content->field__faculty_cwid['value'] = $faculty_cwid;
+  $content->field__student_cwid['value'] = $student_cwid;
   $content->field__appointment_type['value'] = 'advising';
   $content->field__appointment_msg['value'] = $msg;
   $content->field__video_data['value'] = $video_data;
@@ -2666,8 +2666,8 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
   $acontent->published = 1;
   $acontent->delete_flag = 0;
   $acontent->title = t('Student has scheduled an appointment with @fn.', array("@fn" => $faculty_name));
-  $acontent->field__student_id['value'] = $student_cwid;
-  $content->field__faculty_id['value'] = $faculty_cwid;
+  $acontent->field__student_cwid['value'] = $student_cwid;
+  $acontent->field__faculty_cwid['value'] = $faculty_cwid;
   $acontent->field__activity_type['value'] = 'calendar';
   content_save($acontent);
 
@@ -2688,9 +2688,9 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
   // Send notifications
 
   // First, send a notification to the student
-  $student_user_id = db_get_user_id_from_cwid($student_cwid, 'student');
+  $student_uid = db_get_uid_from_cwid($student_cwid, 'student');
   $nmsg = "You have scheduled an appointment with $faculty_name:\n";
-  notify_send_notification_to_user($student_user_id, $nmsg . $msg, $acid, 'appointment', '', $attachment);
+  notify_send_notification_to_user($student_uid, $nmsg . $msg, $acid, 'appointment', '', $attachment);
 
 
 
@@ -2707,10 +2707,10 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
   $msg .= "<p><b>" . t("Duration:") . "</b> " . $event_duration_minutes . " min</p>\n";
   $msg .= $video_info;
 
-  notify_send_notification_to_user($faculty_user_id, $nmsg . $msg, $acid, 'appointment', '', $attachment);
+  notify_send_notification_to_user($faculty_uid, $nmsg . $msg, $acid, 'appointment', '', $attachment);
 
 
-  watchdog("calendar", "schedule_appointment student_id:$student_cwid, faculty_id:$faculty_cwid, appointment details: " . ppm($content, TRUE), array());
+  watchdog("calendar", "schedule_appointment student_cwid:$student_cwid, faculty_cwid:$faculty_cwid, appointment details: " . ppm($content, TRUE), array());
 
 
   fp_goto("schedule-appointment-completed/$content->cid");
@@ -2726,16 +2726,16 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
 
 /**
  * This is the page which lets students schedule an appointment with the faculty member
- * supplied in the user_id.
+ * supplied in the uid.
  *
- * Notice this is USER_ID and not CWID!  This is so that the cwid is kept secret, since it might
+ * Notice this is the uid and not the CWID!  This is so that the cwid is kept secret, since it might
  * be private information.
  */
-function calendar_display_schedule_appointment_page($faculty_user_id) {
+function calendar_display_schedule_appointment_page($faculty_uid) {
 
   fp_add_css(fp_get_module_path('calendar') . '/css/style.css');
 
-  $faculty_user = fp_load_user($faculty_user_id);
+  $faculty_user = fp_load_user($faculty_uid);
 
   if (!$faculty_user || $faculty_user->is_faculty != TRUE) {
     return "<p>" . t("We're sorry! The link you followed is either invalid, or the selected user ID is not listed as a faculty/staff member at your
@@ -2744,8 +2744,8 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
 
   $rtn = "";
 
-  $faculty_id = $faculty_user->cwid;
-  $faculty_name = fp_get_faculty_name($faculty_id);
+  $faculty_cwid = $faculty_user->cwid;
+  $faculty_name = fp_get_faculty_name($faculty_cwid);
 
   fp_set_title(t("Schedule Appointment with @name", array("@name" => $faculty_name)));
 
@@ -2769,7 +2769,7 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
 
   if ($stage == '' || $stage == '1') {
 
-    $event_types = content_get_content_for_faculty_id('schedule_event_type', $faculty_id);
+    $event_types = content_get_content_for_faculty_cwid('schedule_event_type', $faculty_cwid);
     $rtn .= $image_html;
     $rtn .= "<p class='select-directions'>" . t("Begin by selecting which type of appointment you wish to schedule.") . "</p>
 
@@ -2782,7 +2782,7 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
       $title = $content->title;
       $description = trim($content->field__description['display_value']);
 
-      $url = fp_url("schedule-appointment/$faculty_user_id", "stage=2&event_type_cid=$cid");
+      $url = fp_url("schedule-appointment/$faculty_uid", "stage=2&event_type_cid=$cid");
 
       $rtn .= "<a class='event-type' href='$url'>
                 <div class='event-type-title'>$title <i class='fa fa-arrow-circle-right'></i></div>
@@ -2806,7 +2806,7 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
 
 
     $event_type_cid = intval($_REQUEST['event_type_cid'] ?? 0);
-    $content = calendar_load_event_type_for_faculty($event_type_cid, $faculty_id);
+    $content = calendar_load_event_type_for_faculty($event_type_cid, $faculty_cwid);
     if (!$content) {
       return $rtn . "<p>" . t("We're sorry! The link you followed is either invalid, or that appointment type is no longer available.") . "</p>";
     }
@@ -2825,7 +2825,7 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
     $year = intval($temp[1]);
 
 
-    $url = fp_url("schedule-appointment/$faculty_user_id");
+    $url = fp_url("schedule-appointment/$faculty_uid");
     $link_back = "<a href='$url' title='Back'><i class='fa fa-arrow-circle-left'></i></a>&nbsp; &nbsp;";
 
 
@@ -2842,16 +2842,16 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
 
 
     // Get array of unavailable dates/times for the faculty user, for the selected month and year.
-    $available_slots = calendar_get_available_faculty_schedule($faculty_id, $event_type_cid, $month, $year);
+    $available_slots = calendar_get_available_faculty_schedule($faculty_cwid, $event_type_cid, $month, $year);
 
     // Draw a mini calendar, and make clickable any days which are at least partially available.
-    $rtn .= calendar_render_mini_calendar($month, $year, $faculty_user_id, $event_type_cid, $available_slots);
+    $rtn .= calendar_render_mini_calendar($month, $year, $faculty_uid, $event_type_cid, $available_slots);
 
 
     $crumbs = array();
     $crumbs[] = array(
       'text' => t('Schedule Appointment with @name', array("@name" => $faculty_name)),
-      'path' => "schedule-appointment/$faculty_user_id",
+      'path' => "schedule-appointment/$faculty_uid",
     );
 
 
@@ -2867,7 +2867,7 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
   if ($stage == '3') {
 
     $event_type_cid = intval($_REQUEST['event_type_cid'] ?? 0);
-    $content = calendar_load_event_type_for_faculty($event_type_cid, $faculty_id);
+    $content = calendar_load_event_type_for_faculty($event_type_cid, $faculty_cwid);
     if (!$content) {
       return $rtn . "<p>" . t("We're sorry! The link you followed is either invalid, or that appointment type is no longer available.") . "</p>";
     }
@@ -2886,7 +2886,7 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
 
     $day = intval($_REQUEST['day']);
 
-    $url = fp_url("schedule-appointment/$faculty_user_id", "stage=2&event_type_cid=$event_type_cid");
+    $url = fp_url("schedule-appointment/$faculty_uid", "stage=2&event_type_cid=$event_type_cid");
     $link_back = "<a href='$url' title='Back'><i class='fa fa-arrow-circle-left'></i></a>&nbsp; &nbsp;";
 
     $rtn .= "<h3>$link_back" . t("Select a time for") . " " . format_date(strtotime("$year-$month-$day"), '', 'l, F jS Y') . "</h3>";
@@ -2909,9 +2909,9 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
     $rtn .= "<div class='tzexplain'><i class='tzglobe fa fa-globe'></i> " . t("Times are shown in your timezone of <br>%tz", array("%tz" => friendly_timezone(fp_get_user_timezone()))) . "</div>";
 
     // Get array of unavailable dates/times for the faculty user, for the selected month and year.
-    $available_slots = calendar_get_available_faculty_schedule($faculty_id, $event_type_cid, $month, $year);
+    $available_slots = calendar_get_available_faculty_schedule($faculty_cwid, $event_type_cid, $month, $year);
 
-    $avail_times = calendar_get_available_times_on_date($available_slots, $faculty_user_id, $year, $month, $day, $event_type_cid);
+    $avail_times = calendar_get_available_times_on_date($available_slots, $faculty_uid, $year, $month, $day, $event_type_cid);
     foreach ($avail_times as $disp_hm => $details) {
       $rtn .= $details['html'];
     }
@@ -2923,11 +2923,11 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
     $crumbs = array();
     $crumbs[] = array(
       'text' => t('Schedule Appointment with @name', array("@name" => $faculty_name)),
-      'path' => "schedule-appointment/$faculty_user_id",
+      'path' => "schedule-appointment/$faculty_uid",
     );
     $crumbs[] = array(
       'text' => $content->title,
-      'path' => "schedule-appointment/$faculty_user_id",
+      'path' => "schedule-appointment/$faculty_uid",
       'query' => "stage=2&event_type_cid=$content->cid",
     );
 
@@ -2946,7 +2946,7 @@ function calendar_display_schedule_appointment_page($faculty_user_id) {
 } // calendar_display_schedule_appointment_page
 
 
-function calendar_get_available_times_on_date($available_slots, $faculty_user_id, $year, $month, $day, $event_type_cid = 0) {
+function calendar_get_available_times_on_date($available_slots, $faculty_uid, $year, $month, $day, $event_type_cid = 0) {
 
   $rtn = array();
 
@@ -2964,7 +2964,7 @@ function calendar_get_available_times_on_date($available_slots, $faculty_user_id
     $adjusted_student_tz_time = $test_time - $offset;
     $student_begin_hm = date("g:ia", $adjusted_student_tz_time);
 
-    $url = fp_url("schedule-appointment/$faculty_user_id/confirm", "event_type_cid=$event_type_cid&date=$year-$month-$day&begin_hm=$student_begin_hm");
+    $url = fp_url("schedule-appointment/$faculty_uid/confirm", "event_type_cid=$event_type_cid&date=$year-$month-$day&begin_hm=$student_begin_hm");
 
     //$rtn .= "<a href='$url' class='select-time'>
     //            $student_begin_hm
@@ -2986,7 +2986,7 @@ function calendar_get_available_times_on_date($available_slots, $faculty_user_id
 
 
 
-function calendar_render_mini_calendar($month, $year, $faculty_user_id, $event_type_cid = 0, $available_slots = array()) {
+function calendar_render_mini_calendar($month, $year, $faculty_uid, $event_type_cid = 0, $available_slots = array()) {
 
   $today_num = intval(date('j', convert_time(time())));
   $today_month = intval(date('n', convert_time(time())));
@@ -3039,7 +3039,7 @@ function calendar_render_mini_calendar($month, $year, $faculty_user_id, $event_t
     $prev_year--;
   }
 
-  $prev_url = fp_url("schedule-appointment/$faculty_user_id", "stage=2&event_type_cid=$event_type_cid&month_year=$prev_month" . "_" . "$prev_year");
+  $prev_url = fp_url("schedule-appointment/$faculty_uid", "stage=2&event_type_cid=$event_type_cid&month_year=$prev_month" . "_" . "$prev_year");
   $prev = '<span class="calendar-prev"><a href="' . $prev_url . '">&laquo; ' . t('Prev') . '</a></span>';
 
   // If we are already on TODAY's month and year, then there should be no Prev link at all.
@@ -3055,7 +3055,7 @@ function calendar_render_mini_calendar($month, $year, $faculty_user_id, $event_t
     $next_year++;
   }
 
-  $next_url = fp_url("schedule-appointment/$faculty_user_id", "stage=2&event_type_cid=$event_type_cid&month_year=$next_month" . "_" . "$next_year");
+  $next_url = fp_url("schedule-appointment/$faculty_uid", "stage=2&event_type_cid=$event_type_cid&month_year=$next_month" . "_" . "$next_year");
 
   $next = '<span class="calendar-next"><a href="' . $next_url . '">' . t("Next") . ' &raquo;</a></span>';
 
@@ -3119,7 +3119,7 @@ function calendar_render_mini_calendar($month, $year, $faculty_user_id, $event_t
 
         // is the faculty member available?  If so, make it a link
         if (isset($available_slots[$year][$month][$day]) && is_array($available_slots[$year][$month][$day]) && count($available_slots[$year][$month][$day]) > 0) {
-          $disp_day = l($day, "schedule-appointment/$faculty_user_id", "month_year=$month_year&stage=3&day=$day&event_type_cid=$event_type_cid");
+          $disp_day = l($day, "schedule-appointment/$faculty_uid", "month_year=$month_year&stage=3&day=$day&event_type_cid=$event_type_cid");
         }
 
 
@@ -3259,13 +3259,13 @@ function calendar_content_register_content_type() {
 
 
 
-  $fields['faculty_id'] = array(
+  $fields['faculty_cwid'] = array(
     'type' => 'textfield',
     'label' => 'Faculty/Staff',
     'weight' => 20,
   );
 
-  $fields['student_id'] = array(
+  $fields['student_cwid'] = array(
     'type' => 'textfield',
     'label' => 'Student',
     'autocomplete_path' => 'student-search/autocomplete-student/default',  // Convenient endpoint in the student_search module
@@ -3317,7 +3317,7 @@ function calendar_content_register_content_type() {
   $fields = array();
 
 
-  $fields['faculty_id'] = array(
+  $fields['faculty_cwid'] = array(
     'type' => 'textfield',
     'label' => 'Faculty/Staff',
     'weight' => -10,
@@ -3339,7 +3339,7 @@ function calendar_content_register_content_type() {
   /*
   $zoomapi_data = "";
   if (module_enabled("zoomapi")) {
-    $zoomapi_data = zoomapi_get_zoomapi_data_for_user($user->id);
+    $zoomapi_data = zoomapi_get_zoomapi_data_for_user($user->uid);
     $attr = array();
     if (!$zoomapi_data) {
       $attr = array("style" => "display: none; ");   // hide this field if the user doesn't have anything set up for Zoom.
@@ -3365,11 +3365,11 @@ function calendar_content_register_content_type() {
   $teamsapi_data = "";
 
   if (module_enabled("zoomapi")) {
-    $zoomapi_data = zoomapi_get_zoomapi_data_for_user($user->id);
+    $zoomapi_data = zoomapi_get_zoomapi_data_for_user($user->uid);
   }
 
   if (module_enabled("teamsapi")) {
-    $teamsapi_data = teamsapi_get_teamsapi_data_for_user($user->id);
+    $teamsapi_data = teamsapi_get_teamsapi_data_for_user($user->uid);
   }
 
   $attr = array();
@@ -3474,7 +3474,7 @@ function calendar_content_register_content_type() {
   ///////////////////////////////////////
   $fields = array();
 
-  $fields['faculty_id'] = array(
+  $fields['faculty_cwid'] = array(
     'type' => 'textfield',
     'label' => 'Faculty/Staff',
     'weight' => -10,
@@ -3738,31 +3738,31 @@ function calendar_form_alter(&$form, $form_id) {
       if ($form['cid']['value'] === 'new') {
 
 
-        if (isset($_GET['student_id'])) {
-          $form['student_id']['value'] = $_GET['student_id'];
+        if (isset($_GET['student_cwid'])) {
+          $form['student_cwid']['value'] = $_GET['student_cwid'];
 
-          $form['student_id']['attributes'] = array('class' => 'hidden');
+          $form['student_cwid']['attributes'] = array('class' => 'hidden');
 
 
           $form['mark_to'] = array(
             'type' => 'markup',
             'value' => "<div class='appointment-field-mark appointment-student'><label>" . t("To") . ":</label>
-                               " . $db->get_student_name($form['student_id']['value'], TRUE) . "
+                               " . $db->get_student_name($form['student_cwid']['value'], TRUE) . "
                         </div>",
-            'weight' => $form['student_id']['weight'],
+            'weight' => $form['student_cwid']['weight'],
           );
         }
 
-        if (isset($_GET['faculty_id'])) {
-          $form['faculty_id']['value'] = $_GET['faculty_id'];
+        if (isset($_GET['faculty_cwid'])) {
+          $form['faculty_cwid']['value'] = $_GET['faculty_cwid'];
 
-          $form['faculty_id']['attributes'] = array('class' => 'hidden');
+          $form['faculty_cwid']['attributes'] = array('class' => 'hidden');
           $form['mark_from'] = array(
             'type' => 'markup',
-            'value' => "<div class='appointment-field-mark calendar-faculty_id'><label>" . t("Faculty/Staff") . ":</label>
-                                " . $db->get_faculty_name($form['faculty_id']['value']) . "
+            'value' => "<div class='appointment-field-mark calendar-faculty_cwid'><label>" . t("Faculty/Staff") . ":</label>
+                                " . $db->get_faculty_name($form['faculty_cwid']['value']) . "
                         </div>",
-            'weight' => $form['faculty_id']['weight'],
+            'weight' => $form['faculty_cwid']['weight'],
           );
         }
 
@@ -3784,7 +3784,7 @@ function calendar_form_alter(&$form, $form_id) {
         // If this user has Zoom set up, then show an option to make this a zoom meeting.
         $test = FALSE;
         if (module_enabled("zoomapi")) {
-          $test = zoomapi_get_zoomapi_data_for_user($user->id);
+          $test = zoomapi_get_zoomapi_data_for_user($user->uid);
         }
         if ($test) {
           $form['enable_zoom'] = array(
@@ -3801,11 +3801,11 @@ function calendar_form_alter(&$form, $form_id) {
         $teamsapi_data = FALSE;
 
         if (module_enabled("zoomapi")) {
-          $zoomapi_data = zoomapi_get_zoomapi_data_for_user($user->id);
+          $zoomapi_data = zoomapi_get_zoomapi_data_for_user($user->uid);
         }
 
         if (module_enabled("teamsapi")) {
-          $teamsapi_data = teamsapi_get_teamsapi_data_for_user($user->id);
+          $teamsapi_data = teamsapi_get_teamsapi_data_for_user($user->uid);
         }
 
         if ($zoomapi_data || $teamsapi_data) {
@@ -3847,8 +3847,8 @@ function calendar_form_alter(&$form, $form_id) {
 
         $db = get_global_database_handler();
 
-        if (isset($_GET['faculty_id'])) {
-          $form['faculty_id']['value'] = $_GET['faculty_id'];
+        if (isset($_GET['faculty_cwid'])) {
+          $form['faculty_cwid']['value'] = $_GET['faculty_cwid'];
         }
 
       } // new
@@ -3857,14 +3857,14 @@ function calendar_form_alter(&$form, $form_id) {
       $form['published']['value'] = TRUE;
       $form['published']['attributes'] = array('class' => 'hidden');
 
-      // Always hide faculty_id field.
-      $form['faculty_id']['attributes'] = array('class' => 'hidden');
+      // Always hide faculty_cwid field.
+      $form['faculty_cwid']['attributes'] = array('class' => 'hidden');
       $form['mark_from'] = array(
         'type' => 'markup',
-        'value' => "<div class='appointment-field-mark calendar-faculty_id'><label>" . t("Faculty/Staff") . ":</label>
-                            " . fp_get_faculty_name($form['faculty_id']['value']) . "
+        'value' => "<div class='appointment-field-mark calendar-faculty_cwid'><label>" . t("Faculty/Staff") . ":</label>
+                            " . fp_get_faculty_name($form['faculty_cwid']['value']) . "
                     </div>",
-        'weight' => $form['faculty_id']['weight'],
+        'weight' => $form['faculty_cwid']['weight'],
       );
 
 
@@ -3881,8 +3881,8 @@ function calendar_form_alter(&$form, $form_id) {
 
         $db = get_global_database_handler();
 
-        if (isset($_GET['faculty_id'])) {
-          $form['faculty_id']['value'] = $_GET['faculty_id'];
+        if (isset($_GET['faculty_cwid'])) {
+          $form['faculty_cwid']['value'] = $_GET['faculty_cwid'];
         }
 
         // Set timezone to the user's timezone (or system if unavail)
@@ -3895,14 +3895,14 @@ function calendar_form_alter(&$form, $form_id) {
       $form['published']['value'] = TRUE;
       $form['published']['attributes'] = array('class' => 'hidden');
 
-      // Always hide faculty_id field.
-      $form['faculty_id']['attributes'] = array('class' => 'hidden');
+      // Always hide faculty_cwid field.
+      $form['faculty_cwid']['attributes'] = array('class' => 'hidden');
       $form['mark_from'] = array(
         'type' => 'markup',
-        'value' => "<div class='appointment-field-mark calendar-faculty_id'><label>" . t("Faculty/Staff") . ":</label>
-                            " . fp_get_faculty_name($form['faculty_id']['value']) . "
+        'value' => "<div class='appointment-field-mark calendar-faculty_cwid'><label>" . t("Faculty/Staff") . ":</label>
+                            " . fp_get_faculty_name($form['faculty_cwid']['value']) . "
                     </div>",
-        'weight' => $form['faculty_id']['weight'],
+        'weight' => $form['faculty_cwid']['weight'],
       );
 
 
@@ -3988,23 +3988,23 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
 
   $values = $form_state['values'];
 
-  $student_id = $line = $form_state['values']['student_id'];
+  $student_cwid = $line = $form_state['values']['student_cwid'];
   // Might look like this:  first last (CWID).  We only want the CWID.
   if (strstr($line, "(")) {
     $temp = explode("(", $line);
-    $student_id = $temp[1];
-    $student_id = trim(str_replace(")", "", $student_id));
+    $student_cwid = $temp[1];
+    $student_cwid = trim(str_replace(")", "", $student_cwid));
   }
 
-  // $student_id should now contain only the CWID of the student.  Let's make sure it's a real person, by making sure their name is entered.
+  // $student_cwid should now contain only the CWID of the student.  Let's make sure it's a real person, by making sure their name is entered.
   $db = get_global_database_handler();
-  $name = trim($db->get_student_name($student_id, FALSE));
+  $name = trim($db->get_student_name($student_cwid, FALSE));
   if (!$name) {
-    form_error('student_id', t("Sorry, but the Student (by CWID or Name) you entered is not valid.  Please try again."));
+    form_error('student_cwid', t("Sorry, but the Student (by CWID or Name) you entered is not valid.  Please try again."));
   }
 
-  // If we're good to go, it means we can add the new (stripped down) student_id to the form_state for saving.
-  $form_state['values']['student_id'] = $student_id;
+  // If we're good to go, it means we can add the new (stripped down) student_cwid to the form_state for saving.
+  $form_state['values']['student_cwid'] = $student_cwid;
 
   // The details of a video meeting are only ever created here on the server (see below).  The form carries them along
   // so that they get saved, but they decide which meeting we link to and cancel later on.  So, always begin with what
@@ -4025,13 +4025,13 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
   $acid = 0;
   $location = "In-Person";
 
-  $faculty_user_id = intval($user->id);
+  $faculty_uid = intval($user->uid);
   $faculty_user = $user;
   $faculty_cwid = $faculty_user->cwid;
   $faculty_name = $faculty_user->f_name . " " . $faculty_user->l_name;
   $faculty_tz = fp_get_user_timezone($user);
 
-  $student_name = $db->get_student_name($student_id);
+  $student_name = $db->get_student_name($student_cwid);
   $schedule_time_ts = strtotime($values['appointment_datetime']);
   $utc_schedule_time_ts = convert_time($schedule_time_ts, $faculty_tz, 'UTC');  // convert to utc time from our current timezone.
   $event_duration_minutes = intval($values['appointment_duration_minutes']);
@@ -4052,7 +4052,7 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
     //gmt_date_time must look like yyyy-MM-ddTHH:mm:ssZ.  For example: 2020-03-31T22:02:00Z.  The Z tells it that we are using GMT/UTC time.
     $gmt_date_time = date("Y-m-d\TH:i:s\Z", $utc_schedule_time_ts);
 
-    $response = zoomapi_create_zoom_meeting($faculty_user_id, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
+    $response = zoomapi_create_zoom_meeting($faculty_uid, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
 
     if (!$response) {
       form_error("", t("Sorry, but there was an issue creating the Zoom meeting for this appointment.  Your appointment has not been saved.
@@ -4075,7 +4075,7 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
 
     $decoded->video_info = $video_info;  // add to our json object for ease of use later.
     $decoded->video_provider = "zoom";  // declare that this is a "zoom" meeting.
-    $decoded->video_account_owner_user_id = $user->id;
+    $decoded->video_account_owner_uid = $user->uid;
     $video_data = json_encode($decoded); // re-encode as a simpl string, so we can add to the database.
     $form_state['values']['video_data'] = $video_data;
 
@@ -4095,7 +4095,7 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
     //gmt_date_time must look like yyyy-MM-ddTHH:mm:ssZ.  For example: 2020-03-31T22:02:00Z.  The Z tells it that we are using GMT/UTC time.
     $gmt_date_time = date("Y-m-d\TH:i:s\Z", $utc_schedule_time_ts);
 
-    $response = zoomapi_create_zoom_meeting($faculty_user_id, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
+    $response = zoomapi_create_zoom_meeting($faculty_uid, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
 
     if (!$response) {
       form_error("", t("Sorry, but there was an issue creating the Zoom meeting for this appointment.  Your appointment has not been saved.
@@ -4118,7 +4118,7 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
 
     $decoded->video_info = $video_info;  // add to our json object for ease of use later.
     $decoded->video_provider = "zoom";  // declare that this is a "zoom" meeting.
-    $decoded->video_account_owner_user_id = $user->id;
+    $decoded->video_account_owner_uid = $user->uid;
     $video_data = json_encode($decoded); // re-encode as a simpl string, so we can add it to the database.
     $form_state['values']['video_data'] = $video_data;
 
@@ -4133,7 +4133,7 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
     // gmt_date_time must look like yyyy-MM-ddTHH:mm:ssZ.  The Z tells it that we are using GMT/UTC time.
     $gmt_date_time = date("Y-m-d\TH:i:s\Z", $utc_schedule_time_ts);
 
-    $response = teamsapi_create_teams_meeting($faculty_user_id, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
+    $response = teamsapi_create_teams_meeting($faculty_uid, $gmt_date_time, $event_duration_minutes, "Video meeting - $faculty_name / $student_name");
 
     if (!$response) {
       form_error("", t("Sorry, but there was an issue creating the Microsoft Teams meeting for this appointment.  Your appointment has not been saved.
@@ -4151,7 +4151,7 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
 
     $decoded->video_info = $video_info;  // add to our json object for ease of use later.
     $decoded->video_provider = "teams";  // declare that this is a "teams" meeting.
-    $decoded->video_account_owner_user_id = $user->id;
+    $decoded->video_account_owner_uid = $user->uid;
     $video_data = json_encode($decoded); // re-encode as a simpl string, so we can add it to the database.
     $form_state['values']['video_data'] = $video_data;
 
@@ -4175,8 +4175,8 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
   );
 
   // First, send a notification to the student.
-  $student_user_id = db_get_user_id_from_cwid($student_id, 'student');
-  $student_tz = fp_get_user_timezone($student_user_id);
+  $student_uid = db_get_uid_from_cwid($student_cwid, 'student');
+  $student_tz = fp_get_user_timezone($student_uid);
   $fstudent_tz = friendly_timezone($student_tz);
   $nmsg = "You have been scheduled for an appointment with $faculty_name:\n";
 
@@ -4187,7 +4187,7 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
   $msg .= $video_info;
 
 
-  notify_send_notification_to_user($student_user_id, $nmsg . $msg, $acid, 'appointment', '', $attachment);
+  notify_send_notification_to_user($student_uid, $nmsg . $msg, $acid, 'appointment', '', $attachment);
 
   // Now, send a notification to the faculty member.
   $ffaculty_tz = friendly_timezone($faculty_tz);
@@ -4199,7 +4199,7 @@ function calendar_appointment_content_form_validate($form, &$form_state) {
   $msg .= $video_info;
 
 
-  notify_send_notification_to_user($user->id, $nmsg . $msg, $acid, 'appointment', '', $attachment);
+  notify_send_notification_to_user($user->uid, $nmsg . $msg, $acid, 'appointment', '', $attachment);
 
 
 } // validate
@@ -4453,12 +4453,12 @@ function calendar_build_custom_calendar($month, $year) {
 
      $all_appointments = array();
      // Get all of our activity dates into an array, so we can then convert them to local timezone, to figure out what dates they belong on.
-     $res = db_query("SELECT DISTINCT(a.cid) FROM content__appointment a, content n
+     $res = db_query("SELECT a.cid FROM content__appointment a, content n
                    WHERE a.vid = n.vid
                    AND a.cid = n.cid
                    AND delete_flag = 0
                    AND (field__appointment_datetime LIKE ? OR field__appointment_datetime LIKE ?)
-                   AND (field__faculty_id = ? OR field__student_id = ?)
+                   AND (field__faculty_cwid = ? OR field__student_cwid = ?)
                    ORDER BY field__appointment_datetime ASC", array("$year-$month%", "$next_year-$next_month%", $user->cwid, $user->cwid));  // Because of stupid timezones, I need to grab from the NEXT month as well, just in case.
      while ($cur = db_fetch_object($res)) {
        $cid = $cur->cid;
@@ -4521,7 +4521,7 @@ function calendar_build_custom_calendar($month, $year) {
 
           $add_link = "";
           if (user_has_permission('add_appointment_content')) {
-            $url = fp_url('content/add/appointment', "window_mode=popup&date=$date&faculty_id=$user->cwid");
+            $url = fp_url('content/add/appointment', "window_mode=popup&date=$date&faculty_cwid=$user->cwid");
             $add_link = "<a class='add-date' href='javascript:fpOpenLargeIframeDialog(\"$url\", \"Add New Appointment\", \"\");'><i class='fa fa-plus'></i></a>";
           }
 
@@ -4548,12 +4548,12 @@ function calendar_build_custom_calendar($month, $year) {
                 $end_time = format_date(strtotime("$start_date $start_time + $duration_min MINUTES"), 'just_time');
 
 
-                $student_name = fp_get_student_name($content->field__student_id['value']);
+                $student_name = fp_get_student_name($content->field__student_cwid['value']);
                 if (!$student_name) {
-                  $student_name = fp_get_faculty_name($content->field__student_id['value']);
+                  $student_name = fp_get_faculty_name($content->field__student_cwid['value']);
                 }
 
-                $faculty_name = fp_get_faculty_name($content->field__faculty_id['value']);
+                $faculty_name = fp_get_faculty_name($content->field__faculty_cwid['value']);
 
                 $apt_title = $faculty_name . " - " . $student_name;
 
@@ -4653,14 +4653,14 @@ function calendar_content_alter(&$render, $render_id) {
       $cid = str_replace("content_", "", $render_id);
       $content = content_load($cid);
 
-      $student_name = @fp_get_student_name($content->field__student_id['value'], TRUE);
-      $faculty_name = @fp_get_faculty_name($content->field__faculty_id['value']);
+      $student_name = @fp_get_student_name($content->field__student_cwid['value'], TRUE);
+      $faculty_name = @fp_get_faculty_name($content->field__faculty_cwid['value']);
 
 
       // Replace our rendered values with actual names, instead of ONLY cwids.
 
-      $render['field__faculty_id']['value'] = "<div class='field-value'>$faculty_name</div>";
-      $render['field__student_id']['value'] = "<div class='field-value'>$student_name</div>";
+      $render['field__faculty_cwid']['value'] = "<div class='field-value'>$faculty_name</div>";
+      $render['field__student_cwid']['value'] = "<div class='field-value'>$student_name</div>";
 
       // Make a nice title for this appointment.
 
@@ -4671,7 +4671,7 @@ function calendar_content_alter(&$render, $render_id) {
 
       // If the user has permission to cancel appointments involving them, then show link!
       if (user_has_permission("can_cancel_own_appointments")) {
-        if ($user->cwid == $content->field__student_id['value'] || $user->cwid == $content->field__faculty_id['value'] || $user->id == 1) {
+        if ($user->cwid == $content->field__student_cwid['value'] || $user->cwid == $content->field__faculty_cwid['value'] || $user->uid == 1) {
 
           // if we are in an iframe, include that in query
           $query = "";

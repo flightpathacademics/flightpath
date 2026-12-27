@@ -18,7 +18,7 @@ function student_profile_menu() {
     $items["student-profile"] = array(
       "title" => "Student Profile",
       "page_callback" => "student_profile_display_student_profile_page",
-      "access_callback" => "system_can_access_student",  // make sure we are allowed to access the student specified by current_student_id.
+      "access_callback" => "system_can_access_student",  // make sure we are allowed to access the student specified by current_student_cwid.
       "type" => MENU_TYPE_TAB,
       "tab_family" => "system",
       "weight" => 10,
@@ -86,7 +86,7 @@ function student_profile_get_grade_percentages_for_student($student) {
     $html = "";
     if ($count > 0) {
       foreach ($val['courses'] as $course) {
-        $html .= "<div class='grade-perc-course-row'>$course->subject_id $course->course_num $course->grade ($course->term_id)</div>";
+        $html .= "<div class='grade-perc-course-row'>$course->subject_id $course->course_num $course->grade ($course->term_code)</div>";
       }
     }
     $rtn['grade_counts'][$grade]['courses_html'] = $html;
@@ -100,18 +100,18 @@ function student_profile_get_grade_percentages_for_student($student) {
 
 
 function student_profile_display_student_profile_page() {
-  global $current_student_id, $user, $student;
+  global $current_student_cwid, $user, $student;
 
   if (!isset($student) || $student == null || !is_object($student)) {
-    $student = new Student($current_student_id);
+    $student = new Student($current_student_cwid);
   }
 
 
-  $student_id = $current_student_id;
+  $student_cwid = $current_student_cwid;
   $rtn = "";
 
-  $student_user_id = db_get_user_id_from_cwid($student_id, 'student');
-  $student_user = fp_load_user($student_user_id);
+  $student_uid = db_get_uid_from_cwid($student_cwid, 'student');
+  $student_user = fp_load_user($student_uid);
 
 
   fp_add_css(fp_get_module_path('student_profile') . '/css/style.css');
@@ -191,7 +191,7 @@ function student_profile_display_student_profile_page() {
   // Only show Academic Priority when the Student Priority module is enabled
   if ($user->is_faculty && function_exists('student_priority_get_academic_priority_value')) {
 
-    $priority_val = student_priority_get_academic_priority_value($student_id, 300);  // Frequently re-calculate, so we get a "fresh" number.
+    $priority_val = student_priority_get_academic_priority_value($student_cwid, 300);  // Frequently re-calculate, so we get a "fresh" number.
     $temp = student_priority_get_student_academic_priority_label($priority_val);
     $machine = $temp['machine'];
     $label = $temp['label'];
@@ -244,13 +244,13 @@ function student_profile_display_student_profile_page() {
     $rtn .= fp_render_section_title(t("Alerts"), "student-profile-alerts");
 
     if (user_has_permission('add_alert_content')) {
-      $url = fp_url('content/add/alert', 'student_id=' . $student_id);
+      $url = fp_url('content/add/alert', 'student_cwid=' . $student_cwid);
       $title = t("Add New Alert");
       $rtn .= "<a class='button student-profile-add-new-alert-button' href='javascript:popupLargeIframeDialog(\"$url\",\"$title\");'><i class='fa fa-bell'></i> " . t("Add New Alert") . "</a>";
     }
 
     // Take advantage of our "alerts form" from the alerts module.
-    $rtn .= fp_render_form("alerts_advisees_alerts_form", "normal", $student_id, 5);
+    $rtn .= fp_render_form("alerts_advisees_alerts_form", "normal", $student_cwid, 5);
   }
 
 
@@ -258,18 +258,18 @@ function student_profile_display_student_profile_page() {
   $rtn .= fp_render_section_title(t("Alerts"), "student-profile-alerts");
 
   if (user_has_permission('add_alert_content')) {
-    $url = fp_url('content/add/alert', 'student_id=' . $student_id);
+    $url = fp_url('content/add/alert', 'student_cwid=' . $student_cwid);
     $title = t("Add New Alert");
     $rtn .= "<a class='button student-profile-add-new-alert-button' href='javascript:popupLargeIframeDialog(\"$url\",\"$title\");'><i class='fa fa-bell'></i> " . t("Add New Alert") . "</a>";
   }
 
   // Take advantage of our "alerts form" from the alerts module.
-  $rtn .= fp_render_form("alerts_advisees_alerts_form", "normal", $student_id, 5);
+  $rtn .= fp_render_form("alerts_advisees_alerts_form", "normal", $student_cwid, 5);
   */
 
 
 
-  watchdog("student_profile", "view $student_id");
+  watchdog("student_profile", "view $student_cwid");
 
 
 

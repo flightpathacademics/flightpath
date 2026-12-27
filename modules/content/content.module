@@ -235,7 +235,7 @@ function content_files_user_may_download_file($fid) {
 
   $file = content_get_uploaded_file($fid);
 
-  if ($user->id == 1) return TRUE; // this is the admin user.
+  if ($user->uid == 1) return TRUE; // this is the admin user.
 
   // A file which does not exist cannot be downloaded.
   if (!$file) return FALSE;
@@ -643,7 +643,7 @@ function content_get_last_access($cid, $account = null) {
   global $user;
   if ($account == NULL) $account = $user;
 
-  $res = db_result(db_query("SELECT last_access FROM content_last_access WHERE cid = ? AND user_id = ?", array($cid, $account->id)));
+  $res = db_result(db_query("SELECT last_access FROM content_last_access WHERE cid = ? AND uid = ?", array($cid, $account->uid)));
 
   return intval($res);
 
@@ -657,9 +657,9 @@ function content_set_last_access($cid, $account = NULL) {
   global $user;
   if ($account == NULL) $account = $user;
 
-  db_query("DELETE FROM content_last_access WHERE cid = ? AND user_id = ?", array($cid, $account->id));
-  db_query("INSERT INTO content_last_access(cid, user_id, last_access)
-              VALUES (?, ?, ?)", array($cid, $account->id, time()));
+  db_query("DELETE FROM content_last_access WHERE cid = ? AND uid = ?", array($cid, $account->uid));
+  db_query("INSERT INTO content_last_access(cid, uid, last_access)
+              VALUES (?, ?, ?)", array($cid, $account->uid, time()));
 
   // We need to re-calculate our alerts count just in case now.
   fp_recalculate_alert_count_by_type($account);
@@ -683,7 +683,7 @@ function content_set_last_access($cid, $account = NULL) {
 function content_user_access($op, $var) {
   global $user;
 
-  if ($user->id == 1) return TRUE;  // the admin user.
+  if ($user->uid == 1) return TRUE;  // the admin user.
 
 
   $cid = intval($var);
@@ -714,7 +714,7 @@ function content_user_access($op, $var) {
 
         // Is the user a student, and is the content ABOUT this student?  If not, then they cannot view it.  In other words,
         // a student can't see another student's engagements, etc.
-        if (isset($content->field__student_id) && $content->field__student_id['value'] != $user->cwid) {
+        if (isset($content->field__student_cwid) && $content->field__student_cwid['value'] != $user->cwid) {
           return FALSE;   // nope, can't view it.
         }
 
@@ -741,7 +741,7 @@ function content_user_access($op, $var) {
     }
 
     // Otherwise, does the content belong the the user, and do they have permission to edit/delete their OWN content?
-    if ($content->user_id == $user->id && user_has_permission($op . "_own_" . $content->type . "_content")) {
+    if ($content->uid == $user->uid && user_has_permission($op . "_own_" . $content->type . "_content")) {
       return TRUE;
     }
 
@@ -860,7 +860,7 @@ function content_view_content($cid) {
   $render['#content_object'] = $content;
   $type = $content->type;
   $types = content_get_types();
-  $author = fp_load_user($content->user_id);
+  $author = fp_load_user($content->uid);
 
   $render['#content-type'] = $type;
 
@@ -2109,8 +2109,8 @@ function content_save(&$content) {
 function content_content_save(&$content) {
   global $user;
 
-  if (!isset($content->user_id) || $content->user_id === NULL) {
-    $content->user_id = $user->id;
+  if (!isset($content->uid) || $content->uid === NULL) {
+    $content->uid = $user->uid;
   }
 
   $types = content_get_types();
@@ -2128,21 +2128,21 @@ function content_content_save(&$content) {
 
   // If this is a NEW content, then insert once into content table to get cid.  Then, insert into content_versions to get vid.  Then update content table with vid.
   if ($content->cid == 'new') {
-    db_query('INSERT INTO content (user_id, `type`, title, posted, updated, published, delete_flag, `log`)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)', array($content->user_id, $type, $content->title, time(), time(), $content->published, 0, $log));
+    db_query('INSERT INTO content (uid, `type`, title, posted, updated, published, delete_flag, `log`)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)', array($content->uid, $type, $content->title, time(), time(), $content->published, 0, $log));
     $content->cid = db_insert_id();
 
     $content->is_new = TRUE;
 
     // insert into content_versions to get the vid.
-    db_query("INSERT INTO content_versions (cid, `user_id`) VALUES (?,?)", array($content->cid, $user->id));
+    db_query("INSERT INTO content_versions (cid, `uid`) VALUES (?,?)", array($content->cid, $user->uid));
     $content->vid = db_insert_id();
 
   }
   else {
     // If this is an EXISTING content, then insert once into content_versions to get new vid.  Update title and vid in content table.
     // insert into content_versions to get the vid.
-    db_query("INSERT INTO content_versions (`cid`, `user_id`) VALUES (?,?)", array($content->cid, $content->user_id));
+    db_query("INSERT INTO content_versions (`cid`, `uid`) VALUES (?,?)", array($content->cid, $content->uid));
     $content->vid = db_insert_id();
   }
 
@@ -2368,10 +2368,10 @@ if ($form_id == 'content_edit_content_form') {
 
 
 /**
- * This function will look for content (in the content tables) for a field called field__faculty_id, and return an array
+ * This function will look for content (in the content tables) for a field called field__faculty_cwid, and return an array
  * of fully loaded content objects.
  */
-function content_get_content_for_faculty_id($content_type, $faculty_id, $order_by = "title ASC", $bool_published_only = TRUE) {
+function content_get_content_for_faculty_cwid($content_type, $faculty_cwid, $order_by = "title ASC", $bool_published_only = TRUE) {
   $rtn = array();
 
   $published_line = " AND n.published = 1 ";
@@ -2380,13 +2380,13 @@ function content_get_content_for_faculty_id($content_type, $faculty_id, $order_b
 
 
   // Display all of the event types for this faculty member.
-  $res = db_query("SELECT DISTINCT(a.cid) FROM content__$content_type a, content n
-                   WHERE field__faculty_id = ?
+  $res = db_query("SELECT a.cid FROM content__$content_type a, content n
+                   WHERE field__faculty_cwid = ?
                    AND a.vid = n.vid
                    AND a.cid = n.cid
                    AND n.delete_flag = 0
                    $published_line
-                   ORDER BY $order_by, a.vid DESC", array($faculty_id));
+                   ORDER BY $order_by, a.vid DESC", array($faculty_cwid));
   while ($cur = db_fetch_object($res)) {
     $cid = $cur->cid;
     $content = content_load($cid);
@@ -2857,7 +2857,7 @@ function content_display_content_admin_list() {
 
   // Get our order by clause based on selected table header, if any.
   $order_by = theme_table_header_sortable_order_by($table_headers);
-  $res = pager_query("SELECT DISTINCT(cid) FROM content n
+  $res = pager_query("SELECT cid FROM content n
                       WHERE delete_flag = 0
                       $types_line
                       $filter_line
@@ -2873,7 +2873,7 @@ function content_display_content_admin_list() {
 
     $content = content_load($cur['cid']);
 
-    $author = fp_load_user($content->user_id);
+    $author = fp_load_user($content->uid);
     $author_name = "";
     if ($author && isset($author->name)) {
       $author_name = $author->name;
@@ -2884,7 +2884,7 @@ function content_display_content_admin_list() {
     $view_link = $edit_link = "";
     $view_link = l("<i class='fa fa-eye'></i>", "content/$content->cid");
 
-    if ((user_has_permission("edit_any_{$content->type}" . "_content")) || (user_has_permission("edit_own_{$content->type}" . "_content") && intval($content->user_id) === intval($user->id) && intval($user->id) > 0)) {
+    if ((user_has_permission("edit_any_{$content->type}" . "_content")) || (user_has_permission("edit_own_{$content->type}" . "_content") && intval($content->uid) === intval($user->uid) && intval($user->uid) > 0)) {
       $edit_link = l("<i class='fa fa-pencil'></i>", "content/{$cur["cid"]}/edit");
     }
 

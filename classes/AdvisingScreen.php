@@ -79,12 +79,12 @@ class AdvisingScreen extends stdClass
    */
   function user_can_make_advising_selections()
   {
-    $student_id = "";
+    $student_cwid = "";
     if (is_object($this->student)) {
-      $student_id = (string) $this->student->student_id;
+      $student_cwid = (string) $this->student->student_cwid;
     }
 
-    return advise_user_can_make_advising_selections($student_id);
+    return advise_user_can_make_advising_selections($student_cwid);
   }
 
 
@@ -290,15 +290,15 @@ function draw_menu_items($menu_array) {
    */
   function output_to_browser()
   {
-    global $user, $current_student_id;
+    global $user, $current_student_cwid;
     // This method will output the screen to the browser.
     // outputs the $page_content variable.
 
     // Figure out our school id.
 
     $school_id = $user->school_id;
-    if ($current_student_id) {
-      $school_id = db_get_school_id_for_student_id($current_student_id);
+    if ($current_student_cwid) {
+      $school_id = db_get_school_id_for_student_cwid($current_student_cwid);
     }
     else if (isset($this->student) && is_object($this->student)) {
       $school_id = $this->student->school_id;
@@ -596,14 +596,14 @@ function draw_menu_items($menu_array) {
   function clear_variables()
   {
     // Clear the session variables.
-    $csid = $_REQUEST["current_student_id"];
+    $csid = $_REQUEST["current_student_cwid"];
 
-    $_SESSION["advising_student_id$csid"] = "";
-    $_SESSION["advising_student_id"] = "";
+    $_SESSION["advising_student_cwid$csid"] = "";
+    $_SESSION["advising_student_cwid"] = "";
     $_SESSION["advising_major_code$csid"] = "";
     $_SESSION["advising_track_code$csid"] = "";
     $_SESSION["advising_track_degree_ids$csid"] = "";
-    $_SESSION["advising_term_id$csid"] = "";
+    $_SESSION["advising_term_code$csid"] = "";
     $_SESSION["advising_what_if$csid"] = "";
     $_SESSION["what_if_major_code$csid"] = "";
 
@@ -626,8 +626,8 @@ function draw_menu_items($menu_array) {
     // Basically, go through all the courses the student has taken,
     // And only show the transfers.  This is similar to Excess credit.
 
-    $student_id = $this->student->student_id;
-    $school_id = db_get_school_id_for_student_id($student_id);
+    $student_cwid = $this->student->student_cwid;
+    $school_id = db_get_school_id_for_student_cwid($student_cwid);
 
 
     // Now, sort alphabetical and display on screen.
@@ -847,19 +847,19 @@ function draw_menu_items($menu_array) {
   {
     // Display the footnotes & messages.
 
-    $student_id = $this->student->student_id;
+    $student_cwid = $this->student->student_cwid;
 
 
     $render = array();
     $render['#id'] = 'AdvisingScreen_build_footnotes';
-    $render['#student_id'] = $student_id;
+    $render['#student_cwid'] = $student_cwid;
     $render['#degree_plan'] = $this->degree_plan;
     $render['#degree_id'] = $this->degree_plan->degree_id;
     $render['#footnote_array'] = $this->footnote_array;
 
 
 
-    $school_id = db_get_school_id_for_student_id($student_id);
+    $school_id = db_get_school_id_for_student_cwid($student_cwid);
 
     //$pC = "";
     $is_empty = true;
@@ -941,7 +941,7 @@ function draw_menu_items($menu_array) {
         $sub_details = $this->db->get_substitution_details($sub_id);
 
         $remarks = fp_trim(@$sub_details["remarks"]);
-        $sub_faculty_id = @$sub_details["faculty_id"];
+        $sub_faculty_cwid = @$sub_details["faculty_cwid"];
 
         $sub_degree_plan = new DegreePlan();
         $sub_degree_plan->degree_id = @$sub_details["required_degree_id"];
@@ -1275,7 +1275,7 @@ function draw_menu_items($menu_array) {
 
       $extra = $by = $remarks = "";
       $temp = $this->db->get_substitution_details($db_substitution_id);
-      $by = $this->db->get_faculty_name($temp["faculty_id"], false);
+      $by = $this->db->get_faculty_name($temp["faculty_cwid"], false);
       $remarks = $temp["remarks"];
       $ondate = format_date($temp["posted"]);
 
@@ -1347,8 +1347,8 @@ function draw_menu_items($menu_array) {
     $is_empty = true;
 
 
-    $student_id = $this->student->student_id;
-    $school_id = db_get_school_id_for_student_id($student_id);
+    $student_cwid = $this->student->student_cwid;
+    $school_id = db_get_school_id_for_student_cwid($student_cwid);
 
 
     $retake_grades = csv_to_array(variable_get_for_school("retake_grades", "F,W", $school_id));
@@ -1449,9 +1449,9 @@ function draw_menu_items($menu_array) {
     $pC .= fp_render_section_title(t("All Student Courses"));
 
     // This was already cleaned, and checked to make sure the user may see this student.  See advise_init().
-    $csid = (string) @$GLOBALS["current_student_id"];
+    $csid = (string) @$GLOBALS["current_student_cwid"];
     $url_csid = rawurlencode($csid);
-    $school_id = db_get_school_id_for_student_id($csid);
+    $school_id = db_get_school_id_for_student_cwid($csid);
     $order = @$_REQUEST["order"];
     $direction = @$_REQUEST["direction"];
     if ($order != "name" && $order != "date")
@@ -1499,16 +1499,16 @@ function draw_menu_items($menu_array) {
         which FlightPath is able to load.") . "
         <br><br>
         " . t("Order by:") . " &nbsp; &nbsp;";
-    $pC .= l(t("Name"), "advise/popup-toolbox/courses", "order=name&current_student_id=$csid", array("style" => $ns)) . "&nbsp; &nbsp;";
-    $pC .= l(t("Term"), "advise/popup-toolbox/courses", "order=date&current_student_id=$csid", array("style" => $os));
+    $pC .= l(t("Name"), "advise/popup-toolbox/courses", "order=name&current_student_cwid=$csid", array("style" => $ns)) . "&nbsp; &nbsp;";
+    $pC .= l(t("Term"), "advise/popup-toolbox/courses", "order=date&current_student_cwid=$csid", array("style" => $os));
 */
     $pC .= "
         <table border='0' cellpadding='2' cellspacing='3'>
           <tr>
-            <th colspan='2'>" . l(t("Name") . $fan, "advise/popup-toolbox/courses", "order=name&direction=$name_direction&current_student_id=$url_csid", array("style" => $ns)) . "</th>
+            <th colspan='2'>" . l(t("Name") . $fan, "advise/popup-toolbox/courses", "order=name&direction=$name_direction&current_student_cwid=$url_csid", array("style" => $ns)) . "</th>
             <th>Hr</th>
             <th>Gr</th>
-            <th width=50>" . l(t("Term") . $fat, "advise/popup-toolbox/courses", "order=date&direction=$term_direction&current_student_id=$url_csid", array("style" => $os)) . "</th>
+            <th width=50>" . l(t("Term") . $fat, "advise/popup-toolbox/courses", "order=date&direction=$term_direction&current_student_cwid=$url_csid", array("style" => $os)) . "</th>
             <th>Attributes</th>
           </tr>
           ";
@@ -1562,7 +1562,7 @@ function draw_menu_items($menu_array) {
             <td valign='top' class=' '>$l_c_n</td>
             <td valign='top' class=' '>$h</td>
             <td valign='top' class=' '>$c->grade</td>
-            <td valign='top' class=' '>$c->term_id</td>
+            <td valign='top' class=' '>$c->term_code</td>
             ";
       $pC .= "<td valign='top' class=' '>";
 
@@ -1905,7 +1905,7 @@ function draw_menu_items($menu_array) {
     // Create a graph using our built-in pchart api:
     // First, establish a token to we know the script is being called from US:
     if (!isset($_SESSION["fp_pie_chart_token"])) {
-      $_SESSION["fp_pie_chart_token"] = md5(fp_token());
+      $_SESSION["fp_pie_chart_token"] = bin2hex(random_bytes(16));
     }
     //old Google API url: $pie_chart_url = "https://chart.googleapis.com/chart?cht=p&chd=t:$vval,$leftval&chs=75x75&chco=$fore_col|$back_col&chp=91.1";
     $pie_chart_url = base_url() . "/libraries/pchart/fp_pie_chart.php?progress=$vval&unfinished=$leftval&unfinished_col=$back_col&progress_col=$fore_col&token=" . $_SESSION["fp_pie_chart_token"];
@@ -2296,7 +2296,7 @@ function draw_menu_items($menu_array) {
     // This will generate the html to display the screen.
     $pC = "";
 
-    $school_id = db_get_school_id_for_student_id($this->student->student_id);
+    $school_id = db_get_school_id_for_student_cwid($this->student->student_cwid);
 
 
     if (!$this->db) {
@@ -2489,7 +2489,7 @@ function draw_menu_items($menu_array) {
    */
   function display_popup_course_description($course_id = 0, $course = NULL, $group = NULL, $show_advising_buttons = FALSE)
   {
-    global $current_student_id;
+    global $current_student_cwid;
 
     $pC = "";
 
@@ -2543,7 +2543,7 @@ function draw_menu_items($menu_array) {
     $datastring_bool_new_from_split = $course->get_bool_substitution_new_from_split();
     $req_by_degree_id = $course->req_by_degree_id;
 
-    $advising_term_id = @$GLOBALS["fp_advising"]["advising_term_id"];
+    $advising_term_code = @$GLOBALS["fp_advising"]["advising_term_code"];
 
     $course->load_descriptive_data(TRUE, TRUE, TRUE, FALSE, FALSE, FALSE);
 
@@ -2579,7 +2579,7 @@ function draw_menu_items($menu_array) {
       // This is a transfer course.  Begin by displaying the transfer credit's
       // information.
 
-      $course->course_transfer->load_descriptive_transfer_data($this->student->student_id, $course->term_id);
+      $course->course_transfer->load_descriptive_transfer_data($this->student->student_cwid, $course->term_code);
       $hrs = $course->course_transfer->get_hours()*1;
       if ($hrs == 0)
       {
@@ -2641,7 +2641,7 @@ function draw_menu_items($menu_array) {
         $sub_id = $course->db_substitution_id_array[$course->get_course_substitution()->req_by_degree_id];
 
         // The id came from the browser, so only use the substitution if it is for this student.
-        $temp = $db->get_substitution_details($sub_id, (string) $current_student_id);
+        $temp = $db->get_substitution_details($sub_id, (string) $current_student_cwid);
         $sub_hours = @floatval($temp['sub_hours']) * 1;  // trim excess zeros with *1.
         if (count($temp) > 0 && $sub_hours < $use_hours) {
           $use_hours = $sub_hours;
@@ -2805,13 +2805,13 @@ function draw_menu_items($menu_array) {
     //  When was this student enrolled in this course?
 
     $html = "";
-    if ($course->term_id != "" && $course->term_id != Course::COURSE_UNKNOWN_TERM_ID && $course->display_status != "eligible" && $course->display_status != "disabled")
+    if ($course->term_code != "" && $course->term_code != Course::COURSE_UNKNOWN_TERM_CODE && $course->display_status != "eligible" && $course->display_status != "disabled")
     {
       $html .= "<div class=' ' style='margin-top: 10px;'>
             " . t("The student enrolled in this course in") . " " . $course->get_term_description() . ".
           </div>";
 
-    } else if ($course->term_id == Course::COURSE_UNKNOWN_TERM_ID)
+    } else if ($course->term_code == Course::COURSE_UNKNOWN_TERM_CODE)
     {
       $html .= "<div class=' ' style='margin-top: 10px;'>
             " . t("The exact date that the student enrolled in this course
@@ -2925,7 +2925,7 @@ function draw_menu_items($menu_array) {
         $tflag = intval($course->bool_transfer);
         $html .= "<div align='left' class=' '>
           <b>" . t("Special administrative function:") . "</b>
-            <a href='javascript: popupUnassignFromGroup(\"$course->course_id\",\"$course->term_id\",\"$tflag\",\"$g->group_id\",\"$req_by_degree_id\");'>" . t("Remove from this group?") . "</a></div>";
+            <a href='javascript: popupUnassignFromGroup(\"$course->course_id\",\"$course->term_code\",\"$tflag\",\"$g->group_id\",\"$req_by_degree_id\");'>" . t("Remove from this group?") . "</a></div>";
         $html .= "</div>";
       }
 
@@ -2949,7 +2949,7 @@ function draw_menu_items($menu_array) {
         $tflag = intval($course->bool_transfer);
         $html .= "<div align='left' class=' '>
           <b>" . t("Special administrative function:") . "</b>
-            <a href='javascript: popupUnassignFromGroup(\"$course->course_id\",\"$course->term_id\",\"$tflag\",\"0\",\"$req_by_degree_id\");'>" . t("Unassign fulfillment?") . "</a></div>";
+            <a href='javascript: popupUnassignFromGroup(\"$course->course_id\",\"$course->term_code\",\"$tflag\",\"0\",\"$req_by_degree_id\");'>" . t("Unassign fulfillment?") . "</a></div>";
         $html .= "</div>";
       }
 
@@ -3019,7 +3019,7 @@ function draw_menu_items($menu_array) {
     if ($course->get_bool_substitution() == TRUE) {
       // The id came from the browser, so only use the substitution if it is for this student.
       $sub_id = intval($course->db_substitution_id_array[$course->get_course_substitution()->req_by_degree_id] ?? 0);
-      $temp = $this->db->get_substitution_details($sub_id, (string) $current_student_id);
+      $temp = $this->db->get_substitution_details($sub_id, (string) $current_student_cwid);
     }
 
     if (count($temp) > 0)
@@ -3034,7 +3034,7 @@ function draw_menu_items($menu_array) {
       $req_degree_plan = new DegreePlan();
       $req_degree_plan->degree_id = $required_degree_id;
 
-      $by = $db->get_faculty_name($temp["faculty_id"], false);
+      $by = $db->get_faculty_name($temp["faculty_cwid"], false);
       $remarks = $temp["remarks"];
       $ondate = format_date($temp["posted"], "", "n/d/Y");
 
@@ -3135,11 +3135,11 @@ function draw_menu_items($menu_array) {
 
       $render['#group_assigned_to_semester_num'] = $group->assigned_to_semester_num;
       $render['#group_id'] = $group->group_id;
-      $render['#advising_term_id'] = $advising_term_id;
+      $render['#advising_term_code'] = $advising_term_code;
       $render['#db_group_requirement_id'] = $db_group_requirement_id;
       $render['#req_by_degree_id'] = $req_by_degree_id;
 
-      $group_js_select = "popupAssignSelectedCourseToGroup(\"$group->assigned_to_semester_num\", \"$group->group_id\",\"$advising_term_id\",\"$db_group_requirement_id\",\"$req_by_degree_id\");";
+      $group_js_select = "popupAssignSelectedCourseToGroup(\"$group->assigned_to_semester_num\", \"$group->group_id\",\"$advising_term_code\",\"$db_group_requirement_id\",\"$req_by_degree_id\");";
 
       $render['#group_js_select'] = $group_js_select;
 
@@ -3155,7 +3155,7 @@ function draw_menu_items($menu_array) {
 
       // Same situation about the group_id.  I guess need to find out exactly which group it was assigned to?
 
-      $html .= fp_render_button(t("Update"), "popupUpdateSelectedCourse(\"$course->course_id\",\"" . $course->get_first_assigned_to_group_id() . "\",\"$course->assigned_to_semester_num\",\"$course->random_id\",\"$advising_term_id\",\"$req_by_degree_id\");");
+      $html .= fp_render_button(t("Update"), "popupUpdateSelectedCourse(\"$course->course_id\",\"" . $course->get_first_assigned_to_group_id() . "\",\"$course->assigned_to_semester_num\",\"$course->random_id\",\"$advising_term_code\",\"$req_by_degree_id\");");
 
     }
 
@@ -3189,8 +3189,8 @@ function draw_menu_items($menu_array) {
    */
   function fix_institution_name($str)
   {
-    $student_id = $this->student->student_id;
-    $school_id = db_get_school_id_for_student_id($student_id);
+    $student_cwid = $this->student->student_cwid;
+    $school_id = db_get_school_id_for_student_cwid($student_cwid);
 
     // Should we do this at all?  We will look at the "autocapitalize_institution_names" setting.
     $auto = variable_get_for_school("autocapitalize_institution_names", 'yes', $school_id);
@@ -4255,23 +4255,23 @@ function draw_menu_items($menu_array) {
     $img_path = fp_theme_location() . "/images";
 
     // The current term we are advising for.
-    $advising_term_id = @$GLOBALS["fp_advising"]["advising_term_id"];
+    $advising_term_code = @$GLOBALS["fp_advising"]["advising_term_code"];
 
     $pts = "";
 
-    if (!$advising_term_id) {
-      $advising_term_id = 0;
+    if (!$advising_term_code) {
+      $advising_term_code = 0;
     }
 
     $extra_classes = "";
 
     $course->assign_display_status();
     // If the course has already been advised in a different semester,
-    // we should set the advising_term_id to that and disable unchecking.
-    if ($course->advised_term_id != NULL && $course->advised_term_id != 0 && $course->advised_term_id != '' && $course->bool_advised_to_take == true && $course->advised_term_id != $advising_term_id)
+    // we should set the advising_term_code to that and disable unchecking.
+    if ($course->advised_term_code != NULL && $course->advised_term_code != 0 && $course->advised_term_code != '' && $course->bool_advised_to_take == true && $course->advised_term_code != $advising_term_code)
     {
       $course->display_status = "disabled";
-      $advising_term_id = $course->advised_term_id;
+      $advising_term_code = $course->advised_term_code;
     }
 
     // Add the name of the course to the extra-classes
@@ -4329,7 +4329,7 @@ function draw_menu_items($menu_array) {
     {
       $bool_transfer = TRUE;
       if ($course->course_transfer->subject_id == '') {
-        $course->course_transfer->load_descriptive_transfer_data($this->student->student_id);
+        $course->course_transfer->load_descriptive_transfer_data($this->student->student_cwid);
       }
       $subject_id = $course->course_transfer->subject_id;
       $course_num = $course->course_transfer->course_num;
@@ -4337,7 +4337,7 @@ function draw_menu_items($menu_array) {
 
       if ($bool_add_asterisk_to_transfers == true)
       {
-        $course->course_transfer->load_descriptive_transfer_data($this->student->student_id);
+        $course->course_transfer->load_descriptive_transfer_data($this->student->student_cwid);
         if ($course->course_transfer->transfer_eqv_text != "")
         {
           $ast = "<i class='advising-course-transfer-ast fa fa-asterisk'></i>";
@@ -4495,7 +4495,7 @@ function draw_menu_items($menu_array) {
     $render['#row_random_num'] = $row_random_num;
 
     $unique_id = $course_id . "_" . $semester_num . "_" . $row_random_num;
-    $hid_name = "advcr_$course_id" . "_$semester_num" . "_$hid_group_id" . "_$advised_hours" . "_$random_id" . "_$advising_term_id" . "_$degree_id" . "_r" . $row_random_num;
+    $hid_name = "advcr_$course_id" . "_$semester_num" . "_$hid_group_id" . "_$advised_hours" . "_$random_id" . "_$advising_term_code" . "_$degree_id" . "_r" . $row_random_num;
 
     $render['#row_unique_id'] = $unique_id;
     $render['#row_hid_name'] = $hid_name;
@@ -4532,7 +4532,7 @@ function draw_menu_items($menu_array) {
     { // Checkbox needs to be disabled because this was advised in another
       // term.
       $op_on_click_function = "toggleDisabledChangeTerm";
-      $course->term_id = $course->advised_term_id;
+      $course->term_code = $course->advised_term_code;
       $extra_js_vars = $course->get_term_description();
 
     }
@@ -5213,11 +5213,11 @@ function draw_menu_items($menu_array) {
    */
   function display_popup_substitute($course_id = 0, $group_id = '', $semester_num = 0, $hours_avail = "", $req_by_degree_id = 0)
   {
-    global $current_student_id;
+    global $current_student_cwid;
     // This lets the user make a substitution for a course.
     $pC = "";
 
-    $school_id = db_get_school_id_for_student_id($current_student_id);
+    $school_id = db_get_school_id_for_student_cwid($current_student_cwid);
 
     // Bring in advise's css...
     fp_add_css(fp_get_module_path("advise") . "/css/advise.css");
@@ -5303,7 +5303,7 @@ function draw_menu_items($menu_array) {
 
     $this->student->list_courses_taken->sort_alphabetical_order(false, true, FALSE, $req_by_degree_id);
 
-    $school_id = db_get_school_id_for_student_id($this->student->student_id);
+    $school_id = db_get_school_id_for_student_cwid($this->student->student_cwid);
 
     for ($t = 0; $t <= 1; $t++)
     {
@@ -5419,7 +5419,7 @@ function draw_menu_items($menu_array) {
         // If we have already displayed this EXACT course, then we shouldn't display it again.  This is to
         // fix a multi-degree bug, where we see the same course however many times it was split for a DIFFERENT degree.
         // If it's never been split for THIS degree, it should just show up as 1 course.
-        $ukey = md5($c->course_id . $c->catalog_year . $c->term_id . $m_hours . $tcourse_id . intval(@$c->db_substitution_id_array[$req_by_degree_id]));
+        $ukey = md5($c->course_id . $c->catalog_year . $c->term_code . $m_hours . $tcourse_id . intval(@$c->db_substitution_id_array[$req_by_degree_id]));
         if (isset($already_seen[$ukey])) {
           continue;
         }
@@ -5443,7 +5443,7 @@ function draw_menu_items($menu_array) {
           // helper array to see what the OTHER, already-used pieces add up to.
           if ($c->get_bool_substitution_split($req_by_degree_id)) {
 
-            $ukey = md5($c->course_id . $c->catalog_year . $c->term_id . $tcourse_id);
+            $ukey = md5($c->course_id . $c->catalog_year . $c->term_code . $tcourse_id);
             if (isset($used_hours_subs[$ukey])) {
               $used_hours = $used_hours_subs[$ukey];
               // Get the remaining hours by subtracting the ORIGINAL hours for this course against
@@ -5468,7 +5468,7 @@ function draw_menu_items($menu_array) {
           $pC .= "<tr>
             <td valign='top' class=' ' width='15%'>
               <input type='radio' name='subCourse' id='subCourse' value='$tcourse_id'
-               onClick='popupUpdateSubData(\"$m_hours\",\"$c->term_id\",\"$t_flag\",\"$hours_avail\",\"" . $c->get_hours_awarded($req_by_degree_id) . "\");'
+               onClick='popupUpdateSubData(\"$m_hours\",\"$c->term_code\",\"$t_flag\",\"$hours_avail\",\"" . $c->get_hours_awarded($req_by_degree_id) . "\");'
                ";
           if ($bool_disable_selection) $pC .= "disabled=disabled";
 
@@ -5546,7 +5546,7 @@ function draw_menu_items($menu_array) {
           ";
 
           // Keep track of how many hours THIS course has been subbed, if it was split.
-          $ukey = md5($c->course_id . $c->catalog_year . $c->term_id . $tcourse_id);
+          $ukey = md5($c->course_id . $c->catalog_year . $c->term_code . $tcourse_id);
 
           if (!isset($used_hours_subs[$ukey])) $used_hours_subs[$ukey] = 0;
           $used_hours_subs[$ukey] += $c->get_substitution_hours($req_by_degree_id);
@@ -5556,7 +5556,7 @@ function draw_menu_items($menu_array) {
         // If this was a transfer course, have an extra line under the course, stating it's title.
         if ($bool_transferTest == FALSE) {  // Means this IS INDEED a transfer courses.
 
-          $c->course_transfer->load_descriptive_transfer_data($this->student->student_id, $c->term_id);
+          $c->course_transfer->load_descriptive_transfer_data($this->student->student_cwid, $c->term_code);
           $pC .= "<tr class='advise-substitute-popup-transfer-course-title'>
                     <td colspan='8'>
                       {$c->course_transfer->title} ({$c->course_transfer->institution_name})
@@ -5599,7 +5599,7 @@ function draw_menu_items($menu_array) {
 
     </div>
     <input type='hidden' name='subTransferFlag' id='subTransferFlag' value=''>
-    <input type='hidden' name='subTermID' id='subTermID' value=''>
+    <input type='hidden' name='subTermCode' id='subTermCode' value=''>
     <input type='button' value='Save Substitution' onClick='popupSaveSubstitution(\"" . fp_clean_id($course_id) . "\",\"" . fp_clean_id($group_id) . "\",\"" . fp_clean_id($semester_num) . "\",\"" . fp_clean_id($req_by_degree_id) . "\");'>
 
     <div class=' ' style='padding-top: 5px;'><b>" . t("Optional") . "</b> - " . t("Enter remarks:") . "
@@ -5626,7 +5626,7 @@ function draw_menu_items($menu_array) {
   {
     $pC = "";
 
-    $advising_term_id = $GLOBALS["fp_advising"]["advising_term_id"];
+    $advising_term_code = $GLOBALS["fp_advising"]["advising_term_code"];
     if ($req_by_degree_id == 0) {
       $req_by_degree_id = $place_group->req_by_degree_id;
     }
@@ -6021,7 +6021,7 @@ function draw_menu_items($menu_array) {
           <div style='margin-top: 20px;'>
 
 
-        " . fp_render_button(t("Select Course"), "popupAssignSelectedCourseToGroup(\"$place_group->assigned_to_semester_num\", \"$group->group_id\",\"$advising_term_id\",\"-1\");") . "
+        " . fp_render_button(t("Select Course"), "popupAssignSelectedCourseToGroup(\"$place_group->assigned_to_semester_num\", \"$group->group_id\",\"$advising_term_code\",\"-1\");") . "
           </div>
         ";
       }
@@ -6053,14 +6053,14 @@ function draw_menu_items($menu_array) {
 
 
     if ($bool_display_back_to_subject_select == true) {
-      $csid = $GLOBALS["current_student_id"];
+      $csid = $GLOBALS["current_student_cwid"];
       $blank_degree_id = "";
       if ($this->bool_blank)
       {
         $blank_degree_id = $this->degree_plan->degree_id;
       }
       $back_link = "<span class=' '>
-            <a href='" . fp_url("advise/popup-group-select", "window_mode=popup&group_id=$group->group_id&semester_num=$display_semesterNum&group_hours_remaining=" . filter_untrusted_input($group_hours_remaining) . "&current_student_id=$csid&blank_degree_id=$blank_degree_id") . "'
+            <a href='" . fp_url("advise/popup-group-select", "window_mode=popup&group_id=$group->group_id&semester_num=$display_semesterNum&group_hours_remaining=" . filter_untrusted_input($group_hours_remaining) . "&current_student_cwid=$csid&blank_degree_id=$blank_degree_id") . "'
             class='nounderline'>&laquo; " . t("return to subject selection") . "</a></span>";
       $pC = str_replace("<!--MSG2-->",$back_link,$pC);
     }
@@ -6091,7 +6091,7 @@ function draw_menu_items($menu_array) {
    */
   function draw_popup_group_subject_select($subject_array, $group_id, $semester_num, $group_hours_remaining = 0, $req_by_degree_id = 0)
   {
-    $csid = $GLOBALS["current_student_id"];
+    $csid = $GLOBALS["current_student_cwid"];
     $blank_degree_id = "";
     if ($this->bool_blank)
     {
@@ -6099,7 +6099,7 @@ function draw_menu_items($menu_array) {
     }
 
     $db = get_global_database_handler();
-    $school_id = db_get_school_id_for_student_id($this->student->student_id);
+    $school_id = db_get_school_id_for_student_cwid($this->student->student_cwid);
 
     $pC = "";
 
@@ -6116,7 +6116,7 @@ function draw_menu_items($menu_array) {
     $pC .= "
           <input type='hidden' name='semester_num' value='" . fp_no_html_xss($semester_num) . "'>
           <input type='hidden' name='group_hours_remaining' value='" . fp_no_html_xss($group_hours_remaining) . "'>
-          <input type='hidden' name='current_student_id' value='" . fp_no_html_xss($csid) . "'>
+          <input type='hidden' name='current_student_cwid' value='" . fp_no_html_xss($csid) . "'>
           <input type='hidden' name='blank_degree_id' value='" . fp_no_html_xss($blank_degree_id) . "'>
           <input type='hidden' name='req_by_degree_id' value='" . fp_no_html_xss($req_by_degree_id) . "'>
 
@@ -6233,7 +6233,7 @@ function draw_menu_items($menu_array) {
   function get_hidden_advising_variables($perform_action = "")
   {
 
-    $school_id = db_get_school_id_for_student_id($GLOBALS["fp_advising"]["current_student_id"]);
+    $school_id = db_get_school_id_for_student_cwid($GLOBALS["fp_advising"]["current_student_cwid"]);
 
 
     $rtn = "";
@@ -6250,8 +6250,8 @@ function draw_menu_items($menu_array) {
       <input type='hidden' name='hide_charts' id='hide_charts' value=''>
 
       <input type='hidden' name='advising_load_active' id='advising_load_active' value='{$GLOBALS["fp_advising"]["advising_load_active"]}'>
-      <input type='hidden' name='advising_student_id' id='advising_student_id' value='{$GLOBALS["fp_advising"]["advising_student_id"]}'>
-      <input type='hidden' name='advising_term_id' id='advising_term_id' value='{$GLOBALS["fp_advising"]["advising_term_id"]}'>
+      <input type='hidden' name='advising_student_cwid' id='advising_student_cwid' value='{$GLOBALS["fp_advising"]["advising_student_cwid"]}'>
+      <input type='hidden' name='advising_term_code' id='advising_term_code' value='{$GLOBALS["fp_advising"]["advising_term_code"]}'>
       <input type='hidden' name='advising_major_code' id='advising_major_code' value='{$GLOBALS["fp_advising"]["advising_major_code"]}'>
 
 
@@ -6267,7 +6267,7 @@ function draw_menu_items($menu_array) {
 
       <input type='hidden' name='advising_view' id='advising_view' value='{$GLOBALS["fp_advising"]["advising_view"]}'>
 
-      <input type='hidden' name='current_student_id' id='current_student_id' value='{$GLOBALS["fp_advising"]["current_student_id"]}'>
+      <input type='hidden' name='current_student_cwid' id='current_student_cwid' value='{$GLOBALS["fp_advising"]["current_student_cwid"]}'>
       <input type='hidden' name='log_addition' id='log_addition' value=''>
 
       <input type='hidden' name='fp_update_user_settings_flag' id='fp_update_user_settings_flag' value=''>
