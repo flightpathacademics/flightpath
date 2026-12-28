@@ -324,8 +324,8 @@ function fp_get_degree_title($degree_id, $bool_include_track_title = FALSE, $boo
       // This means that there is a track.  Get all the information
       // you can about it.
       $temp = explode("_", $major_code);
-      $track_code = fp_trim(@$temp[1]);
-      $major_code = fp_trim(@$temp[0]);
+      $track_code = trim($temp[1] ?? '');
+      $major_code = trim($temp[0]);
 
       // The major_code might now have a | at the very end.  If so,
       // get rid of it.
@@ -483,14 +483,25 @@ function fp_load_user($uid) {
 
 
   // Set the user image url...
-  // See if there are any other modules which might be overriding how we look up user images.
-  $image_url = @$rtn->settings['image_url'];
-  $type = 'student';
-  if ($rtn->is_faculty) $type = 'faculty';
-  $modules = invoke_hook("get_user_image_url", array($rtn->cwid, $type));
-  // Although there might be several modules which will return an image url, we will only use the last one (even if it's blank or FALSE, meaning no picture).
-  foreach ($modules as $val) {
-    $image_url = trim($val);
+  // A picture which was uploaded is only sent to users who are logged in (see user_display_image()).  Otherwise, the user
+  // may still have the address of a picture, from FlightPath 7.
+  $image_url = $rtn->settings['image_url'] ?? '';
+  $image_filename = $rtn->settings['image_filename'] ?? '';
+  if ($image_filename != '') {
+    $image_url = fp_url("user-image/" . basename($image_filename, ".webp"));
+  }
+
+  // If this user may not upload their own picture, see if there are any other modules which override it.
+  $rtn->bool_image_from_hook = FALSE;
+  if (!user_has_permission('change_own_image', $rtn)) {
+    $type = 'student';
+    if ($rtn->is_faculty) $type = 'faculty';
+    $modules = invoke_hook("get_user_image_url", array($rtn->cwid, $type));
+    // Although there might be several modules which will return an image url, we will only use the last one (even if it's blank or FALSE, meaning no picture).
+    foreach ($modules as $val) {
+      $image_url = trim($val ?? '');
+      $rtn->bool_image_from_hook = TRUE;
+    }
   }
   $rtn->settings['image_url'] = $image_url;
 
@@ -527,7 +538,7 @@ function fp_get_user_timezone($account = NULL) {
 
   $utz = NULL;
   if (isset($account->settings['timezone'])) {
-    $utz = fp_trim($account->settings['timezone']);
+    $utz = trim($account->settings['timezone']);
   }
   if ($utz) return $utz;
 
@@ -894,7 +905,7 @@ function variable_exists($name) {
  */
 function variable_get($name, $default_value = "") {
 
-  $val = null;
+  $val = NULL;
   // First, check in our GLOBALS array, like a cache...
   if (isset($GLOBALS["fp_system_settings"][$name])) {
     $val = $GLOBALS["fp_system_settings"][$name];
@@ -931,7 +942,7 @@ function variable_get($name, $default_value = "") {
   if ($val === NULL) {
     // If val is still NULL, set to default value.
     // We don't do this for FALSE, as it might intentionally be
-    // false.
+    // FALSE.
     $val = $default_value;
   }
 

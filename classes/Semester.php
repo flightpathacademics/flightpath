@@ -42,10 +42,10 @@ class Semester extends stdClass
 	  
 		if ($this->semester_num == $semester->semester_num)
 		{
-			  return true;
+			  return TRUE;
 		}
 		
-		return false;			
+		return FALSE;			
 	}
 	
 	function assign_title()

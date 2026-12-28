@@ -57,7 +57,7 @@ class StudentTest extends FlightPathTestCase
   {
     $student = new Student("999999999");
 
-    $transfer_course = $student->list_courses_taken->find_specific_course(42946, 201660, true, true);
+    $transfer_course = $student->list_courses_taken->find_specific_course(42946, 201660, TRUE, TRUE);
 
     $this->assertNotFalse($transfer_course);
     $this->assertTrue($transfer_course->bool_transfer);
@@ -290,7 +290,7 @@ class StudentTest extends FlightPathTestCase
 
     $this->assertFalse($student->get_transfer_course_eqv(999999999));
 
-    $this->assertFalse($student->get_transfer_course_eqv(42946, false, "", 4));
+    $this->assertFalse($student->get_transfer_course_eqv(42946, FALSE, "", 4));
   }
 
   /**
@@ -303,7 +303,7 @@ class StudentTest extends FlightPathTestCase
 
     $student->load_unassignments();
 
-    $course = $student->list_courses_taken->find_specific_course(962172, 200860, false, true, null, 5450264);
+    $course = $student->list_courses_taken->find_specific_course(962172, 200860, FALSE, TRUE, NULL, 5450264);
 
     $this->assertNotFalse($course);
     $this->assertSame(2, $course->group_list_unassigned->get_size());
@@ -327,7 +327,7 @@ class StudentTest extends FlightPathTestCase
     $this->assertSame(3, $unassigned_groups["4992826_5450264"]["db_id"]);
     $this->assertSame(5450264, $unassigned_groups["4992826_5450264"]["degree_id"]);
 
-    $course = $student->list_courses_taken->find_specific_course(479538, 200940, false, true, null, 5450264);
+    $course = $student->list_courses_taken->find_specific_course(479538, 200940, FALSE, TRUE, NULL, 5450264);
 
     $this->assertNotFalse($course);
     $this->assertSame(1, $course->group_list_unassigned->get_size());

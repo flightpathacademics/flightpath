@@ -33,20 +33,20 @@ class AdvisingScreen extends stdClass
    *       not draw certain elements.
    *
    */
-  function __construct($script_filename = "", ?FlightPath $flightpath = null, $screen_mode = "")
+  function __construct($script_filename = "", ?FlightPath $flightpath = NULL, $screen_mode = "")
   {
     $this->width_array = Array("10%", "8%","8%", "17%", "26%", "10%", "10%", "9%");
     $this->popup_width_array = Array("17%", "1%", "1%", "15%", "26%", "15%", "15%", "10%");
 
     $this->script_filename = $script_filename;
-    $this->is_on_left = true;
+    $this->is_on_left = TRUE;
     $this->box_array = array();
     $this->footnote_array = array();
 
     $this->page_extra_css_files = array();
 
     $this->flightpath = $flightpath;
-    if ($flightpath != null) {
+    if ($flightpath != NULL) {
       $this->degree_plan = $flightpath->degree_plan;
       $this->student = $flightpath->student;
     }
@@ -56,10 +56,10 @@ class AdvisingScreen extends stdClass
 
     if ($screen_mode == "popup")
     {
-      $this->bool_popup = true;
+      $this->bool_popup = TRUE;
     }
 
-    $this->bool_blank = false;
+    $this->bool_blank = FALSE;
 
     $this->screen_mode = $screen_mode;
 
@@ -98,7 +98,7 @@ class AdvisingScreen extends stdClass
  * @param bool $bool_start_closed
  * @return String
  */
-function draw_c_fieldset($content, $legend = "Click to expand/collapse", $bool_start_closed = false)
+function draw_c_fieldset($content, $legend = "Click to expand/collapse", $bool_start_closed = FALSE)
 {
 
   // Create a random ID for this fieldset, js, and styles.
@@ -335,7 +335,7 @@ function draw_menu_items($menu_array) {
 
 
     $print_option = "";
-    if ($this->bool_print == true) {
+    if ($this->bool_print == TRUE) {
       $page_body_classes .= " bool-print";
     }
 
@@ -457,7 +457,7 @@ function draw_menu_items($menu_array) {
     $page_template_filename = $theme . "/page.tpl.php";
 
     // If there is a special theme file we should be using based on the URL, set it here.
-    $q = fp_trim(strtolower((string) @$_REQUEST['q']));
+    $q = trim(strtolower((string) @$_REQUEST['q']));
     if ($q) {
       $q = trim(str_replace("/", "-", $q));
       if ($q) {
@@ -585,7 +585,7 @@ function draw_menu_items($menu_array) {
   function build_transfer_credit()
   {
     $pC = "";
-    $is_empty = true;
+    $is_empty = TRUE;
     $pC .= $this->draw_semester_box_top("Transfer Credit", FALSE);
     // Basically, go through all the courses the student has taken,
     // And only show the transfers.  This is similar to Excess credit.
@@ -596,36 +596,36 @@ function draw_menu_items($menu_array) {
 
     // Now, sort alphabetical and display on screen.
 
-    $this->student->list_courses_taken->sort_alphabetical_order(false, true);
+    $this->student->list_courses_taken->sort_alphabetical_order(FALSE, TRUE);
     $this->student->list_courses_taken->reset_counter();
     while($this->student->list_courses_taken->has_more())
     {
       $course = $this->student->list_courses_taken->get_next();
 
       // Skip non transfer credits.
-      if ($course->bool_transfer != true)
+      if ($course->bool_transfer != TRUE)
       {
         continue;
       }
 
-      $bool_add_footnote = false;
-      if ($course->get_has_been_displayed($course->req_by_degree_id) == true)
+      $bool_add_footnote = FALSE;
+      if ($course->get_has_been_displayed($course->req_by_degree_id) == TRUE)
       { // Show the footnote if this has already been displayed
         // elsewhere on the page.
-        $bool_add_footnote = true;
+        $bool_add_footnote = TRUE;
       }
 
       // Tell the course what group we are coming from. (in this case: none)
       $course->disp_for_group_id = "";
 
-      $pC .= $this->draw_course_row($course,"","",false,false,$bool_add_footnote,true);
-      $is_empty = false;
+      $pC .= $this->draw_course_row($course,"","",FALSE,FALSE,$bool_add_footnote,TRUE);
+      $is_empty = FALSE;
 
     }
 
 
 
-    if (@$GLOBALS["advising_course_has_asterisk"] == true)
+    if (@$GLOBALS["advising_course_has_asterisk"] == TRUE)
     {
       $pC .= "<tr>
         <td colspan='10'>
@@ -659,7 +659,7 @@ function draw_menu_items($menu_array) {
   function build_graduate_credit()
   {
     $pC = "";
-    $is_empty = true;
+    $is_empty = TRUE;
     $pC .= $this->draw_semester_box_top(variable_get_for_school("graduate_credits_block_title", t("Graduate Credits"), $this->student->school_id), FALSE);
     // Basically, go through all the courses the student has taken,
     // And only show the graduate credits.  Similar to build_transfer_credits
@@ -667,7 +667,7 @@ function draw_menu_items($menu_array) {
     $graduate_level_codes_array = csv_to_array(variable_get_for_school("graduate_level_codes", "GR", $this->student->school_id));
 
 
-    $this->student->list_courses_taken->sort_alphabetical_order(false, true);
+    $this->student->list_courses_taken->sort_alphabetical_order(FALSE, TRUE);
     $this->student->list_courses_taken->reset_counter();
     while($this->student->list_courses_taken->has_more())
     {
@@ -682,7 +682,7 @@ function draw_menu_items($menu_array) {
       // Tell the course_row what group we are coming from. (in this case: none)
       $course->disp_for_group_id = "";
 
-      $pC .= $this->draw_course_row($course,"","",false,false,false,true);
+      $pC .= $this->draw_course_row($course,"","",FALSE,FALSE,FALSE,TRUE);
       $is_empty = FALSE;
 
     }
@@ -742,7 +742,7 @@ function draw_menu_items($menu_array) {
 
     $pC = "";
     $pC .= $this->draw_semester_box_top(t("Excess Credits"));
-    $is_empty = true;
+    $is_empty = TRUE;
 
     // Should we exclude graduate credits from this list?
     $bool_grad_credit_block = (variable_get_for_school("display_graduate_credits_block", "yes", $this->student->school_id) == "yes") ? TRUE : FALSE;
@@ -764,7 +764,7 @@ function draw_menu_items($menu_array) {
       }
 
       // Skip transfer credits.
-      if ($course->bool_transfer == true)
+      if ($course->bool_transfer == TRUE)
       {
         continue;
       }
@@ -788,8 +788,8 @@ function draw_menu_items($menu_array) {
       // Tell the course_row what group we are coming from. (in this case: none)
       $course->disp_for_group_id = "";
 
-      $pC .= $this->draw_course_row($course,"","",false,false);
-      $is_empty = false;
+      $pC .= $this->draw_course_row($course,"","",FALSE,FALSE);
+      $is_empty = FALSE;
     }
 
 
@@ -826,12 +826,12 @@ function draw_menu_items($menu_array) {
     $school_id = db_get_school_id_for_student_cwid($student_cwid);
 
     //$pC = "";
-    $is_empty = true;
+    $is_empty = TRUE;
     if ($bool_include_box_top) {
-      //$pC .= $this->draw_semester_box_top(t("Footnotes & Messages"), true);
+      //$pC .= $this->draw_semester_box_top(t("Footnotes & Messages"), TRUE);
 
       $render['box_top'] = array(
-        'value' => $this->draw_semester_box_top(t("Footnotes & Messages"), true),
+        'value' => $this->draw_semester_box_top(t("Footnotes & Messages"), TRUE),
         'weight' => 100,
       );
 
@@ -871,7 +871,7 @@ function draw_menu_items($menu_array) {
 
       $weight = $weight + 10;
 
-      $is_empty = false;
+      $is_empty = FALSE;
       $ccount = 0;
       if (isset($this->footnote_array) && is_array($this->footnote_array) && isset($this->footnote_array[$fn_type])) {
         $ccount = count($this->footnote_array[$fn_type]);
@@ -889,22 +889,22 @@ function draw_menu_items($menu_array) {
         $extra = ".";
 
         $temp = explode(" ~~ ", $line);
-        $o_course = fp_trim(@$temp[0]);
-        $new_course = fp_trim(@$temp[1]);
-        $using_hours = fp_trim(@$temp[2]);
+        $o_course = trim($temp[0]);
+        $new_course = trim($temp[1] ?? '');
+        $using_hours = trim($temp[2] ?? '');
         if ($using_hours != "")
         {
           $using_hours = "($using_hours " . t("hrs") . ")";
         }
-        $in_group = fp_trim(@$temp[3]);
-        $sub_id = fp_trim(@$temp[4]);
+        $in_group = trim($temp[3] ?? '');
+        $sub_id = trim($temp[4] ?? '');
 
 
         $fbetween = $fn_between[$fn_type];
 
         $sub_details = $this->db->get_substitution_details($sub_id);
 
-        $remarks = fp_trim(@$sub_details["remarks"]);
+        $remarks = trim($sub_details["remarks"] ?? '');
         $sub_faculty_cwid = @$sub_details["faculty_cwid"];
 
         $sub_degree_plan = new DegreePlan();
@@ -1011,7 +1011,7 @@ function draw_menu_items($menu_array) {
 
       $l_si = $c->subject_id;
       $l_cn = $c->course_num;
-      $l_term = $c->get_term_description(true);
+      $l_term = $c->get_term_description(TRUE);
 
       $html .= "<div class=' ' style='padding-left: 10px; padding-bottom: 5px;
                                        margin-left: 1.5em; text-indent: -1.5em;'>
@@ -1021,12 +1021,12 @@ function draw_menu_items($menu_array) {
 
       $html .= "</div>";
 
-      $ut_is_empty = false;
-      $is_empty = false;
+      $ut_is_empty = FALSE;
+      $is_empty = FALSE;
     }
 
 
-    if ($ut_is_empty == false)
+    if ($ut_is_empty == FALSE)
     {
       $mtitle = "<div style='padding-bottom: 10px;'>
             <div style='padding-bottom: 5px;'>
@@ -1055,7 +1055,7 @@ function draw_menu_items($menu_array) {
     {
       $c = $this->student->list_courses_taken->get_next();
       // Skip courses which haven't had anything moved.
-      if ($c->group_list_unassigned->is_empty == true) {
+      if ($c->group_list_unassigned->is_empty == TRUE) {
         continue;
       }
 
@@ -1065,7 +1065,7 @@ function draw_menu_items($menu_array) {
 
       $l_s_i = $c->subject_id;
       $l_c_n = $c->course_num;
-      $l_term = $c->get_term_description(true);
+      $l_term = $c->get_term_description(TRUE);
 
 
       $c->group_list_unassigned->reset_counter();
@@ -1097,11 +1097,11 @@ function draw_menu_items($menu_array) {
 
       }
 
-      $m_is_empty = false;
-      $is_empty = false;
+      $m_is_empty = FALSE;
+      $is_empty = FALSE;
     }
 
-    if ($m_is_empty == false)
+    if ($m_is_empty == FALSE)
     {
       $mtitle = "<div style='padding-bottom: 10px;'>
             <div style='padding-bottom: 5px;' class='moved-courses'>
@@ -1121,13 +1121,13 @@ function draw_menu_items($menu_array) {
 
     // For admins only....
     if (user_has_permission("can_substitute") && $bool_include_box_top) {
-      if ($this->bool_print != true)
+      if ($this->bool_print != TRUE)
       {// Don't display in print view.
         $purl = fp_url("advise/popup-toolbox/transfers");
         $html = "<div class='admin-toolbox-link-wrapper'>
           <a href='javascript: popupSmallIframeDialog(\"" . $purl . "\",\"" . t("Administrator&#39;s Toolbox") . "\",\"\");'><i class='fa fa-gears'></i> " . t("Administrator's Toolbox") . "</a>
         </div>";
-        $is_empty = false;
+        $is_empty = FALSE;
 
         $render['section_administrator_toolbox_link'] = array(
           'value' => $html,
@@ -1184,7 +1184,7 @@ function draw_menu_items($menu_array) {
         " . t("The following substitutions have been made for this student:") . "
         <br><br>
         ";
-    $is_empty = true;
+    $is_empty = TRUE;
 
 
     $this->student->list_substitutions->reset_counter();
@@ -1223,14 +1223,14 @@ function draw_menu_items($menu_array) {
 
       $sub_action = t("was substituted for");
       $sub_trans_notice = "";
-      if ($substitution->bool_group_addition == true)
+      if ($substitution->bool_group_addition == TRUE)
       {
         $sub_action = t("was added to");
         $cr_s_i = $cr_c_n = "";
         $in_group = str_replace("in","",$in_group);
       }
 
-      if ($subbed_course->bool_transfer == true && is_object($subbed_course->course_transfer))
+      if ($subbed_course->bool_transfer == TRUE && is_object($subbed_course->course_transfer))
       {
         $sub_s_i = $subbed_course->course_transfer->subject_id;
         $sub_c_n = $subbed_course->course_transfer->course_num;
@@ -1239,7 +1239,7 @@ function draw_menu_items($menu_array) {
 
       $extra = $by = $remarks = "";
       $temp = $this->db->get_substitution_details($db_substitution_id);
-      $by = $this->db->get_faculty_name($temp["faculty_cwid"], false);
+      $by = $this->db->get_faculty_name($temp["faculty_cwid"], FALSE);
       $remarks = $temp["remarks"];
       $ondate = format_date($temp["posted"]);
 
@@ -1276,10 +1276,10 @@ function draw_menu_items($menu_array) {
               <a href='javascript: popupRemoveSubstitution(\"$db_substitution_id\");'>" . t("Remove substitution?") . "</a>
           </div>";
 
-      $is_empty = false;
+      $is_empty = FALSE;
     }
 
-    if ($is_empty == true)
+    if ($is_empty == TRUE)
     {
       $pC .= "<div align='center'>" . t("No substitutions have been made for this student.") . "</div>";
     }
@@ -1308,7 +1308,7 @@ function draw_menu_items($menu_array) {
         " . t("This student has the following transfer credits and equivalencies.") . "
         <br><br>
         ";
-    $is_empty = true;
+    $is_empty = TRUE;
 
 
     $student_cwid = $this->student->student_cwid;
@@ -1318,14 +1318,14 @@ function draw_menu_items($menu_array) {
     $retake_grades = csv_to_array(variable_get_for_school("retake_grades", "F,W", $school_id));
 
 
-    $this->student->list_courses_taken->sort_alphabetical_order(false, true);
+    $this->student->list_courses_taken->sort_alphabetical_order(FALSE, TRUE);
     $this->student->list_courses_taken->reset_counter();
     while($this->student->list_courses_taken->has_more())
     {
       $c = $this->student->list_courses_taken->get_next();
 
       // Skip non transfer credits.
-      if ($c->bool_transfer != true)
+      if ($c->bool_transfer != TRUE)
       {
         continue;
       }
@@ -1344,7 +1344,7 @@ function draw_menu_items($menu_array) {
 
       $t_s_i = $course->subject_id;
       $t_c_n = $course->course_num;
-      $t_term = $c->get_term_description(true);
+      $t_term = $c->get_term_description(TRUE);
       $grade = $c->grade;
       if (in_array($grade, $retake_grades)) {
         $grade = "<span style='color: red;'>$grade</span>";
@@ -1355,7 +1355,7 @@ function draw_menu_items($menu_array) {
       $pC .= "<div class=' ' style='padding-bottom: 15px;'>
               <b>$t_s_i $t_c_n</b> (" . $c->get_hours_awarded() . " " . t("hrs") . ") - $grade - $t_term - $t_inst
                 ";
-      if (isset($c->bool_substitution) && $c->bool_substitution_split == true)
+      if (isset($c->bool_substitution) && $c->bool_substitution_split == TRUE)
       {
         $pC .= "<div class=' '><b> +/- </b> This course's hours were split in a substitution.</div>";
       }
@@ -1385,10 +1385,10 @@ function draw_menu_items($menu_array) {
 
       $pC .= "</div>";
 
-      $is_empty = false;
+      $is_empty = FALSE;
     }
 
-    if ($is_empty == true) {
+    if ($is_empty == TRUE) {
       $pC .= "<div align='center'>" . t("There are no transfer equivalencies for this student.") . "</div>";
     }
 
@@ -1476,7 +1476,7 @@ function draw_menu_items($menu_array) {
             <th>Attributes</th>
           </tr>
           ";
-    $is_empty = true;
+    $is_empty = TRUE;
     if ($order == "name") {
       $this->student->list_courses_taken->sort_alphabetical_order($direction == "desc");
     } 
@@ -1514,7 +1514,7 @@ function draw_menu_items($menu_array) {
 
 
       $l_title = $this->fix_course_title($c->title);
-      $l_term = $c->get_term_description(true);
+      $l_term = $c->get_term_description(TRUE);
 
       $h = $c->get_hours_awarded();
       if ($c->bool_ghost_hour) {
@@ -1563,10 +1563,10 @@ function draw_menu_items($menu_array) {
 
       $pC .= "</tr>$eqv_line";
 
-      $is_empty = false;
+      $is_empty = FALSE;
     }
 
-    if ($is_empty == true)
+    if ($is_empty == TRUE)
     {
       $pC .= "<div align='center'>" . t("No courses have been moved for this student.") . "</div>";
     }
@@ -1602,7 +1602,7 @@ function draw_menu_items($menu_array) {
         " . t("This student has the following course movements.") . "
         <br><br>
         ";
-    $is_empty = true;
+    $is_empty = TRUE;
 
     $this->student->list_courses_taken->sort_alphabetical_order();
     $this->student->list_courses_taken->reset_counter();
@@ -1611,7 +1611,7 @@ function draw_menu_items($menu_array) {
       $c = $this->student->list_courses_taken->get_next();
 
       // Skip courses which haven't had anything moved.
-      if ($c->group_list_unassigned->is_empty == true)
+      if ($c->group_list_unassigned->is_empty == TRUE)
       {
         continue;
       }
@@ -1625,7 +1625,7 @@ function draw_menu_items($menu_array) {
       $l_s_i = $c->subject_id;
       $l_c_n = $c->course_num;
       $l_title = $this->fix_course_title($c->title);
-      $l_term = $c->get_term_description(true);
+      $l_term = $c->get_term_description(TRUE);
 
       $h = $c->get_hours_awarded();
       if ($c->bool_ghost_hour) {
@@ -1667,10 +1667,10 @@ function draw_menu_items($menu_array) {
 
       $pC .= "</div>";
 
-      $is_empty = false;
+      $is_empty = FALSE;
     }
 
-    if ($is_empty == true)
+    if ($is_empty == TRUE)
     {
       $pC .= "<div align='center'>" . t("No courses have been moved for this student.") . "</div>";
     }
@@ -2002,8 +2002,8 @@ function draw_menu_items($menu_array) {
         $temp = explode("~", $line);
         $requirement_type = trim($temp[0]);
         $label = trim($temp[1]);
-        $unfinished_col = @trim($temp[2]);
-        $progress_col = @trim($temp[3]);
+        $unfinished_col = trim($temp[2] ?? '');
+        $progress_col = trim($temp[3] ?? '');
 
         if ($unfinished_col == "") $unfinished_col = "660000";
         if ($progress_col == "") $progress_col = "FFCC33";
@@ -2366,7 +2366,7 @@ function draw_menu_items($menu_array) {
    * @param string $style
    * @return string
    */
-  function draw_button($title, $on_click, $bool_padd = true, $style = "")
+  function draw_button($title, $on_click, $bool_padd = TRUE, $style = "")
   {
     // Style is expected to look like:
     // style='some:thing;'
@@ -2446,7 +2446,7 @@ function draw_menu_items($menu_array) {
    *
    * @param bool $show_advising_buttons
    *        - Should we show the advising buttons in this popup?  Would be
-   *          set to false for student view, or for anyone who is not
+   *          set to FALSE for student view, or for anyone who is not
    *          allowed to advise this course into a group for the student.
    *
    * @return string
@@ -2483,7 +2483,7 @@ function draw_menu_items($menu_array) {
 
 
 
-    if ($course == null)
+    if ($course == NULL)
     {
       // No course available!
 
@@ -2537,7 +2537,7 @@ function draw_menu_items($menu_array) {
     $initials = variable_get_for_school("school_initials", "DEMO", $school_id);
 
     $pC .= "<!--EQV1-->";
-    $bool_transferEqv = true;
+    $bool_transferEqv = TRUE;
     if ($course->bool_transfer)
     {
       // This is a transfer course.  Begin by displaying the transfer credit's
@@ -2567,7 +2567,7 @@ function draw_menu_items($menu_array) {
       $transfer_eqv_text = $course->course_transfer->transfer_eqv_text;
       if ($transfer_eqv_text == "") {
         $transfer_eqv_text = t("Not entered or not applicable.");
-        $bool_transferEqv = false;
+        $bool_transferEqv = FALSE;
       }
 
       $html .= "$initials Eqv: $transfer_eqv_text<br>
@@ -2691,7 +2691,7 @@ function draw_menu_items($menu_array) {
     }
 
     // The -1 for get_bool_substitution means, is it being used in ANY substitution?
-    if ($course->bool_transfer == true && $course->course_id < 1 && $course->get_bool_substitution(-1) == FALSE)
+    if ($course->bool_transfer == TRUE && $course->course_id < 1 && $course->get_bool_substitution(-1) == FALSE)
     { // No local eqv!
 
       $html = "";
@@ -2726,7 +2726,7 @@ function draw_menu_items($menu_array) {
 
 
     }
-    elseif ($course->bool_transfer == true && $course->course_id > 0 && $course->get_bool_substitution(-1) == FALSE)
+    elseif ($course->bool_transfer == TRUE && $course->course_id > 0 && $course->get_bool_substitution(-1) == FALSE)
     { // Has a local eqv!
       $html = "";
 
@@ -2869,7 +2869,7 @@ function draw_menu_items($menu_array) {
 
     ////////////////
     // Is this course assigned to a group?
-    if ($course->disp_for_group_id != "" && $course->grade != "" && $course->bool_transfer != true && $course->get_bool_substitution($course->req_by_degree_id) != TRUE)
+    if ($course->disp_for_group_id != "" && $course->grade != "" && $course->bool_transfer != TRUE && $course->get_bool_substitution($course->req_by_degree_id) != TRUE)
     {
 
       $html = "";
@@ -2903,7 +2903,7 @@ function draw_menu_items($menu_array) {
 
 
     }
-    else if ($course->grade != "" && $course->bool_transfer != true && $course->get_bool_substitution($course->req_by_degree_id) != TRUE && $course->get_has_been_assigned_to_degree_id()) {
+    else if ($course->grade != "" && $course->bool_transfer != TRUE && $course->get_bool_substitution($course->req_by_degree_id) != TRUE && $course->get_has_been_assigned_to_degree_id()) {
       // Course is not assigned to a group; it's on the bare degree plan.  group_id = 0.
       // If user is an admin...
 
@@ -2998,7 +2998,7 @@ function draw_menu_items($menu_array) {
       $req_degree_plan = new DegreePlan();
       $req_degree_plan->degree_id = $required_degree_id;
 
-      $by = $db->get_faculty_name($temp["faculty_cwid"], false);
+      $by = $db->get_faculty_name($temp["faculty_cwid"], FALSE);
       $remarks = $temp["remarks"];
       $ondate = format_date($temp["posted"], "", "n/d/Y");
 
@@ -3090,7 +3090,7 @@ function draw_menu_items($menu_array) {
 
     // Some hidden vars and other details
     $html = "";
-    if ($show_advising_buttons == true && !$this->bool_blank) {
+    if ($show_advising_buttons == TRUE && !$this->bool_blank) {
 
       // Insert a hidden radio button so the javascript works okay...
       $html .= "<input type='radio' name='course' value='$course->course_id' checked='checked'
@@ -3112,7 +3112,7 @@ function draw_menu_items($menu_array) {
         $html .= fp_render_button(t("Select Course"), $group_js_select);
       }
     }
-    else if ($show_advising_buttons == false && $course->has_variable_hours() == true && $course->grade == "" && $this->user_can_make_advising_selections() && !$this->bool_blank) {
+    else if ($show_advising_buttons == FALSE && $course->has_variable_hours() == TRUE && $course->grade == "" && $this->user_can_make_advising_selections() && !$this->bool_blank) {
       // Show an "update" button, and use the course's assigned_to_group_id and
       // assigned_to_semester_num.
       $html .= "<input type='hidden' name='varHours' id='varHours' value='$var_hours_default'> \n";
@@ -3448,7 +3448,7 @@ function draw_menu_items($menu_array) {
 
 
     // Add hour count to the bottom...
-    if ($bool_display_hour_count == true && $count_hoursCompleted > 0)
+    if ($bool_display_hour_count == TRUE && $count_hoursCompleted > 0)
     {
       $p = "<tr><td colspan='8'>
         <div class='advise-completed-hours' style='text-align:right; margin-top: 10px;'>
@@ -3584,7 +3584,7 @@ function draw_menu_items($menu_array) {
 
 
         // Because PHP has dumb floating point arithmatic, we are going to round our values to 8 places,
-        // otherwise I was getting weird results like 0.34 < 0.34 == true.  I chose 8 places to make sure it wouldn't
+        // otherwise I was getting weird results like 0.34 < 0.34 == TRUE.  I chose 8 places to make sure it wouldn't
         // actually cause the values to round and mess up the math.
         $remaining = round($remaining, 8);
         $ch = round($ch, 8);
@@ -3598,7 +3598,7 @@ function draw_menu_items($menu_array) {
         }
 
 
-        $c->temp_flag = false;
+        $c->temp_flag = FALSE;
         $c->icon_filename = $group->icon_filename;
         $c->title_text = "This course is a member of $group->title." . " ($place_group->requirement_type)";
         $c->requirement_type = $place_group->requirement_type;
@@ -3614,7 +3614,7 @@ function draw_menu_items($menu_array) {
 
 
 
-      if ($course->bool_advised_to_take && $course->get_has_been_displayed($req_by_degree_id) != true && $course->assigned_to_semester_num == $display_semesterNum)
+      if ($course->bool_advised_to_take && $course->get_has_been_displayed($req_by_degree_id) != TRUE && $course->assigned_to_semester_num == $display_semesterNum)
       {
 
 
@@ -3626,7 +3626,7 @@ function draw_menu_items($menu_array) {
            continue;
         }
 
-        $c->temp_flag = true;
+        $c->temp_flag = TRUE;
         $c->icon_filename = $group->icon_filename;
         $c->req_by_degree_id = $req_by_degree_id;
         $c->title_text = t("The student has been advised to take this course to fulfill a @gt requirement.", array("@gt" => $group->title));
@@ -3660,7 +3660,7 @@ function draw_menu_items($menu_array) {
           $remaining = $place_group->hours_required - $fulfilled_hours;
 
 
-          if (!($course->course_list_fulfilled_by->is_empty) && $course->course_list_fulfilled_by->get_first()->get_has_been_displayed($req_by_degree_id) != true && $course->get_has_been_displayed($req_by_degree_id) != true)
+          if (!($course->course_list_fulfilled_by->is_empty) && $course->course_list_fulfilled_by->get_first()->get_has_been_displayed($req_by_degree_id) != TRUE && $course->get_has_been_displayed($req_by_degree_id) != TRUE)
           {
             $c = $course->course_list_fulfilled_by->get_first();
             if ($remaining < $c->get_hours() || $remaining == 0)
@@ -3668,7 +3668,7 @@ function draw_menu_items($menu_array) {
               continue;
             }
 
-            $c->temp_flag = false;
+            $c->temp_flag = FALSE;
             $c->icon_filename = $group->icon_filename;
             $c->title_text = "This course is a member of $group->title." . "($place_group->requirement_type)";
             $c->requirement_type = $place_group->requirement_type;
@@ -3693,7 +3693,7 @@ function draw_menu_items($menu_array) {
 
           }
 
-          if ($course->bool_advised_to_take && $course->get_has_been_displayed($req_by_degree_id) != true && $course->assigned_to_semester_num == $display_semesterNum)
+          if ($course->bool_advised_to_take && $course->get_has_been_displayed($req_by_degree_id) != TRUE && $course->assigned_to_semester_num == $display_semesterNum)
           {
 
             $c = $course;
@@ -3703,7 +3703,7 @@ function draw_menu_items($menu_array) {
               continue;
             }
 
-            $c->temp_flag = true;
+            $c->temp_flag = TRUE;
             $c->icon_filename = $group->icon_filename;
             $c->req_by_degree_id = $req_by_degree_id;
             $c->title_text = "The student has been advised to take this course to fulfill a $group->title requirement.";
@@ -3731,7 +3731,7 @@ function draw_menu_items($menu_array) {
     $rtn .= $this->display_group_course_list($display_course_list, $group, $display_semesterNum);
 
 
-    // original: $fulfilled_hours = $display_course_list->count_hours("", false, false, TRUE, false, $req_by_degree_id);
+    // original: $fulfilled_hours = $display_course_list->count_hours("", FALSE, FALSE, TRUE, FALSE, $req_by_degree_id);
     // Changing to new line, to match other argument list for previous occurances of 'fulfilled_hours'. This makes it so that
     // a zero-hour course does not "use up" a 1 hour spot in the course hour counts.
     // TODO:  This might cause a group of *only* zero hour courses to never count as being filled.
@@ -3739,7 +3739,7 @@ function draw_menu_items($menu_array) {
     $fulfilled_hours = $display_course_list->count_hours("", FALSE, TRUE, FALSE, FALSE, $req_by_degree_id);
 
 
-    $fulfilled_credit_hours = $display_course_list->count_credit_hours("",false,true);
+    $fulfilled_credit_hours = $display_course_list->count_credit_hours("",FALSE,TRUE);
 
 
 
@@ -4058,7 +4058,7 @@ function draw_menu_items($menu_array) {
    * @param bool $hideheaders
    * @return string
    */
-  function draw_semester_box_top($title, $hideheaders = false)
+  function draw_semester_box_top($title, $hideheaders = FALSE)
   {
 
     $extra_classes = " fp-semester-box-top fp-semester-box-top-" . fp_get_machine_readable(strtolower($title));
@@ -4200,7 +4200,7 @@ function draw_menu_items($menu_array) {
    *
    * @return string
    */
-  function draw_course_row(Course $course, $icon_filename = "", $title_text = "", $js_toggle_and_save = false, $bool_display_check = true, $bool_add_footnote = true, $bool_add_asterisk_to_transfers = false, $group = NULL)
+  function draw_course_row(Course $course, $icon_filename = "", $title_text = "", $js_toggle_and_save = FALSE, $bool_display_check = TRUE, $bool_add_footnote = TRUE, $bool_add_asterisk_to_transfers = FALSE, $group = NULL)
   {
 
 
@@ -4235,7 +4235,7 @@ function draw_menu_items($menu_array) {
     $course->assign_display_status();
     // If the course has already been advised in a different semester,
     // we should set the advising_term_code to that and disable unchecking.
-    if ($course->advised_term_code != NULL && $course->advised_term_code != 0 && $course->advised_term_code != '' && $course->bool_advised_to_take == true && $course->advised_term_code != $advising_term_code)
+    if ($course->advised_term_code != NULL && $course->advised_term_code != 0 && $course->advised_term_code != '' && $course->bool_advised_to_take == TRUE && $course->advised_term_code != $advising_term_code)
     {
       $course->display_status = "disabled";
       $advising_term_code = $course->advised_term_code;
@@ -4292,7 +4292,7 @@ function draw_menu_items($menu_array) {
     $ast = "";
     // Is this actually a transfer course?  If so, display its
     // original subject_id and course_num.
-    if ($course->bool_transfer == true)
+    if ($course->bool_transfer == TRUE)
     {
       $bool_transfer = TRUE;
       if ($course->course_transfer->subject_id == '') {
@@ -4302,18 +4302,18 @@ function draw_menu_items($menu_array) {
       $course_num = $course->course_transfer->course_num;
       $institution_name = $course->course_transfer->institution_name;
 
-      if ($bool_add_asterisk_to_transfers == true)
+      if ($bool_add_asterisk_to_transfers == TRUE)
       {
         $course->course_transfer->load_descriptive_transfer_data($this->student->student_cwid);
         if ($course->course_transfer->transfer_eqv_text != "")
         {
           $ast = "<i class='advising-course-transfer-ast fa fa-asterisk'></i>";
-          $GLOBALS["advising_course_has_asterisk"] = true;
+          $GLOBALS["advising_course_has_asterisk"] = TRUE;
         }
       }
 
       // Apply a footnote if it has a local eqv.
-      if ($bool_add_footnote == true && $course->course_id > 0)
+      if ($bool_add_footnote == TRUE && $course->course_id > 0)
       {
         $footnote = "";
 
@@ -4323,7 +4323,7 @@ function draw_menu_items($menu_array) {
           $fcount = @count($this->footnote_array["transfer"]) + 1;
         }
 
-        if ($course->get_has_been_displayed() == true)
+        if ($course->get_has_been_displayed() == TRUE)
         { // If we've already displayed this course once, and are
           // now showing it again (like in the Transfer Credit list)
           // we do not want to increment the footnote counter.
@@ -4333,7 +4333,7 @@ function draw_menu_items($menu_array) {
         $footnote .= "$fcount</span>";
         $this->footnote_array["transfer"][$fcount] = "$o_subject_id $o_course_num ~~ $subject_id $course_num ~~  ~~ $institution_name";
       }
-    } // bool_transfer == true
+    } // bool_transfer == TRUE
 
 
     $hours = $course->get_hours_awarded();
@@ -4359,13 +4359,13 @@ function draw_menu_items($menu_array) {
       }
 
 
-      if ($bool_add_footnote == true)
+      if ($bool_add_footnote == TRUE)
       {
         if (!isset($this->footnote_array["substitution"])) $this->footnote_array["substitution"] = array();
         $footnote = "";
         $footnote .= "<span class='superscript'>S";
         $fcount = count($this->footnote_array["substitution"]) + 1;
-        if ($course->get_has_been_displayed($course->req_by_degree_id) == true)
+        if ($course->get_has_been_displayed($course->req_by_degree_id) == TRUE)
         { // If we've already displayed this course once, and are
           // now showing it again (like in the Transfer Credit list)
           // we do not want to increment the footnote counter.
@@ -4379,7 +4379,7 @@ function draw_menu_items($menu_array) {
         $this->footnote_array["substitution"][$fcount] = "$o_subject_id $o_course_num ~~ $subject_id $course_num ~~ " . $course->get_substitution_hours() . " ~~ " . $course->get_first_assigned_to_group_id() . " ~~ $sub_id";
 
       }
-    } // if course->get_bool_substitution() == true
+    } // if course->get_bool_substitution() == TRUE
 
 
 
@@ -4429,7 +4429,7 @@ function draw_menu_items($menu_array) {
     if ($course->bool_hide_grade)
     {
       $dispgrade = "--";
-      $this->bool_hiding_grades = true;
+      $this->bool_hiding_grades = TRUE;
     }
 
     $display_status =  $course->display_status;
@@ -4482,14 +4482,14 @@ function draw_menu_items($menu_array) {
 
     $hid_value = "";
     $opchecked = "";
-    if ($course->bool_advised_to_take == true)
+    if ($course->bool_advised_to_take == TRUE)
     {
       $hid_value = "true";
       $opchecked = "-check";
     }
 
     $op_on_click_function = "toggleSelection";
-    if ($js_toggle_and_save == true)
+    if ($js_toggle_and_save == TRUE)
     {
       $op_on_click_function = "toggleSelectionAndSave";
     }
@@ -4560,7 +4560,7 @@ function draw_menu_items($menu_array) {
 
     $data_string = $course->to_data_string();
     $blank_degree_id = "";
-    if ($this->bool_blank == true)
+    if ($this->bool_blank == TRUE)
     {
       $blank_degree_id = $this->degree_plan->degree_id;
     }
@@ -4619,7 +4619,7 @@ function draw_menu_items($menu_array) {
 
     $hand_class = "hand";
 
-    if ($bool_display_check == false) {
+    if ($bool_display_check == FALSE) {
       unset($theme["op"]);
     }
 
@@ -4950,7 +4950,7 @@ function draw_menu_items($menu_array) {
 
     $min_var_hours = "";
     $var_hour_icon = "&nbsp;";
-    if ($course->has_variable_hours() == true)
+    if ($course->has_variable_hours() == TRUE)
     {
       $var_hour_icon = "<img src='" . fp_theme_location() . "/images/var_hour.gif'
                 title='" . t("This course has variable hours.") . "'
@@ -4966,7 +4966,7 @@ function draw_menu_items($menu_array) {
 
 
     $checked = "";
-    if ($course->bool_selected == true)
+    if ($course->bool_selected == TRUE)
     {
       $checked = " checked='checked' ";
     }
@@ -5083,7 +5083,7 @@ function draw_menu_items($menu_array) {
 
 
 
-    if ($course->bool_unselectable == true)
+    if ($course->bool_unselectable == TRUE)
     {
       // Cannot be selected, so remove that ability!
       $hand_class = "";
@@ -5191,7 +5191,7 @@ function draw_menu_items($menu_array) {
 
 
     $course = new Course($course_id);
-    $bool_sub_add = false;
+    $bool_sub_add = FALSE;
 
     $req_degree_plan = new DegreePlan();
     $req_degree_plan->degree_id = $req_by_degree_id;
@@ -5204,7 +5204,7 @@ function draw_menu_items($menu_array) {
     if ($course_id == 0)
     {
       $c_title = t("Substitute an additional course");
-      $bool_sub_add = true;
+      $bool_sub_add = TRUE;
     }
     $pC .= fp_render_section_title($c_title);
 
@@ -5218,7 +5218,7 @@ function draw_menu_items($menu_array) {
     {
       $new_group = new Group($group_id);
       $checked = "";
-      if ($bool_sub_add == true){$checked = "checked disabled";}
+      if ($bool_sub_add == TRUE){$checked = "checked disabled";}
       $extra = " " . t("in the group %newg.", array("%newg" => $new_group->title)) . "
       " . t("Addition only:") . " <input type='checkbox' id='cbAddition' value='true' $checked>
          <a href='javascript: alertSubAddition();'>?</a>";
@@ -5268,14 +5268,14 @@ function draw_menu_items($menu_array) {
 
           ";
 
-    $this->student->list_courses_taken->sort_alphabetical_order(false, true, FALSE, $req_by_degree_id);
+    $this->student->list_courses_taken->sort_alphabetical_order(FALSE, TRUE, FALSE, $req_by_degree_id);
 
     $school_id = db_get_school_id_for_student_cwid($this->student->student_cwid);
 
     for ($t = 0; $t <= 1; $t++)
     {
-      if ($t == 0) {$the_title = variable_get_for_school("school_initials", "DEMO", $school_id) . " " . t("Credits"); $bool_transferTest = true;}
-      if ($t == 1) {$the_title = t("Transfer Credits"); $bool_transferTest = false;}
+      if ($t == 0) {$the_title = variable_get_for_school("school_initials", "DEMO", $school_id) . " " . t("Credits"); $bool_transferTest = TRUE;}
+      if ($t == 1) {$the_title = t("Transfer Credits"); $bool_transferTest = FALSE;}
 
       $pC .= "<tr><td colspan='3' valign='top' class=' ' style='padding-bottom: 10px;'>
         $the_title
@@ -5288,7 +5288,7 @@ function draw_menu_items($menu_array) {
       $already_seen = array(); // keep track of the courses we've already seen.
       $used_hours_subs = array(); // extra help keeping up with how many hours we've used for particular courses in split up subs.
 
-      $is_empty = true;
+      $is_empty = TRUE;
       $this->student->list_courses_taken->reset_counter();
       while($this->student->list_courses_taken->has_more())
       {
@@ -5300,7 +5300,7 @@ function draw_menu_items($menu_array) {
         }
 
 
-        if (!$c->meets_min_grade_requirement_of(null, variable_get_for_school("minimum_substitutable_grade", "D", $school_id)))
+        if (!$c->meets_min_grade_requirement_of(NULL, variable_get_for_school("minimum_substitutable_grade", "D", $school_id)))
         {// Make sure the grade is OK.
           continue;
         }
@@ -5327,17 +5327,17 @@ function draw_menu_items($menu_array) {
 
 
         $t_flag = 0;
-        if ($c->bool_transfer == true)
+        if ($c->bool_transfer == TRUE)
         {
           $t_flag = 1;
         }
-        $is_empty = false;
+        $is_empty = FALSE;
 
         $subject_id = $c->subject_id;
         $course_num = $c->course_num;
         $tcourse_id = $c->course_id;
 
-        if ($bool_transferTest == false)
+        if ($bool_transferTest == FALSE)
         {
           // Meaning, we are looking at transfers now.
           // Does the transfer course have an eqv set up?  If so,
@@ -5462,7 +5462,7 @@ function draw_menu_items($menu_array) {
               $c->grade
             </td>
             <td valign='top' class='  underline'>
-              " . $c->get_term_description(true) . "
+              " . $c->get_term_description(TRUE) . "
             </td>
 
 
@@ -5536,7 +5536,7 @@ function draw_menu_items($menu_array) {
 
       } // while list_courses_taken
 
-      if ($is_empty == true)
+      if ($is_empty == TRUE)
       {
         // Meaning, there were no credits (may be the case with
         // transfer credits)
@@ -5637,7 +5637,7 @@ function draw_menu_items($menu_array) {
       // Attempt to figure out the remaining hours (NOT WORKING IN ALL CASES!)
       // This specifically messes up when trying to get fulfilled hours in groups
       // with branches.
-      $group_fulfilled_hours = $group->get_fulfilled_hours(true, true, false, $place_group->assigned_to_semester_num);
+      $group_fulfilled_hours = $group->get_fulfilled_hours(TRUE, TRUE, FALSE, $place_group->assigned_to_semester_num);
       $group_hours_remaining = $place_group->hours_required - $group_fulfilled_hours;
 
     }
@@ -5645,13 +5645,13 @@ function draw_menu_items($menu_array) {
 
     $display_semesterNum = $place_group->assigned_to_semester_num;
     $pC .= "<!--MSG--><!--MSG2--><!--BOXTOP-->";
-    $bool_display_submit = true;
-    $bool_display_back_to_subject_select = false;
-    $bool_subject_select = false;
-    $bool_unselectableCourses = false;
+    $bool_display_submit = TRUE;
+    $bool_display_back_to_subject_select = FALSE;
+    $bool_subject_select = FALSE;
+    $bool_unselectableCourses = FALSE;
     $final_course_list = new CourseList();
 
-    $public_note = fp_trim($group->public_note);
+    $public_note = trim($group->public_note ?? '');
     if ($public_note) {
       $pC .= "<tr><td colspan='8'><div class='group-public-note'>" . $public_note . "</div></td></tr>";
     }
@@ -5681,19 +5681,19 @@ function draw_menu_items($menu_array) {
         {
           // First, check to see if the user has already
           // selected a subject.
-          $selected_subject = addslashes(fp_trim(@$_GET["selected_subject"]));
+          $selected_subject = addslashes(trim($_GET["selected_subject"] ?? ''));
           if ($selected_subject == "")
           {
             // Prompt them to select a subject first.
             $pC .= $this->draw_popup_group_subject_select($subject_array, $group->group_id, $display_semesterNum, $group_hours_remaining, $req_by_degree_id);
             $new_course_list = new CourseList(); // empty it
-            $bool_display_submit = false;
-            $bool_subject_select = true;
+            $bool_display_submit = FALSE;
+            $bool_subject_select = TRUE;
           } else {
             // Reduce the newCourseList to only contain the
             // subjects selected.
             $new_course_list->exclude_all_subjects_except($selected_subject);
-            $bool_display_back_to_subject_select = true;
+            $bool_display_back_to_subject_select = TRUE;
           }
         }
       }
@@ -5726,7 +5726,7 @@ function draw_menu_items($menu_array) {
       // The first thing we need to do, is find the subgroup
       // or subgroups with the most # of matches.
       $new_course_list = new CourseList();
-      $all_zero= true;
+      $all_zero= TRUE;
 
 
       // Okay, this is a little squirely.  What I need to do
@@ -5738,7 +5738,7 @@ function draw_menu_items($menu_array) {
       while($group->list_groups->has_more())
       {
         $branch = $group->list_groups->get_next();
-        $fa_course_list->add_list($branch->list_courses->get_fulfilled_or_advised(true));
+        $fa_course_list->add_list($branch->list_courses->get_fulfilled_or_advised(TRUE));
       }
       $fa_course_list->remove_duplicates();
       //print_pre($fa_course_list->to_string());
@@ -5762,7 +5762,7 @@ function draw_menu_items($menu_array) {
         $branch = $group->list_groups->get_next();
         // recalculate count_of_matches here.
         $clone_branch = new Group();
-        $clone_branch->list_courses = $branch->list_courses->get_clone(true);
+        $clone_branch->list_courses = $branch->list_courses->get_clone(TRUE);
         $matches_count = $this->flightpath->get_count_of_matches($clone_branch, $new_student, $group);
         $branch->count_of_matches = $matches_count;
         if ($matches_count >= $highest_match_count)
@@ -5786,14 +5786,14 @@ function draw_menu_items($menu_array) {
           { // This branch has the right number of matches.  Add it.
 
             $new_course_list->add_list($branch->list_courses);
-            $all_zero = false;
+            $all_zero = FALSE;
           }
 
         }
 
       }
 
-      if ($all_zero == true)
+      if ($all_zero == TRUE)
       {
         // Meaning, all of the branches had 0 matches,
         // so we should add all the branches to the
@@ -5849,7 +5849,7 @@ function draw_menu_items($menu_array) {
 
       // Only do this if NOT in Add a Course group...
       // also, don't do it if we're looking at a "blank" degree.
-      $final_course_list->remove_previously_fulfilled($this->student->list_courses_taken, $group->group_id, true, $this->student->list_substitutions, $req_by_degree_id);
+      $final_course_list->remove_previously_fulfilled($this->student->list_courses_taken, $group->group_id, TRUE, $this->student->list_substitutions, $req_by_degree_id);
 
     }
 
@@ -5868,7 +5868,7 @@ function draw_menu_items($menu_array) {
     if ($final_course_list->assign_unselectable_courses_with_hours_greater_than($group_hours_remaining))
     {
 
-      $bool_unselectableCourses = true;
+      $bool_unselectableCourses = TRUE;
     }
 
     // Make sure all the courses in our final list have the same req_by_degree_id.
@@ -5902,7 +5902,7 @@ function draw_menu_items($menu_array) {
       $pC .= "            </div>
           </td>
           </tr>";
-      $bool_no_courses = true;
+      $bool_no_courses = TRUE;
     }
 
     $pC .= $this->draw_semester_box_bottom();
@@ -5913,7 +5913,7 @@ function draw_menu_items($menu_array) {
     $unselectable_notice = "";
 
     if ($group_hours_remaining == 1){$s = "";}
-    if ($bool_unselectableCourses == true) {
+    if ($bool_unselectableCourses == TRUE) {
       $unselectable_notice = " <div class=' '><i>(" . t("Courses worth more than %hrs hour$s
                 may not be selected.", array("%hrs" => $group_hours_remaining)) . ")</i></div>";
       if (user_has_permission("can_advise_students")) {
@@ -5927,7 +5927,7 @@ function draw_menu_items($menu_array) {
       }
     }
 
-    if ($group_hours_remaining < 200 && $bool_no_courses != true) {
+    if ($group_hours_remaining < 200 && $bool_no_courses != TRUE) {
       $disp_group_hours_remaining = $group_hours_remaining;
       // If we have min_hours, display that information.
 
@@ -5981,7 +5981,7 @@ function draw_menu_items($menu_array) {
 
     /////////////////////////////
 
-    if ($bool_display_submit == true && !$this->bool_blank && $bool_no_courses != true)
+    if ($bool_display_submit == TRUE && !$this->bool_blank && $bool_no_courses != TRUE)
     {
       if ($this->user_can_make_advising_selections()) {
         $pC .= "<input type='hidden' name='varHours' id='varHours' value=''>
@@ -6019,7 +6019,7 @@ function draw_menu_items($menu_array) {
     }
 
 
-    if ($bool_display_back_to_subject_select == true) {
+    if ($bool_display_back_to_subject_select == TRUE) {
       $csid = $GLOBALS["current_student_cwid"];
       $blank_degree_id = "";
       if ($this->bool_blank)
@@ -6143,11 +6143,11 @@ function draw_menu_items($menu_array) {
     // be called by display_popup_group_select().
     $rtn = "";
 
-    if ($course_list == null) {
+    if ($course_list == NULL) {
       return FALSE;
     }
 
-    $old_course = null;
+    $old_course = NULL;
     $bool_has_recommended = FALSE;
     $course_list->reset_counter();
     while($course_list->has_more())

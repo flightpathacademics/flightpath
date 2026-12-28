@@ -70,7 +70,7 @@ if ($command_one == 'run-updates') {
   
   if ($batch && is_array($batch) && isset($batch['operation'][1][0]) && count($batch['operation'][1][0]) > 0) {
     $modules = $batch['operation'][1][0];
-    while (true) {
+    while (TRUE) {
       system_perform_db_updates_perform_batch_operation($batch, $modules);
       print "\n -- Updated " . @$modules[$batch['results']['current'] - 1]['module'] . "";
       if ($batch['results']['finished']) {

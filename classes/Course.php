@@ -81,7 +81,7 @@ class Course extends stdClass
 
     $this->advised_hours = -1;
 
-    if ($is_blank == true)
+    if ($is_blank == TRUE)
     { // Do nothing if this is a "blank" course.
       return;
     }
@@ -94,10 +94,10 @@ class Course extends stdClass
     $this->assigned_to_semester_num = -1;
     //$this->assigned_to_group_id = 0;  // deprecated
     $this->assigned_to_group_ids_array = array();
-    $this->bool_advised_to_take = false;
-    $this->bool_added_course = false;
+    $this->bool_advised_to_take = FALSE;
+    $this->bool_added_course = FALSE;
     $this->specified_repeats = 0;
-    $this->bool_specified_repeat = false;
+    $this->bool_specified_repeat = FALSE;
     // Give this course instance a "random" numeric id, meaning, it doesn't really mean anything.
     // It used to actually be random, but we will use a simple increment instead to ensure it is unique.
     if (!isset($GLOBALS['fp_courses_random_ids'])) {
@@ -128,8 +128,8 @@ class Course extends stdClass
     $this->assigned_to_degree_ids_array = array();
 
     // Always override if the global variable is set.
-    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == true) {
-      $this->bool_use_draft = true;
+    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == TRUE) {
+      $this->bool_use_draft = TRUE;
     }
 
     $this->db = $db;
@@ -376,7 +376,7 @@ class Course extends stdClass
       if (isset($v[$key])) return $v[$key];
     }
 
-    // Found nothing, return null
+    // Found nothing, return NULL
     return NULL;
   }
 
@@ -635,7 +635,7 @@ class Course extends stdClass
 
     // If this is a transfer, then we will put in various information
     // about the original transfer course...
-    if ($this->bool_transfer == true)
+    if ($this->bool_transfer == TRUE)
     {
       $rtn .= $this->course_transfer->course_id . "~";
     } else {
@@ -804,9 +804,9 @@ class Course extends stdClass
     $this->bool_transfer    =   (bool) $temp[10];
 
     // Was this a transfer course?
-    if ($this->bool_transfer == true)
+    if ($this->bool_transfer == TRUE)
     {
-      $t_course = new Course($temp[11], true);
+      $t_course = new Course($temp[11], TRUE);
       $t_course->term_code = $this->term_code;
       $this->course_transfer = $t_course;
     }
@@ -881,7 +881,7 @@ class Course extends stdClass
    * @param bool $bool_add_exclude
    * @return string
    */
-  function get_all_names($bool_add_white_space = false, $bool_add_exclude = true)
+  function get_all_names($bool_add_white_space = FALSE, $bool_add_exclude = TRUE)
   {
     $rtn = "";
 
@@ -907,13 +907,13 @@ class Course extends stdClass
 
       $rtn .= $cur["subject_id"] . " " . $cur["course_num"];
 
-      if ($cur["exclude"] != '0' && $bool_add_exclude == true)
+      if ($cur["exclude"] != '0' && $bool_add_exclude == TRUE)
       {
         $rtn .= " exclude";
       }
 
       $rtn .= ",";
-      if ($bool_add_white_space == true)
+      if ($bool_add_white_space == TRUE)
       {
         $rtn .= " ";
       }
@@ -1039,7 +1039,7 @@ class Course extends stdClass
    */
   function is_completed()
   {
-    // returns true if the course has been completed.
+    // returns TRUE if the course has been completed.
     $grade = $this->grade;
 
     // Get these grade definitions from our system settings
@@ -1048,18 +1048,18 @@ class Course extends stdClass
     $enrolled_grades = csv_to_array(variable_get_for_school("enrolled_grades",'E', $this->school_id));
 
     if ($grade == "") {
-      return false;
+      return FALSE;
     }
 
     if (in_array($grade, $enrolled_grades)) {
-      return false;
+      return FALSE;
     }
 
     if (in_array($grade, $retake_grades)) {
-      return false;
+      return FALSE;
     }
 
-    return true;
+    return TRUE;
 
   }
 
@@ -1094,7 +1094,7 @@ class Course extends stdClass
     $withdrew_grades = csv_to_array(variable_get_for_school("withdrew_grades", "W", $this->school_id));
 
     $min_grade = '';
-    if ($course_req != null) {
+    if ($course_req != NULL) {
       $min_grade = strtoupper($course_req->min_grade);
     } else {
       $min_grade = $m_grade;
@@ -1104,14 +1104,14 @@ class Course extends stdClass
 
     if ($min_grade == "")
     { // There is no min grade requirement for this course.
-      return true;
+      return TRUE;
     }
 
 
-    // If the student is currently enrolled, return true.
+    // If the student is currently enrolled, return TRUE.
     if (in_array($this->grade, $enrolled_grades))
     {
-      return true;
+      return TRUE;
     }
 
     if ($bool_exclude_W_and_F) {
@@ -1136,7 +1136,7 @@ class Course extends stdClass
     if ($this_weight <= $req_weight) return TRUE;  // yay, we have the min grade!
 
 
-    return false;
+    return FALSE;
   }
 
 
@@ -1164,9 +1164,9 @@ class Course extends stdClass
 
     if ($min_h == $max_h)
     {
-      return false;
+      return FALSE;
     } else {
-      return true;
+      return TRUE;
     }
   }
 
@@ -1323,12 +1323,12 @@ class Course extends stdClass
    */
   function equals(?Course $course_c = NULL)
   {
-    if ($course_c != null && $this->course_id == $course_c->course_id)
+    if ($course_c != NULL && $this->course_id == $course_c->course_id)
     {
-      return true;
+      return TRUE;
     }
 
-    return false;
+    return FALSE;
   }
 
 
@@ -1342,7 +1342,7 @@ class Course extends stdClass
    * @param int $course_id
    * @param bool $is_transfer
    */
-  function load_course($course_id, $is_transfer = false)
+  function load_course($course_id, $is_transfer = FALSE)
   {
 
     if ($this->db == NULL)
@@ -1375,7 +1375,7 @@ class Course extends stdClass
         $this->course_num = $cur["course_num"];
         $this->course_id = $course_id;
         $this->school_id = $cur['school_id'];
-        $this->bool_transfer = true;
+        $this->bool_transfer = TRUE;
         $this->institution_id = $cur["institution_id"];
         $this->institution_name = $cur["name"];
       }
@@ -1546,10 +1546,10 @@ class Course extends stdClass
    *          database.
    *
    */
-  function load_descriptive_data($bool_load_from_global_cache = true, $bool_ignore_catalog_year_in_cache = true, $bool_limit_current_catalog_year = true, $bool_force_catalog_year = false, $bool_ignore_exclude = false, $bool_reset_ghost_hours = TRUE)
+  function load_descriptive_data($bool_load_from_global_cache = TRUE, $bool_ignore_catalog_year_in_cache = TRUE, $bool_limit_current_catalog_year = TRUE, $bool_force_catalog_year = FALSE, $bool_ignore_exclude = FALSE, $bool_reset_ghost_hours = TRUE)
   {
 
-    if ($this->db == null)
+    if ($this->db == NULL)
     {
       $this->db = get_global_database_handler();
     }
@@ -1574,7 +1574,7 @@ class Course extends stdClass
       $setting_current_catalog_year = $earliest_catalog_year;
     }
 
-    if ($bool_limit_current_catalog_year == true && $setting_current_catalog_year > $earliest_catalog_year)
+    if ($bool_limit_current_catalog_year == TRUE && $setting_current_catalog_year > $earliest_catalog_year)
     {
       if ($this->catalog_year*1 > $setting_current_catalog_year)
       {
@@ -1593,7 +1593,7 @@ class Course extends stdClass
     // course editor), so it is passed to the queries below as a bound parameter.
     $cat_line = "";
     $cat_args = array();
-    if ($bool_force_catalog_year == true)
+    if ($bool_force_catalog_year == TRUE)
     {
       $cat_line = " AND catalog_year = ? ";
       $cat_args[] = $this->catalog_year;
@@ -1601,7 +1601,7 @@ class Course extends stdClass
 
 
     $cache_catalog_year = $this->catalog_year;
-    if ($bool_ignore_catalog_year_in_cache == true)
+    if ($bool_ignore_catalog_year_in_cache == TRUE)
     {
       $cache_catalog_year = 0;
     }
@@ -1614,7 +1614,7 @@ class Course extends stdClass
 
     // First-- is this course in our GLOBALS cache for courses?
     // If it is, then load from that.
-    if ($bool_load_from_global_cache == true && $this->course_id != 0 &&
+    if ($bool_load_from_global_cache == TRUE && $this->course_id != 0 &&
         @$GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["subject_id"] != "")
     {
       $this->subject_id = $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["subject_id"];
@@ -1779,13 +1779,13 @@ class Course extends stdClass
       }
 
 
-    } else if ($this->bool_transfer == true)
+    } else if ($this->bool_transfer == TRUE)
     {
       // This is a transfer credit which did not have a local
       // course eqv.  At the moment, the subject_id and
       // course_num are empty.  So, let's fill them in with the
       // transfer credit's information.
-      if ($this->course_transfer != null)
+      if ($this->course_transfer != NULL)
       {
 
         $this->subject_id = $this->course_transfer->subject_id;
@@ -1832,18 +1832,20 @@ class Course extends stdClass
     $this->description = fp_utf8_encode($this->description);
 
 
-    $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["subject_id"] = $this->subject_id;
-    $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["course_num"] = $this->course_num;
-    $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["title"] = $this->title;
-    $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["description"] = $this->description;
-    $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["school_id"] = $this->school_id;
-    $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["min_hours"] = $min_hours;
-    $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["max_hours"] = $max_hours;
-    $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["repeat_hours"] = $this->repeat_hours;
-    $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["db_exclude"] = $this->db_exclude;
-    $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["array_valid_names"] = $this->array_valid_names;
+    // Using NULL as an array key is deprecated as of PHP 8.5.  It has always meant the same as a blank key.
+    $cache_course_id = $this->course_id ?? '';
+    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["subject_id"] = $this->subject_id;
+    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["course_num"] = $this->course_num;
+    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["title"] = $this->title;
+    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["description"] = $this->description;
+    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["school_id"] = $this->school_id;
+    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["min_hours"] = $min_hours;
+    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["max_hours"] = $max_hours;
+    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["repeat_hours"] = $this->repeat_hours;
+    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["db_exclude"] = $this->db_exclude;
+    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["array_valid_names"] = $this->array_valid_names;
 
-    $GLOBALS["cache_course_inventory"] = true;  //  rebuild this cache before it closes.
+    $GLOBALS["cache_course_inventory"] = TRUE;  //  rebuild this cache before it closes.
 
 
   }
@@ -1867,7 +1869,7 @@ class Course extends stdClass
     // course's ID, which can be looked up in flightpath.transfer_courses.
 
     // If a student_cwid is specified, it will load eqv information.
-    if ($this->db == null)
+    if ($this->db == NULL)
     {
       $this->db = get_global_database_handler();
     }
@@ -1898,7 +1900,7 @@ class Course extends stdClass
                    ", $student_cwid, $this->course_id);
       $cur = $this->db->db_fetch_array($res);
       if ($cur) {
-        if (fp_trim(@$cur["student_specific_course_title"]) != "") {
+        if (trim($cur["student_specific_course_title"] ?? '') != "") {
           $this->title = trim($cur["student_specific_course_title"]);
         }
         // Also assign hours_awarded and other values while we are here
@@ -1967,7 +1969,7 @@ class Course extends stdClass
   function set_catalog_year_from_term_code()
   {
 
-    if ($this->db == null)
+    if ($this->db == NULL)
     {
       $this->db = get_global_database_handler();
     }
@@ -2011,7 +2013,7 @@ class Course extends stdClass
   }
 
   /**
-   * Basically, this is a comparator function that will return true
+   * Basically, this is a comparator function that will return TRUE
    * if $this equals many of the attributes of $course_c.  Useful for
    * seeing if $this is an "instance of" a particular course, but not
    * necessairily the course that the student took.  Example: if you want
@@ -2029,7 +2031,7 @@ class Course extends stdClass
 
     if ($this->equals($course_c))
     {
-      return true;
+      return TRUE;
     }
 
     // Okay, now we go through and test for particular attributes
@@ -2038,11 +2040,11 @@ class Course extends stdClass
     && $this->course_num == $course_c->course_num
     && $this->institution == $course_c->institution)
     {
-      return true;
+      return TRUE;
     }
 
 
-    return false;
+    return FALSE;
   }
 
 
@@ -2051,7 +2053,7 @@ class Course extends stdClass
    * values, we are not using the magic method of "__to_string".  So, to use,
    * invoke this method directly.  Ex:
    *
-   * $x = $newCourse->to_string("", true);
+   * $x = $newCourse->to_string("", TRUE);
    *
    * @param string $pad
    *        - How much padding to use.  Specified in the form of a string
@@ -2063,7 +2065,7 @@ class Course extends stdClass
    *
    * @return string
    */
-  function to_string($pad = "      ", $bool_show_random = false)
+  function to_string($pad = "      ", $bool_show_random = FALSE)
   {
     $rtn = "";
 
@@ -2075,17 +2077,17 @@ class Course extends stdClass
 
     $rtn = $pad . "$this->course_id $x- $this->subject_id $this->course_num (" . $this->get_hours_awarded() . ") $this->grade $this->term_code";
 
-    if ($this->course_list_fulfilled_by->is_empty != true) {
+    if ($this->course_list_fulfilled_by->is_empty != TRUE) {
       // In other words, if this is a requirement, and it is
       // being fulfilled by one of the student's courses,
       // then let's see it.
       $rtn .= " ->fulfilled by " . $this->course_list_fulfilled_by->get_first()->to_string("");
     }
 
-    if ($this->bool_transfer == true && is_object($this->course_transfer))
+    if ($this->bool_transfer == TRUE && is_object($this->course_transfer))
     {
       $rtn .= " - XFER eqv to " . $this->course_transfer->to_string("");
-    } else if ($this->bool_transfer == true){
+    } else if ($this->bool_transfer == TRUE){
       $rtn .= " - XFER no eqv ";
     }
 
@@ -2120,7 +2122,7 @@ class Course extends stdClass
   function get_bool_assigned_to_group_id($group_id) {
 
     // Trim and force NULL or 0 to be ''.  This is for PHP 8 compatibility.
-    $group_id = fp_trim($group_id);
+    $group_id = trim($group_id ?? '');
     if (is_numeric($group_id) && intval($group_id) == 0) {
       $group_id = '';
     }

@@ -57,7 +57,7 @@ class CourseListTest extends FlightPathTestCase
     }
 
     /**
-     * find_all_matches should return false when there are no matches.
+     * find_all_matches should return FALSE when there are no matches.
      */
     public function testFindAllMatchesReturnsFalseWhenNoMatchExists()
     {
@@ -73,7 +73,7 @@ class CourseListTest extends FlightPathTestCase
 
         $matches = $list->find_all_matches($search_course);
 
-        $this->assertFalse($matches); // no matching course should return false
+        $this->assertFalse($matches); // no matching course should return FALSE
     }
 
     /**
@@ -99,7 +99,7 @@ class CourseListTest extends FlightPathTestCase
     }
 
     /**
-     * find_first_unfulfilled_match should return false when every match is fulfilled.
+     * find_first_unfulfilled_match should return FALSE when every match is fulfilled.
      */
     public function testFindFirstUnfulfilledMatchReturnsFalseWhenAllAreFulfilled()
     {
@@ -198,7 +198,7 @@ class CourseListTest extends FlightPathTestCase
 
         $this->assertTrue($result); // at least one matching course should have been found
         $this->assertTrue($course1->get_bool_exclude_repeat(101)); // first matching course should be excluded
-        $this->assertFalse($course2->get_bool_exclude_repeat(101) === true); // non-matching course should not be excluded
+        $this->assertFalse($course2->get_bool_exclude_repeat(101) === TRUE); // non-matching course should not be excluded
         $this->assertTrue($course3->get_bool_exclude_repeat(101)); // second matching course should be excluded
     }
 
@@ -230,9 +230,9 @@ class CourseListTest extends FlightPathTestCase
       $match = $list->find_most_recent_match(
           $requirement,
           "",
-          false,
+          FALSE,
           0,
-          false
+          FALSE
           ); // find the most recent matching attempt
 
           $this->assertSame($newer, $match); // the more recent attempt should be selected
@@ -264,9 +264,9 @@ class CourseListTest extends FlightPathTestCase
       $match = $list->find_most_recent_match(
           $requirement,
           "B",
-          false,
+          FALSE,
           0,
-          false
+          FALSE
           ); // require at least a B
 
           $this->assertSame($older, $match); // the qualifying older attempt should be selected
@@ -286,7 +286,7 @@ class CourseListTest extends FlightPathTestCase
       $newer->course_id = 1001;
       $newer->term_code = 202410;
       $newer->grade = "A";
-      $newer->set_bool_exclude_repeat(101, true); // exclude this attempt for degree 101
+      $newer->set_bool_exclude_repeat(101, TRUE); // exclude this attempt for degree 101
 
       $older = new Course();
       $older->course_id = 1001;
@@ -299,9 +299,9 @@ class CourseListTest extends FlightPathTestCase
       $match = $list->find_most_recent_match(
           $requirement,
           "",
-          false,
+          FALSE,
           101,
-          false
+          FALSE
           ); // find a match for degree 101
 
           $this->assertSame($older, $match); // excluded attempt should be skipped
@@ -333,9 +333,9 @@ class CourseListTest extends FlightPathTestCase
       $match = $list->find_best_grade_match(
           $requirement,
           "",
-          false,
+          FALSE,
           0,
-          false
+          FALSE
           ); // choose the matching attempt with the best grade
 
           $this->assertSame($course_a, $match); // the A should be selected over the B
@@ -365,9 +365,9 @@ class CourseListTest extends FlightPathTestCase
       $match = $list->find_best_grade_match(
           $requirement,
           "B",
-          false,
+          FALSE,
           0,
-          false
+          FALSE
           ); // require at least a B
 
           $this->assertSame($course_a, $match); // only the A should qualify
@@ -405,9 +405,9 @@ class CourseListTest extends FlightPathTestCase
       $match = $list->find_best_match(
           $requirement,
           "",
-          false,
+          FALSE,
           0,
-          false
+          FALSE
           );
 
       $this->assertSame($newer, $match);
@@ -443,7 +443,7 @@ class CourseListTest extends FlightPathTestCase
 
       $this->assertSame("best_grade_exclude_others", variable_get_for_school("course_repeat_policy", "most_recent_exclude_previous", 0));
 
-      $match = $list->find_best_match($requirement, "", false, 0, false);
+      $match = $list->find_best_match($requirement, "", FALSE, 0, FALSE);
 
       $this->assertNotFalse($match);
       $this->assertSame(202310, $match->term_code);

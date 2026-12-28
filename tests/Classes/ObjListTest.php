@@ -44,7 +44,7 @@ class ObjListTest extends FlightPathTestCase
     $second = new stdClass();
 
     $list->add($first);
-    $list->add($second, true);
+    $list->add($second, TRUE);
 
     $this->assertSame($second, $list->get_first());
     $this->assertSame($first, $list->get_element(1));

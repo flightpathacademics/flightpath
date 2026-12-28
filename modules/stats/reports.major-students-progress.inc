@@ -258,7 +258,7 @@ function stats_report_major_students_progress_perform_batch_operation(&$batch, $
       ///////////////////
       // Fully build up a FlightPath screen in memory, as if the student
       // were looking at this on a web page....
-      $degree_plan = new DegreePlan($degree_id, $db, false, $student->array_significant_courses);
+      $degree_plan = new DegreePlan($degree_id, $db, FALSE, $student->array_significant_courses);
       $student->load_student_substitutions();
       $student->load_unassignments();
 

@@ -127,8 +127,8 @@ class GroupListTest extends FlightPathTestCase
 
     $this->assertSame(
       [
-        "1001_101" => [2001 => true],
-        "1002_101" => [2002 => true],
+        "1001_101" => [2001 => TRUE],
+        "1002_101" => [2002 => TRUE],
       ],
       $result
     );
@@ -142,11 +142,11 @@ class GroupListTest extends FlightPathTestCase
 
     $advised_course = new Course();
     $advised_course->course_id = 2001;
-    $advised_course->bool_advised_to_take = true;
+    $advised_course->bool_advised_to_take = TRUE;
 
     $other_course = new Course();
     $other_course->course_id = 2002;
-    $other_course->bool_advised_to_take = false;
+    $other_course->bool_advised_to_take = FALSE;
 
     $first->list_courses->add($advised_course);
     $first->list_courses->add($other_course);
@@ -168,11 +168,11 @@ class GroupListTest extends FlightPathTestCase
 
     $course_one = new Course();
     $course_one->course_id = 2001;
-    $course_one->bool_advised_to_take = true;
+    $course_one->bool_advised_to_take = TRUE;
 
     $course_two = new Course();
     $course_two->course_id = 2001;
-    $course_two->bool_advised_to_take = true;
+    $course_two->bool_advised_to_take = TRUE;
 
     $first->list_courses->add($course_one);
     $second->list_courses->add($course_two);

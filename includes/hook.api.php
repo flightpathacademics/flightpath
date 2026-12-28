@@ -77,6 +77,10 @@ function hook_sidebar_left_links_alter($bool_for_hamburger_menu, &$links) {
  *
  * type can be either "student" or "faculty"
  *
+ * This is only called for users who do NOT have the "change_own_image" permission.  For them, it overrides any picture
+ * they uploaded earlier (even if it returns FALSE, meaning no picture).  Users who have the permission only use the
+ * picture they upload themselves.  This includes user 1, who has every permission.
+ *
  */
 function hook_get_user_image_url($cwid, $type = 'student') {
 

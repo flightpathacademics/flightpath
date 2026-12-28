@@ -523,4 +523,200 @@ class AdminTest extends FlightPathTestCase {
     }
   }
 
+
+  /**
+   * Applying the draft changes gives a course its new course_id in the live tables, whichever school it belongs to.
+   * advised_courses and student_unassign_group have no draft copy, so this is the only step which updates them.
+   */
+  public function testDraftInstructionUpdatesLiveTablesForEverySchool(): void {
+    $old_course_id = 990774;
+    $new_course_id = 990775;
+    $maintenance_mode = variable_get('maintenance_mode', FALSE);
+
+    try {
+      foreach (array(0, 3) as $school_id) {
+        db_query('INSERT INTO advised_courses (advising_session_id, course_id) VALUES (990773, ?)', array($old_course_id));
+        db_query("INSERT INTO student_unassign_group (student_cwid, course_id) VALUES ('PHPUNIT_EQV', ?)", array($old_course_id));
+        db_query('INSERT INTO draft_instructions (instruction) VALUES (?)', array("update_course_id,$old_course_id,$new_course_id,$school_id"));
+
+        $batch = array();
+        admin_apply_draft_changes_perform_batch_operation($batch, array(array('perform_draft_instructions' => TRUE)));
+
+        $this->assertTrue($batch['results']['finished']);
+        $this->assertSame($new_course_id, intval(db_result(db_query('SELECT course_id FROM advised_courses WHERE advising_session_id = 990773'))), "School $school_id");
+        $this->assertSame($new_course_id, intval(db_result(db_query("SELECT course_id FROM student_unassign_group WHERE student_cwid = 'PHPUNIT_EQV'"))), "School $school_id");
+        db_query('DELETE FROM advised_courses WHERE advising_session_id = 990773');
+        db_query("DELETE FROM student_unassign_group WHERE student_cwid = 'PHPUNIT_EQV'");
+      }
+    }
+    finally {
+      db_query('DELETE FROM advised_courses WHERE advising_session_id = 990773');
+      db_query("DELETE FROM student_unassign_group WHERE student_cwid = 'PHPUNIT_EQV'");
+      variable_set('maintenance_mode', $maintenance_mode);
+      $_SESSION['fp_messages'] = array();
+    }
+  }
+
+  /**
+   * When a course is made an equivalent of another, the degrees which require it get its new course_id.  This must also
+   * work for a course which is only in the catalog year being edited.
+   */
+  public function testCourseEquivalentUpdatesDegreesForEveryNumberOfCatalogYears(): void {
+    require_once __DIR__ . '/../../modules/admin/admin.courses.inc';
+    $old_course_id = 990771;
+    $last_instruction_id = intval(db_result(db_query('SELECT MAX(id) FROM draft_instructions')));
+    $clean_up = function () use ($old_course_id, $last_instruction_id) {
+      db_query("DELETE FROM draft_courses WHERE subject_id = 'PUTEST'");
+      db_query("DELETE FROM draft_degree_requirements WHERE data_entry_value = 'PUTEST~101'");
+      db_query('DELETE FROM draft_instructions WHERE id > ?', array($last_instruction_id));
+    };
+
+    try {
+      foreach (array(array(2020), array(2019, 2020)) as $years) {
+        foreach ($years as $year) {
+          db_query("INSERT INTO draft_courses (course_id, subject_id, course_num, catalog_year, title) VALUES (?, 'PUTEST', '101', ?, 'Test')", array($old_course_id, $year));
+        }
+        db_query("INSERT INTO draft_degree_requirements (degree_id, semester_num, course_id, data_entry_value) VALUES (990772, 0, ?, 'PUTEST~101')", array($old_course_id));
+
+        $form = array();
+        $form_state = array('values' => array(
+          'de_catalog_year' => 2020,
+          'course_id' => 'new',
+          'course_names' => 'PUTEST 201, PUTEST 101',
+          'school_id' => 0,
+          'title' => 'Test',
+          'min_hours' => 3,
+          'max_hours' => 3,
+          'repeat_hours' => 3,
+          'description' => '',
+          'data_entry_comment' => '',
+          'perform_action2' => '',
+          'all_years' => array('yes' => ''),
+        ));
+        admin_edit_course_form_submit($form, $form_state);
+
+        $new_course_id = intval($form_state['values']['course_id']);
+        $message = count($years) . ' catalog year(s)';
+        $this->assertGreaterThan(0, $new_course_id, $message);
+        $this->assertSame($new_course_id, intval(db_result(db_query("SELECT course_id FROM draft_degree_requirements WHERE data_entry_value = 'PUTEST~101'"))), $message);
+        $this->assertSame(0, intval(db_result(db_query('SELECT COUNT(*) FROM draft_courses WHERE course_id = ?', array($old_course_id)))), $message);
+        // This is what makes the same change to the live tables, when the draft changes are applied.
+        $this->assertGreaterThan(0, intval(db_result(db_query('SELECT COUNT(*) FROM draft_instructions WHERE instruction = ?', array("update_course_id,$old_course_id,$new_course_id,0")))), $message);
+        $clean_up();
+      }
+    }
+    finally {
+      $clean_up();
+      $_SESSION['fp_messages'] = array();
+    }
+  }
+
+  /**
+   * When a course stops being an equivalent of another, it gets a course_id of its own.  Saving the course changes only
+   * the draft tables, and applying the draft changes does the same to the live ones.  The other course, and another
+   * school's course with the same name, keep their course_id.
+   */
+  public function testUndoingCourseEquivalentChangesDraftThenLiveTables(): void {
+    require_once __DIR__ . '/../../modules/admin/admin.courses.inc';
+    $shared_course_id = 990776;
+    $other_year_course_id = 990777;
+    $other_school_course_id = 990778;
+    $maintenance_mode = variable_get('maintenance_mode', FALSE);
+
+    // Table, column with the course_id, column with the name, and a column which holds the number of our test row.
+    $draft_columns = array(
+      array('draft_degree_requirements', 'course_id', 'data_entry_value', 'degree_id'),
+      array('draft_group_requirements', 'course_id', 'data_entry_value', 'group_id'),
+    );
+    $live_columns = array(
+      array('degree_requirements', 'course_id', 'data_entry_value', 'degree_id'),
+      array('group_requirements', 'course_id', 'data_entry_value', 'group_id'),
+      array('advised_courses', 'course_id', 'entry_value', 'advising_session_id'),
+      array('student_substitutions', 'sub_course_id', 'sub_entry_value', 'required_semester_num'),
+      array('student_substitutions', 'required_course_id', 'required_entry_value', 'required_semester_num'),
+    );
+    // The number of each test row => its course_id and the name of the course.
+    $rows = array(
+      990781 => array($shared_course_id, 'PUTEST~101'),
+      990782 => array($other_year_course_id, 'PUTEST~101'),
+      990783 => array($other_school_course_id, 'PUTEST~101'),
+      990784 => array($shared_course_id, 'PUTEST~201'),
+    );
+    $clean_up = function () use ($draft_columns, $live_columns) {
+      db_query("DELETE FROM draft_courses WHERE subject_id = 'PUTEST'");
+      foreach (array_merge($draft_columns, $live_columns) as list($table_name, , , $row_column)) {
+        db_query("DELETE FROM $table_name WHERE $row_column BETWEEN 990781 AND 990784");
+      }
+    };
+    $get_course_ids = function ($columns) use ($rows) {
+      $rtn = array();
+      foreach ($columns as list($table_name, $id_column, $name_column, $row_column)) {
+        foreach ($rows as $row_num => $details) {
+          $rtn["$table_name.$id_column"][$row_num] = intval(db_result(db_query("SELECT $id_column FROM $table_name WHERE $row_column = ? AND $name_column = ?", array($row_num, $details[1]))));
+        }
+      }
+      return $rtn;
+    };
+
+    try {
+      $clean_up();
+      foreach (array(
+        array($shared_course_id, '201', 2020, 0),
+        array($shared_course_id, '101', 2020, 0),
+        array($other_year_course_id, '101', 2019, 0),
+        array($other_school_course_id, '101', 2020, 3),
+      ) as $course) {
+        db_query("INSERT INTO draft_courses (course_id, subject_id, course_num, catalog_year, school_id, title) VALUES (?, 'PUTEST', ?, ?, ?, 'Test')", $course);
+      }
+      foreach (array_merge($draft_columns, $live_columns) as list($table_name, $id_column, $name_column, $row_column)) {
+        foreach ($rows as $row_num => $details) {
+          db_query("INSERT INTO $table_name ($row_column, $id_column, $name_column) VALUES (?, ?, ?)", array($row_num, $details[0], $details[1]));
+        }
+      }
+      $live_before = $get_course_ids($live_columns);
+
+      // The course had the names "PUTEST 201, PUTEST 101".  Take out the second one.
+      $form = array();
+      $form_state = array('values' => array(
+        'de_catalog_year' => 2020,
+        'course_id' => $shared_course_id,
+        'course_names' => 'PUTEST 201',
+        'school_id' => 0,
+        'title' => 'Test',
+        'min_hours' => 3,
+        'max_hours' => 3,
+        'repeat_hours' => 3,
+        'description' => '',
+        'data_entry_comment' => '',
+        'perform_action2' => '',
+        'all_years' => array('yes' => ''),
+      ));
+      admin_edit_course_form_submit($form, $form_state);
+
+      // Both catalog years of the course now share one new course_id.
+      $new_course_id = intval(db_result(db_query("SELECT course_id FROM draft_courses WHERE subject_id = 'PUTEST' AND course_num = '101' AND catalog_year = 2020 AND school_id = 0")));
+      $this->assertGreaterThan(0, $new_course_id);
+      $this->assertNotContains($new_course_id, array($shared_course_id, $other_year_course_id, $other_school_course_id));
+      $this->assertSame($new_course_id, intval(db_result(db_query("SELECT course_id FROM draft_courses WHERE subject_id = 'PUTEST' AND catalog_year = 2019"))));
+
+      $expected = array(990781 => $new_course_id, 990782 => $new_course_id, 990783 => $other_school_course_id, 990784 => $shared_course_id);
+      foreach ($get_course_ids($draft_columns) as $name => $course_ids) {
+        $this->assertSame($expected, $course_ids, "$name, after saving the course");
+      }
+      // The new course_id does not exist in the live courses yet, so nothing live may use it.
+      $this->assertSame($live_before, $get_course_ids($live_columns), 'Live tables, after saving the course');
+
+      $batch = array();
+      admin_apply_draft_changes_perform_batch_operation($batch, array(array('perform_draft_instructions' => TRUE)));
+      $this->assertTrue($batch['results']['finished']);
+      foreach ($get_course_ids($live_columns) as $name => $course_ids) {
+        $this->assertSame($expected, $course_ids, "$name, after applying the draft changes");
+      }
+    }
+    finally {
+      $clean_up();
+      variable_set('maintenance_mode', $maintenance_mode);
+      $_SESSION['fp_messages'] = array();
+    }
+  }
 }

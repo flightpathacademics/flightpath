@@ -45,7 +45,7 @@ class Group extends stdClass
 	**/
 
 
-	function __construct($group_id = "", ?DatabaseHandler $db = NULL, $semester_num = -1, $array_significant_courses = false, $bool_use_draft = false, $requirement_type = "")
+	function __construct($group_id = "", ?DatabaseHandler $db = NULL, $semester_num = -1, $array_significant_courses = FALSE, $bool_use_draft = FALSE, $requirement_type = "")
 	{
 		$this->group_id = $group_id;
 		$this->assigned_to_semester_num = $semester_num;
@@ -59,8 +59,8 @@ class Group extends stdClass
 		$this->hours_required_by_type = array();
 		$this->requirement_type = $requirement_type;
 		// Always override if the global variable is set.
-		if (@$GLOBALS["fp_advising"]["bool_use_draft"] == true) {
-			$this->bool_use_draft = true;
+		if (@$GLOBALS["fp_advising"]["bool_use_draft"] == TRUE) {
+			$this->bool_use_draft = TRUE;
 		}
 
 
@@ -73,7 +73,7 @@ class Group extends stdClass
 		if ($group_id != "")
 		{
 			$this->bool_placeholder = FALSE;
-			$this->load_group(true, $array_significant_courses);
+			$this->load_group(TRUE, $array_significant_courses);
       $this->set_requirement_type($this->requirement_type);
 		}
 
@@ -188,7 +188,7 @@ class Group extends stdClass
 	{
 		// returns how many hours are left for this group.
 
-		return ($this->hours_required - $this->get_fulfilled_hours(true, true, false, $semester_num));
+		return ($this->hours_required - $this->get_fulfilled_hours(TRUE, TRUE, FALSE, $semester_num));
 	}
 
   /**
@@ -201,7 +201,7 @@ class Group extends stdClass
     if (floatval($this->min_hours_allowed) == 0) return TRUE;  // Either wasn't set or it's set to zero, so return TRUE  (possibly delete this line?)
 
 
-    $v = $this->get_fulfilled_hours(true, true, false, $semester_num);
+    $v = $this->get_fulfilled_hours(TRUE, TRUE, FALSE, $semester_num);
 
     if ($v >= $this->min_hours_allowed) return TRUE;  // Our fulfilled number of hours is >= the min_hours of this group.
 
@@ -217,14 +217,14 @@ class Group extends stdClass
    */
   function get_db_group_id() {
     // We expect our group_id to actually be the db_group_id + _ + degree_id.
-    $temp = explode("_", $this->group_id);
+    $temp = explode("_", $this->group_id ?? '');
     $db_group_id = trim($temp[0]);
 
     return $db_group_id;
   }
 
 
-	function load_group($bool_load_significant_only = true, $array_significant_courses = false, $bool_reload_missing_only = false)
+	function load_group($bool_load_significant_only = TRUE, $array_significant_courses = FALSE, $bool_reload_missing_only = FALSE)
 	{
 		$this->load_descriptive_data();
 		if ($this->db_delete_flag == 1)
@@ -232,13 +232,13 @@ class Group extends stdClass
 			return;
 		}
 
-		$bool_significant_courses_empty = true;
+		$bool_significant_courses_empty = TRUE;
 		if (is_array($array_significant_courses))
 		{
-			$bool_significant_courses_empty = false;
+			$bool_significant_courses_empty = FALSE;
 		}
 
-		if ($bool_reload_missing_only == true)
+		if ($bool_reload_missing_only == TRUE)
 		{
 			// We are only going to load the *missing* courses from
 			// this group.  So, begin by getting an array of what is
@@ -264,12 +264,12 @@ class Group extends stdClass
 
 			if ($cur["course_id"]*1 > 0)
 			{
-				if ($bool_load_significant_only == true && $bool_significant_courses_empty == false)
+				if ($bool_load_significant_only == TRUE && $bool_significant_courses_empty == FALSE)
 				{
 					// If this course_id is NOT in the array of significant courses
 					// (that the student took or has transfer credit or subs for)
 					// then skip it.  Never add it to the group.
-					if (isset($array_significant_courses[$cur["course_id"]]) && $array_significant_courses[$cur["course_id"]] != true)
+					if (isset($array_significant_courses[$cur["course_id"]]) && $array_significant_courses[$cur["course_id"]] != TRUE)
 					{// course was not in there, so skip!
 						continue;
 					}
@@ -289,7 +289,7 @@ class Group extends stdClass
 
   					$use_id = $id . "_rep_$t";
 
-  					if ($bool_reload_missing_only == true)
+  					if ($bool_reload_missing_only == TRUE)
   					{
   						// Only load this course if it is missing from the group.
   						// Read the reload_missing_courses() method for an explanation
@@ -298,7 +298,7 @@ class Group extends stdClass
   						// list_courses object for a db_group_requirement_id of $id.
   						// Only proceed if $id was NOT found.
 
-  						if (@$array_group_requirement_ids[$use_id] == true)
+  						if (@$array_group_requirement_ids[$use_id] == TRUE)
   						{
   							continue;
   						}
@@ -318,7 +318,7 @@ class Group extends stdClass
   					$course_c->specified_repeats = $cur["course_repeats"];
   					if ($cur["course_repeats"] > 0)
   					{
-  						$course_c->bool_specified_repeat = true;
+  						$course_c->bool_specified_repeat = TRUE;
   					}
 
   					$course_c->min_grade = trim(strtoupper($cur["course_min_grade"]));
@@ -336,7 +336,7 @@ class Group extends stdClass
           // We are dealing with a course with "infinite" repeats.
           $use_id = $id . "_rep_999";
 
-          if ($bool_reload_missing_only == true)
+          if ($bool_reload_missing_only == TRUE)
           {
             // Only load this course if it is missing from the group.
             // Read the reload_missing_courses() method for an explanation
@@ -344,7 +344,7 @@ class Group extends stdClass
             // Basically, check all the courses in the current
             // list_courses object for a db_group_requirement_id of $id.
             // Only proceed if $id was NOT found.
-            if (@$array_group_requirement_ids[$use_id] == true)
+            if (@$array_group_requirement_ids[$use_id] == TRUE)
             {
               continue;
             }
@@ -362,7 +362,7 @@ class Group extends stdClass
 
 
           $course_c->specified_repeats = Group::GROUP_COURSE_INFINITE_REPEATS;
-          $course_c->bool_specified_repeat = true;
+          $course_c->bool_specified_repeat = TRUE;
 
           $course_c->min_grade = trim(strtoupper($cur["course_min_grade"]));
           if ($course_c->min_grade == "")
@@ -387,7 +387,7 @@ class Group extends stdClass
         $temp_add_as_new_group = FALSE;
 
 				// Another group is the next requirement (its a branch)
-				if ($bool_reload_missing_only == true)
+				if ($bool_reload_missing_only == TRUE)
 				{ // Since we are reloading courses, this subgroup is (probably) already
 					// part of this group, so do not re-create it, just find it
 					// and reload it's missing courses.
@@ -413,7 +413,7 @@ class Group extends stdClass
         if ($temp_add_as_new_group) {
   				// Add this as a brand-new sub group, so create it
   				// and add it to this group.
-  				$group_g = new Group($cur["child_group_id"] . "_" . $this->req_by_degree_id,null,$this->assigned_to_semester_num, $array_significant_courses, $this->bool_use_draft);
+  				$group_g = new Group($cur["child_group_id"] . "_" . $this->req_by_degree_id,NULL,$this->assigned_to_semester_num, $array_significant_courses, $this->bool_use_draft);
   				$group_g->requirement_type = $this->requirement_type;
   				$this->list_groups->add($group_g);
         }
@@ -467,7 +467,7 @@ class Group extends stdClass
 
 			for ($t = 0; $t <= $cur["course_repeats"]; $t++)
 			{
-				$course = new Course($course_id,false,$this->db, false, "", $this->bool_use_draft);
+				$course = new Course($course_id,FALSE,$this->db, FALSE, "", $this->bool_use_draft);
 				$use_id = $id . "_rep_$t";
 				// Make sure the group does not already have this requirementID...
 				if ($this->list_courses->contains_group_requirement_id($use_id))
@@ -482,7 +482,7 @@ class Group extends stdClass
 				$course->specified_repeats = $cur["course_repeats"];
 				if ($cur["course_repeats"] > 0)
 				{
-					$course->bool_specified_repeat = true;
+					$course->bool_specified_repeat = TRUE;
 				}
 
 				$this->list_courses->add($course);
@@ -542,7 +542,7 @@ class Group extends stdClass
 
 	function load_descriptive_data()
 	{
-    $cur = null;
+    $cur = NULL;
     static $group_descriptive_data_cache = array();
     if (isset($group_descriptive_data_cache[$this->get_db_group_id()])) {
       $cur = $group_descriptive_data_cache[$this->get_db_group_id()];
@@ -584,7 +584,7 @@ class Group extends stdClass
 	}
 
 
-	function get_fulfilled_hours($bool_check_subgroups = true, $bool_count_advised = true, $bool_require_has_been_displayed = false, $only_count_semester_num = -1, $bool_ignore_enrolled = false, $bool_qpts_grades_only = FALSE, $requirement_type = "", $bool_exclude_all_transfer_credits = FALSE)
+	function get_fulfilled_hours($bool_check_subgroups = TRUE, $bool_count_advised = TRUE, $bool_require_has_been_displayed = FALSE, $only_count_semester_num = -1, $bool_ignore_enrolled = FALSE, $bool_qpts_grades_only = FALSE, $requirement_type = "", $bool_exclude_all_transfer_credits = FALSE)
 	{
 		// Returns how many hours have been used by the
 		// course fulfillments for this group...
@@ -609,10 +609,10 @@ class Group extends stdClass
 
 			if (is_object($c->course_list_fulfilled_by) && !($c->course_list_fulfilled_by->is_empty))
 			{
-				if ($bool_ignore_enrolled == true)
+				if ($bool_ignore_enrolled == TRUE)
 				{
 					// Only allow it if it has been completed.
-					if ($c->course_list_fulfilled_by->get_first()->is_completed() == false)
+					if ($c->course_list_fulfilled_by->get_first()->is_completed() == FALSE)
 					{
 						continue;
 					}
@@ -622,17 +622,17 @@ class Group extends stdClass
 
 				if (!$bool_require_has_been_displayed)
 				{ // The course does not have to have been displayed on the page yet.
-					$count = $count + $c->course_list_fulfilled_by->count_credit_hours($requirement_type, false, false, $bool_qpts_grades_only, $bool_exclude_all_transfer_credits);
+					$count = $count + $c->course_list_fulfilled_by->count_credit_hours($requirement_type, FALSE, FALSE, $bool_qpts_grades_only, $bool_exclude_all_transfer_credits);
 				} else {
-					if ($c->course_list_fulfilled_by->get_first()->get_has_been_displayed() == true)
+					if ($c->course_list_fulfilled_by->get_first()->get_has_been_displayed() == TRUE)
 					{
 
-						$h = $c->course_list_fulfilled_by->count_credit_hours($requirement_type, false, false, $bool_qpts_grades_only, $bool_exclude_all_transfer_credits);
+						$h = $c->course_list_fulfilled_by->count_credit_hours($requirement_type, FALSE, FALSE, $bool_qpts_grades_only, $bool_exclude_all_transfer_credits);
 						$count = $count + $h;
 
 					}
 				}
-			} else if ($c->bool_advised_to_take && $bool_count_advised == true)
+			} else if ($c->bool_advised_to_take && $bool_count_advised == TRUE)
 			{
         $h = $c->get_hours();
 				$count = $count + $h;
@@ -640,7 +640,7 @@ class Group extends stdClass
 
 		}
 
-		if ($bool_check_subgroups == true)
+		if ($bool_check_subgroups == TRUE)
 		{
 			// If there are any subgroups for this group, then run
 			// this function for each group as well.
@@ -649,7 +649,7 @@ class Group extends stdClass
 			{
 
 				$g = $this->list_groups->get_next();
-				$gc = $g->get_fulfilled_hours(true, $bool_count_advised, $bool_require_has_been_displayed, $only_count_semester_num, $bool_ignore_enrolled, $bool_qpts_grades_only, $requirement_type, $bool_exclude_all_transfer_credits);
+				$gc = $g->get_fulfilled_hours(TRUE, $bool_count_advised, $bool_require_has_been_displayed, $only_count_semester_num, $bool_ignore_enrolled, $bool_qpts_grades_only, $requirement_type, $bool_exclude_all_transfer_credits);
 				$count = $count + $gc;
 			}
 		}
@@ -675,7 +675,7 @@ class Group extends stdClass
 	 * Returns the quality points earned for all of the courses in this group
 	 *
 	 */
-	function get_fulfilled_quality_points($bool_check_subgroups = true, $only_count_semester_num = -1, $bool_ignore_enrolled = false, $bool_require_has_been_displayed = false, $requirement_type = "", $bool_exclude_all_transfer_credits = FALSE)
+	function get_fulfilled_quality_points($bool_check_subgroups = TRUE, $only_count_semester_num = -1, $bool_ignore_enrolled = FALSE, $bool_require_has_been_displayed = FALSE, $requirement_type = "", $bool_exclude_all_transfer_credits = FALSE)
 	{
 		$points = 0;
 		// if onlyCountSemesterNum != -1, then we will only count courses
@@ -694,10 +694,10 @@ class Group extends stdClass
 
 			if (is_object($c->course_list_fulfilled_by) && !($c->course_list_fulfilled_by->is_empty))
 			{
-				if ($bool_ignore_enrolled == true)
+				if ($bool_ignore_enrolled == TRUE)
 				{
 					// Only allow it if it has been completed.
-					if ($c->course_list_fulfilled_by->get_first()->is_completed() == false)
+					if ($c->course_list_fulfilled_by->get_first()->is_completed() == FALSE)
 					{
 						continue;
 					}
@@ -752,10 +752,10 @@ class Group extends stdClass
 
 		if ($our_group_id == $test_group_id)
 		{
-			return true;
+			return TRUE;
 		}
 
-		return false;
+		return FALSE;
 
 	}
 
@@ -800,7 +800,7 @@ class Group extends stdClass
 			return $rtn_course_list;
 		}
 
-		return false;
+		return FALSE;
 
 	}
 

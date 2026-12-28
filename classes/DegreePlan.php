@@ -56,8 +56,8 @@ class DegreePlan extends stdClass
     $this->list_groups = new GroupList();
     $this->bool_use_draft = $bool_use_draft;
     // Always override if the global variable is set.
-    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == true) {
-      $this->bool_use_draft = true;
+    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == TRUE) {
+      $this->bool_use_draft = TRUE;
     }
 
     $this->school_id = 0;  //default
@@ -345,9 +345,9 @@ class DegreePlan extends stdClass
         $g_hours = $g->min_hours_allowed;
       }
 
-      if ($bool_required_hours_only == false)
+      if ($bool_required_hours_only == FALSE)
       { // only count the fulfilled hours, then.
-        $g_hours = $g->get_fulfilled_hours(true, false, true, -1, true, $bool_qpts_grades_only, $requirement_type, $bool_exclude_all_transfer_credits);
+        $g_hours = $g->get_fulfilled_hours(TRUE, FALSE, TRUE, -1, TRUE, $bool_qpts_grades_only, $requirement_type, $bool_exclude_all_transfer_credits);
 
       }
 
@@ -361,7 +361,7 @@ class DegreePlan extends stdClass
 
         if (!isset($g->hours_required_by_type[$requirement_type])) $g->hours_required_by_type[$requirement_type] = 0;
 
-        if ($bool_required_hours_only == true)
+        if ($bool_required_hours_only == TRUE)
         {  // make sure it's of the right type.
           //$g_hours = $g->hours_required_by_type[$requirement_type]*1;
 
@@ -417,7 +417,7 @@ class DegreePlan extends stdClass
     {
       $sem = $this->list_semesters->get_next();
 
-      $p = $sem->list_courses->count_credit_quality_points($requirement_type, true, true, $bool_exclude_all_transfer_credits, $req_by_degree_id);
+      $p = $sem->list_courses->count_credit_quality_points($requirement_type, TRUE, TRUE, $bool_exclude_all_transfer_credits, $req_by_degree_id);
       $points = $points + $p;
 
     }
@@ -479,7 +479,7 @@ class DegreePlan extends stdClass
 
       $this->title = @$cur["title"];
       $this->major_code = @$cur["major_code"];
-      $this->degree_level = @strtoupper(trim($cur["degree_level"]));
+      $this->degree_level = strtoupper(trim($cur["degree_level"] ?? ''));
 
       if ($this->degree_level == "") {
         $this->degree_level = "UG";  // undergrad by default
@@ -488,9 +488,9 @@ class DegreePlan extends stdClass
       $this->degree_class = @$cur["degree_class"];
       $this->db_override_degree_hours = @$cur["override_degree_hours"];
       $this->db_advising_weight = @intval($cur["advising_weight"]);
-      $data_entry_value = @trim($cur['data_entry_value']);
+      $data_entry_value = trim($cur['data_entry_value'] ?? '');
 
-      $this->db_track_selection_config = @trim($cur["track_selection_config"]);
+      $this->db_track_selection_config = trim($cur["track_selection_config"] ?? '');
       $this->parse_track_selection_config();  // load into the track_selection_config_array as needed.
     }
 
@@ -569,7 +569,7 @@ class DegreePlan extends stdClass
         //if ($this->bool_use_draft) $cat_year = $this->catalog_year;
         $cat_year = $this->catalog_year;
 
-        $course_c = new Course($cur["course_id"], false, $this->db, false, $cat_year, $this->bool_use_draft);
+        $course_c = new Course($cur["course_id"], FALSE, $this->db, FALSE, $cat_year, $this->bool_use_draft);
         $course_c->assigned_to_semester_num = $semester_num;
         $course_c->min_grade = trim(strtoupper($cur["course_min_grade"]));
         if ($course_c->min_grade == "")
@@ -778,10 +778,10 @@ class DegreePlan extends stdClass
       if (substr($line, 0, 1) == "#") continue; // this is a comment, skip it.
 
       $temp = explode("~", $line);
-      $machine_name = @trim($temp[0]);
+      $machine_name = trim($temp[0]);
       $min = @intval($temp[1]);
       $max = @intval($temp[2]);
-      $default_csv = @trim($temp[3]);
+      $default_csv = trim($temp[3] ?? '');
 
       $this->track_selection_config_array[$machine_name] = array(
         "machine_name" => $machine_name,
@@ -800,13 +800,13 @@ class DegreePlan extends stdClass
 
 
 
-  function get_title($bool_include_track = false)
+  function get_title($bool_include_track = FALSE)
   {
     // This will return the title of this degree, possibly
     // including the track's title as well.
 
     $rtn = $this->title;
-    if ($bool_include_track == true)
+    if ($bool_include_track == TRUE)
     {
       if ($this->track_title != "")
       {
@@ -843,7 +843,7 @@ class DegreePlan extends stdClass
   function get_track_title($bool_include_classification = FALSE) {
     $this->load_descriptive_data();
 
-    $ttitle = fp_trim($this->track_title);
+    $ttitle = trim($this->track_title ?? '');
     if ($ttitle == "") return FALSE;  // there is no track?
 
     if ($bool_include_classification) {
@@ -1024,7 +1024,7 @@ class DegreePlan extends stdClass
 
 
         static $degree_track_cache = array();
-        $cur = null;
+        $cur = NULL;
         if (isset($degree_track_cache[$table_name][$this->major_code][$this->track_code][$this->catalog_year])) {
           $cur = $degree_track_cache[$table_name][$this->major_code][$this->track_code][$this->catalog_year];
         }
@@ -1045,7 +1045,7 @@ class DegreePlan extends stdClass
       // Does this major have any tracks at all?  If so, set a bool.
       if ($this->db->get_degree_tracks($just_major_code, $this->catalog_year))
       {
-        $this->bool_has_tracks = true;
+        $this->bool_has_tracks = TRUE;
       }
 
     }
@@ -1081,7 +1081,7 @@ class DegreePlan extends stdClass
   function get_advised_courses_list()
   {
     // Return a courseList object containing every course
-    // in this degreePlan which is marked as boolAdvisedToTake=true.
+    // in this degreePlan which is marked as boolAdvisedToTake=TRUE.
     $rtn_list = new CourseList();
 
     $this->list_semesters->reset_counter();
@@ -1153,8 +1153,8 @@ class DegreePlan extends stdClass
       $track_degree_id = $this->db->get_degree_id($this->major_code . "|_" . $track_code, $this->catalog_year, $this->bool_use_draft, $this->school_id);
 
       // Also find out what is the degree_class for this degree_id.
-      $degree_class = @trim(db_result(db_query("SELECT degree_class FROM $table_name2
-                        WHERE degree_id = ?", $track_degree_id)));
+      $degree_class = trim(db_result(db_query("SELECT degree_class FROM $table_name2
+                        WHERE degree_id = ?", $track_degree_id)) ?? '');
 
       if (!empty($only_degree_class_levels)) {
         // Make sure the classification number is one of the ones we selected.
@@ -1171,7 +1171,7 @@ class DegreePlan extends stdClass
     {
       return $rtn_array;
     } else {
-      return false;
+      return FALSE;
     }
 
 
@@ -1186,7 +1186,7 @@ class DegreePlan extends stdClass
     // -55 is the developmental semester.
     $sem = new Semester(DegreePlan::SEMESTER_NUM_FOR_DEVELOPMENTALS);
     $sem->title = variable_get_for_school("developmentals_title", t("Developmental Requirements", $this->school_id));
-    $is_empty = true;
+    $is_empty = TRUE;
 
 
     $temp_array = $this->db->get_developmental_requirements($student_cwid, $this->school_id);
@@ -1200,7 +1200,7 @@ class DegreePlan extends stdClass
       $c->requirement_type = "dev";
       $sem->list_courses->add($c);
 
-      $is_empty = false;
+      $is_empty = FALSE;
     }
 
     $sem->notice = variable_get_for_school("developmentals_notice", t("According to our records, you are required to complete the course(s) listed above. For some transfer students, your record may not be complete. If you have any questions, please ask your advisor.", $this->school_id));
@@ -1270,7 +1270,7 @@ class DegreePlan extends stdClass
 
     }
 
-    return false;
+    return FALSE;
   }
 
 
@@ -1295,7 +1295,7 @@ class DegreePlan extends stdClass
     if (!$semester = $this->list_semesters->find_match($new_semester))
     {
       // The semester wasn't found!
-      return false;
+      return FALSE;
     }
 
 
@@ -1322,7 +1322,7 @@ class DegreePlan extends stdClass
       return $group;
     }
 
-    return false;
+    return FALSE;
 
   }
 

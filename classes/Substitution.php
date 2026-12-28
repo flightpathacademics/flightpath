@@ -12,7 +12,7 @@ class Substitution extends stdClass
 	public $bool_group_addition;
 	public $faculty_cwid;  // The faculty member that made the substitution.
 
-	public $bool_outdated;  // set to true if this is an outdated sub (for an old major or the like)
+	public $bool_outdated;  // set to TRUE if this is an outdated sub (for an old major or the like)
 	public $remarks; // like a comment for the substitution.
 
 	public $outdated_note; // will contain information about WHY this was outdated.
@@ -25,8 +25,8 @@ class Substitution extends stdClass
 
 		$this->course_requirement = new Course();
 		$this->course_list_substitutions = new CourseList();
-		$this->bool_group_addition = false;
-		$this->bool_outdated = false;
+		$this->bool_group_addition = FALSE;
+		$this->bool_outdated = FALSE;
 	}
 
 

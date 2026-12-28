@@ -228,6 +228,33 @@ class SystemModuleTest extends FlightPathTestCase {
   }
 
   /**
+   * The private folder is created with its .htaccess file, which also protects any folder inside of it.
+   */
+  public function testPrivateFilesDirectoryIsCreatedAndProtected(): void {
+    $root = str_replace('\\', '/', sys_get_temp_dir()) . '/fp_private_' . bin2hex(random_bytes(5));
+    mkdir($root);
+    $file_system_path = $GLOBALS['fp_system_settings']['file_system_path'];
+    $GLOBALS['fp_system_settings']['file_system_path'] = $root;
+    $private = $root . '/custom/files/private';
+
+    try {
+      $this->assertSame($private . '/user_images', system_create_private_files_directory('user_images'));
+      $this->assertDirectoryExists($private . '/user_images');
+      $this->assertSame(system_get_private_htaccess(TRUE), file_get_contents($private . '/.htaccess'));
+
+      // It is safe to call again.
+      $this->assertSame($private, system_create_private_files_directory());
+    }
+    finally {
+      $GLOBALS['fp_system_settings']['file_system_path'] = $file_system_path;
+      @unlink($private . '/.htaccess');
+      foreach (array('/custom/files/private/user_images', '/custom/files/private', '/custom/files', '/custom', '') as $dir) {
+        @rmdir($root . $dir);
+      }
+    }
+  }
+
+  /**
    * Confirms role resolution includes an explicit role and the authenticated or
    * anonymous baseline role used by permission evaluation.
    */

@@ -17,13 +17,13 @@ function schools_install() {
 
   $q = "
            CREATE TABLE `schools` (
-              `school_id` int(10) unsigned NOT NULL AUTO_INCREMENT,
-              `school_code` varchar(5) NOT NULL,
-              `name` varchar(255) NOT NULL,
+              `school_id` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique ID of the school.',
+              `school_code` varchar(5) NOT NULL COMMENT 'Short code of the school.',
+              `name` varchar(255) NOT NULL COMMENT 'Name of the school.',
               PRIMARY KEY (`school_id`),
               KEY `name` (`name`),
               KEY `school_code` (`school_code`)
-           );   ";
+           ) COMMENT='The schools which share this site. The default school has ID 0, and is not in this table.';   ";
   db_query($q);    
   
 } // hook_install

@@ -1083,7 +1083,7 @@ function calendar_display_user_appointment_settings_page() {
   $day_names = array('Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat');
 
   $base_url = $GLOBALS['fp_system_settings']['base_url'];
-  $url = $base_url . '/' . fp_url("schedule-appointment/$user->uid", '', false);
+  $url = $base_url . '/' . fp_url("schedule-appointment/$user->uid", '', FALSE);
 
   fp_set_title($user->f_name . " " . $user->l_name . " (" . $user->cwid . ")");
 
@@ -1241,7 +1241,7 @@ function calendar_display_user_appointment_settings_page() {
     $days = rtrim(trim($days), ","); // remove trailing comma
 
     $ics = '';
-    if (trim($content->field__ics_url['value'])) {
+    if (trim($content->field__ics_url['value'] ?? '')) {
       $ics = 'Y';
       $start_time = $end_time = "";
     }
@@ -1793,9 +1793,9 @@ function calendar_get_available_faculty_schedule($faculty_cwid, $event_type_cid,
   $unavailable_by_days = array();
   foreach ($unavailable_times as $ut_content) {
         // If this is an ICS link, then skip for now.
-        if (trim($ut_content->field__ics_url['value']) != '') continue;
+        if (trim($ut_content->field__ics_url['value'] ?? '') != '') continue;
 
-        $time_selector = trim($ut_content->field__time_selector['value']);
+        $time_selector = trim($ut_content->field__time_selector['value'] ?? '');
         if ($time_selector == "") $time_selector = "default";
 
         foreach ($ut_content->field__days['value'] as $dow) {
@@ -2552,7 +2552,7 @@ function calendar_schedule_appointment_confirm_form_submit($form, &$form_state) 
     fp_add_message(t("Sorry, but there was an issue attempting to save this appointment.  Please try again."), 'error');
     return;
   }
-  $event_additional_msg = fp_trim(@$event_type_content->field__additional_email_msg['display_value']);
+  $event_additional_msg = trim($event_type_content->field__additional_email_msg['display_value'] ?? '');
 
 
   $event_duration_minutes = intval($event_type_content->field__event_duration_minutes['value']);
@@ -2812,7 +2812,7 @@ function calendar_display_schedule_appointment_page($faculty_uid) {
     }
 
 
-    $month_year = fp_trim(@$_REQUEST['month_year']);
+    $month_year = trim($_REQUEST['month_year'] ?? '');
     if (!$month_year) {
       // Not set, so use today's month and year.
       $month = date('n');
@@ -2872,7 +2872,7 @@ function calendar_display_schedule_appointment_page($faculty_uid) {
       return $rtn . "<p>" . t("We're sorry! The link you followed is either invalid, or that appointment type is no longer available.") . "</p>";
     }
 
-    $month_year = fp_trim(@$_REQUEST['month_year']);
+    $month_year = trim($_REQUEST['month_year'] ?? '');
     if (!$month_year) {
       // Not set, so use today's month and year.
       $month = date('n');
@@ -3587,7 +3587,7 @@ function calendar_display_calendar() {
   fp_set_title('');
 
 
-  $year_month = @trim($_REQUEST['year_month']);
+  $year_month = trim($_REQUEST['year_month'] ?? '');
   if ($year_month == '') $year_month = 'now';
 
 

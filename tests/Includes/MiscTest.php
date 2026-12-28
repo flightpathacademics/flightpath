@@ -40,17 +40,6 @@ class MiscTest extends FlightPathTestCase
     $this->assertSame("Hello", fp_utf8_decode("Hello"));
   }
 
-  public function testStringCompatibilityFunctions()
-  {
-    $this->assertTrue(str_starts_with("FlightPath", "Flight"));
-    $this->assertFalse(str_starts_with("FlightPath", "Path"));
-    $this->assertTrue(str_ends_with("FlightPath", "Path"));
-    $this->assertFalse(str_ends_with("FlightPath", "Flight"));
-    $this->assertTrue(str_contains("FlightPath Academics", "Path"));
-    $this->assertFalse(str_contains("FlightPath Academics", "CRM"));
-  }
-
-
   public function testConvertTimeFromUtcToLocalTimezone()
   {
     $timestamp = time();
@@ -112,7 +101,7 @@ class MiscTest extends FlightPathTestCase
 
   public function testGetRandomStringCanGenerateOnlyNumericCharacters()
   {
-    $result = fp_get_random_string(20, false, true, false);
+    $result = fp_get_random_string(20, FALSE, TRUE, FALSE);
 
     $this->assertSame(20, strlen($result));
     $this->assertMatchesRegularExpression('/^[0-9]+$/', $result);
@@ -120,7 +109,7 @@ class MiscTest extends FlightPathTestCase
 
   public function testGetRandomStringCanGenerateOnlyAlphabeticCharacters()
   {
-    $result = fp_get_random_string(20, true, false, false);
+    $result = fp_get_random_string(20, TRUE, FALSE, FALSE);
 
     $this->assertSame(20, strlen($result));
     $this->assertMatchesRegularExpression('/^[a-zA-Z]+$/', $result);
@@ -322,15 +311,6 @@ class MiscTest extends FlightPathTestCase
     $this->assertSame("student[name]=John%20Doe&student[id]=123", $result);
   }
 
-  public function testFpTrim()
-  {
-    $this->assertSame("hello", fp_trim("  hello  "));
-    $this->assertSame("123", fp_trim(123));
-    $this->assertSame("12.5", fp_trim(12.5));
-    $this->assertSame("", fp_trim(null));
-    $this->assertSame("", fp_trim(false));
-  }
-
   public function testUserIsStudent()
   {
     $student = new stdClass();
@@ -484,8 +464,8 @@ class MiscTest extends FlightPathTestCase
   {
     $_SESSION["fp_messages"] = [];
 
-    fp_add_message("Test message", "status", true);
-    fp_add_message("Test message", "status", true);
+    fp_add_message("Test message", "status", TRUE);
+    fp_add_message("Test message", "status", TRUE);
 
     $this->assertCount(1, $_SESSION["fp_messages"]);
     $this->assertSame("Test message", $_SESSION["fp_messages"][0]["msg"]);
@@ -678,7 +658,7 @@ class MiscTest extends FlightPathTestCase
   public function testHttpBuildQueryWithNullValue()
   {
     $result = fp_http_build_query([
-      "foo" => null,
+      "foo" => NULL,
       "bar" => "value",
     ]);
 
@@ -704,7 +684,7 @@ class MiscTest extends FlightPathTestCase
         "active" => 1,
         "type" => "student",
       ],
-      "empty" => null,
+      "empty" => NULL,
     ]);
 
     $this->assertSame("student_cwid=12345&path=/student/12345&options%5Bactive%5D=1&options%5Btype%5D=student&empty", $result);
@@ -904,7 +884,7 @@ class MiscTest extends FlightPathTestCase
 
   public function testGetRandomStringCanIncludeSymbols()
   {
-    $result = fp_get_random_string(100, true, true, true);
+    $result = fp_get_random_string(100, TRUE, TRUE, TRUE);
 
     $this->assertSame(100, strlen($result));
     $this->assertMatchesRegularExpression('/^[a-zA-Z0-9!@#$%^&*()_+=\-]+$/', $result);
@@ -1514,13 +1494,6 @@ class MiscTest extends FlightPathTestCase
       $GLOBALS["fp_system_settings"]["base_path"] = $original_base_path;
       variable_set("clean_urls", $original_clean_urls);
     }
-  }
-
-  public function testFpStrEndsWith()
-  {
-    $this->assertTrue(fp_str_ends_with("FlightPath", "Path"));
-    $this->assertFalse(fp_str_ends_with("FlightPath", "Flight"));
-    $this->assertFalse(fp_str_ends_with("FlightPath", ""));
   }
 
   public function testJoinAssocWithCustomSeparators()

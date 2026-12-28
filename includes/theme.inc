@@ -25,7 +25,7 @@
 function theme_table_header_sortable($headers = array(), $element_id = "default") {
 
   // Is there a "current student cwid" being specified in the URL? If so, let's keep it in our links.
-  $csid = fp_trim(@$_REQUEST['current_student_cwid']);
+  $csid = trim($_REQUEST['current_student_cwid'] ?? '');
   if ($csid) {
     // Encoded, because l() does not escape the query string.
     $csid = "&current_student_cwid=" . rawurlencode($csid);
@@ -563,7 +563,7 @@ function format_date($timestamp = 0, $format = "standard", $custom = "") {
 function fp_render_menu_block($title = "Tools", $menu_root = "tools") {
   $rtn = "";
 
-  $is_empty = true;
+  $is_empty = TRUE;
   if ($title != "") {
     $rtn .= fp_render_section_title($title);
   }
@@ -577,7 +577,7 @@ function fp_render_menu_block($title = "Tools", $menu_root = "tools") {
       $item = menu_get_item($item['path']);
 
       $rtn .= fp_render_menu_item($item);
-      $is_empty = false;
+      $is_empty = FALSE;
     }
 
   }
@@ -605,7 +605,7 @@ function fp_display_page($page) {
   }
 
   if (!is_object($screen)) {
-    $screen = new AdvisingScreen("",null,"not_advising");
+    $screen = new AdvisingScreen("",NULL,"not_advising");
   }
   $screen->page_title = $page_title;
   $screen->page_has_search = @$page["router_item"]["page_settings"]["page_has_search"];
@@ -851,7 +851,7 @@ function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_item
   }
 
   if ($degree_plan == NULL) {
-    // Degree plan is still null.  This probably means we are NOT on an advising screen, so, let's
+    // Degree plan is still NULL.  This probably means we are NOT on an advising screen, so, let's
     // use a FlightPath object to init our degree plan, which might actually be a combination of degrees.
 
 
@@ -900,7 +900,7 @@ function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_item
 
 
     $cat_year = "<span class='catalog-year-alert-early'>$cat_year<a href='javascript:fp_alert(\"$alert_msg\");' title='" . t("Important Notice") . "'><i class='fa fa-exclamation-triangle'></i></a></span>";
-    $bool_catalog_warning = true;
+    $bool_catalog_warning = TRUE;
   }
 
   if (variable_get_for_school("current_catalog_year",'', $school_id) > intval(variable_get_for_school("earliest_catalog_year", 2006, $school_id))) {
@@ -916,7 +916,7 @@ function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_item
                       requirements, select the student&#039;s major using What If.", array("@cat_year" => $cat_year, "@new_cat" => variable_get_for_school("current_catalog_year",'',$school_id) . "-" . (variable_get_for_school("current_catalog_year",'',$school_id) + 1)));
 
       $cat_year = "<span class='catalog-year-alert-too-far'>$cat_year<a href='javascript:fp_alert(\"$alert_msg\");' title='" . t("Important Notice") . "'><i class='fa fa-exclamation-triangle'></i></a></span>";
-      $bool_future_catalog_warning = true;
+      $bool_future_catalog_warning = TRUE;
 
     }
   }
@@ -932,7 +932,7 @@ function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_item
     $bool_legacy_concentrations = (bool) variable_get("enable_legacy_concentrations", FALSE);
     // We are trying to figure out what to display for the Degree field.  If there is only ONE degree plan
     // to worry about, then we will display it.
-    if ($degree_plan == null || $degree_plan->is_combined_dynamic_degree_plan != TRUE) {
+    if ($degree_plan == NULL || $degree_plan->is_combined_dynamic_degree_plan != TRUE) {
       // This is an ordinary degree plan.
 
       $use_degree_plan = $degree_plan;
@@ -971,7 +971,7 @@ function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_item
         // We only care about level-3 degrees here, if we are using legacy concentrations
         $only_levels[] = 3;
       }
-      if ($use_degree_plan != null && $use_degree_plan->get_available_tracks($only_levels)) {
+      if ($use_degree_plan != NULL && $use_degree_plan->get_available_tracks($only_levels)) {
         $bool_show_track_selection_link = TRUE;
       }
 
@@ -1132,7 +1132,7 @@ function fp_render_student_profile_header($bool_mini = TRUE, $extra_profile_item
   }
 
 
-  $student_name = fp_trim($student->name);
+  $student_name = trim($student->name ?? '');
   if ($student_name == '') {
     // This person may not be in the "students" table, and so their name may not show up.  Look in
     // the users table only to see if we can get a name.
@@ -1514,7 +1514,7 @@ function fp_render_mobile_hamburger_menu() {
 /**
  * Returns the HTML for the top navigation content of the screen itself.
  *
- * If the bool_for_hamburger_menu == true, then we are trying to render this for
+ * If the bool_for_hamburger_menu == TRUE, then we are trying to render this for
  * our mobile hamburger menu, so we will alter a little bit.
  *
  */
@@ -1560,7 +1560,7 @@ function fp_render_top_nav_content($bool_for_hamburger_menu = FALSE) {
 
     // If we have a student selected, then we will display a link to go back to that student.
     if ($user->is_faculty) {
-      if (@trim($_SESSION["last_student_selected"]) != '') {
+      if (trim($_SESSION["last_student_selected"] ?? '') != '') {
         $csid = trim($_SESSION["last_student_selected"]);
         $sname = trim(fp_get_student_name($csid));
         if ($sname) {
@@ -1674,7 +1674,7 @@ function fp_show_title($bool_show = TRUE) {
  * @param bool $bool_start_closed
  * @return String
  */
-function fp_render_c_fieldset($content, $legend = "Click to expand/collapse", $bool_start_closed = false, $extra_class = "")
+function fp_render_c_fieldset($content, $legend = "Click to expand/collapse", $bool_start_closed = FALSE, $extra_class = "")
 {
 
   // Create a random ID for this fieldset, js, and styles.
@@ -2267,7 +2267,7 @@ function ppm($var, $b = FALSE) {
 }
 
 function pretty_print($var, $bool_return = FALSE) {
-  $x = "<pre>" . print_r($var, true) . "</pre>";
+  $x = "<pre>" . print_r($var, TRUE) . "</pre>";
 
   if ($bool_return) return $x;
 

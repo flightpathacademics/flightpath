@@ -22,6 +22,8 @@ FlightPath requires a web server (Linux recommended) configured with the followi
 	* PHP extensions: curl, dom, fileinfo, gd, mbstring, openssl, pdo_mysql
  * 2GB RAM 
 	* PHP memory_limit at least 512M, 1024M or higher recommended
+	* PHP upload_max_filesize at least 10M recommended, so users can upload photos from their phones
+	* To upload user pictures, gd must support WebP. The exif extension is recommended, so photos are turned the right way
 
 
 To use FlightPath as an end-user, the following is required: 

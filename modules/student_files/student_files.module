@@ -171,7 +171,6 @@ function student_files_upload_any_student_files_form() {
 function student_files_upload_any_student_files_form_validate($form, &$form_state) {
     
   $values = $form_state["values"];
-  $db = get_global_database_handler();
   
   // Re-order the _FILES array to make it easier to work with
   $student_files = fp_re_array_files($_FILES["student_files"]);
@@ -179,10 +178,8 @@ function student_files_upload_any_student_files_form_validate($form, &$form_stat
   
   // Make sure if "manual" is selected, that the CWID entered actually exists.
   if ($values["student_method"] == "manual") {
-    $n = @trim($db->get_student_name($values["manual_cwid"]));
-    
-    if (!$n) {
-      // Student not found!  Or at least their name wasn't found.
+    if (!db_get_uid_from_cwid(trim($values["manual_cwid"] ?? ''), "student")) {
+      // Student not found!
       form_error("student_method", t("Sorry, the CWID you entered could not be found."));
       return;
     }
@@ -199,11 +196,10 @@ function student_files_upload_any_student_files_form_validate($form, &$form_stat
       
       $temp = explode("_", $file["name"]);
       $test_cwid = trim($temp[0]);
-      $n = @trim($db->get_student_name($test_cwid));      
-      if (!$n) {
-        // Student not found!  Or at least their name wasn't found.
+      if (!db_get_uid_from_cwid($test_cwid, "student")) {
+        // Student not found!
         form_error("student_files", t("Sorry, the file named %file either does not begin with a CWID, or the CWID does not match
-                                        a current student.  Please try again.", array("%file" => $file["name"])));
+                                        a current student.  Please try again.", array("%file" => fp_no_html_xss($file["name"]))));
         return;
       }
       else {
@@ -234,7 +230,7 @@ function student_files_upload_any_student_files_form_validate($form, &$form_stat
 function student_files_upload_any_student_files_form_submit($form, &$form_state) {
     
   $values = $form_state["values"];
-  $cwid = @trim($values["manual_cwid"]);
+  $cwid = trim($values["manual_cwid"] ?? '');
   $method = $values["student_method"];
   $access_type = $values["access_type"];
 
@@ -561,7 +557,7 @@ function student_files_handle_upload($student_cwid, $bool_goto_history_when_done
 
   // Make sure the filename doesn't already exist.  If it does, we add a little more randomness to the end of the file.
   if (file_exists($files_path . "/" . $sub_dir . "/" . $filename)) {
-    while (true) {
+    while (TRUE) {
       $test_filename = $filename . "." . fp_get_random_string(5) . "." . $r["%ext"];
       if (!file_exists($files_path . "/" . $sub_dir . "/" . $test_filename)) {
         $filename = $test_filename;

@@ -84,8 +84,8 @@ function user_display_student_users() {
 
   
   
-  $ur = fp_trim(@$_GET["ur"]);
-  $lr = fp_trim(@$_GET["lr"]);
+  $ur = trim($_GET["ur"] ?? '');
+  $lr = trim($_GET["lr"] ?? '');
 
   if ($ur == "" && !isset($_SESSION['users_filter_submit'])) {
   //if ($ur == "") {
@@ -173,10 +173,10 @@ function user_display_student_users() {
   }
  
  
-  $filter_name = @trim($_SESSION['users_filter_name']);
+  $filter_name = trim($_SESSION['users_filter_name'] ?? '');
   $filter_school = @intval($_SESSION['users_filter_school']);
-  $filter_major = @trim($_SESSION['users_filter_major']);
-  $filter_active = @trim($_SESSION['users_filter_active']);  
+  $filter_major = trim($_SESSION['users_filter_major'] ?? '');
+  $filter_active = trim($_SESSION['users_filter_active'] ?? '');  
 
 
 
@@ -343,7 +343,7 @@ function user_student_list_filter_form() {
   
   
   
-  $filter_name_value = @trim($_SESSION['users_filter_name']);
+  $filter_name_value = trim($_SESSION['users_filter_name'] ?? '');
   $form['filter_name'] = array(
     'type' => 'textfield',
     'label' => '',
@@ -383,7 +383,7 @@ function user_student_list_filter_form() {
     }
   }  
   
-  $filter_major_value = @trim($_SESSION['users_filter_major']);
+  $filter_major_value = trim($_SESSION['users_filter_major'] ?? '');
   $form['filter_major'] = array(      
     'type' => 'select',
     'label' => t('Major:'),
@@ -461,15 +461,15 @@ function user_student_list_filter_form_submit($form, $form_state) {
   unset($_SESSION['users_filter_submit']);  
     
   if ($values['submit_btn'] != '') {
-    $_SESSION['users_filter_name'] = fp_trim(@$values['filter_name']);
-    $_SESSION['users_filter_school'] = fp_trim(@$values['filter_school']);
-    $_SESSION['users_filter_major'] = fp_trim(@$values['filter_major']);
-    $_SESSION['users_filter_active'] = fp_trim(@$values['filter_active']);
+    $_SESSION['users_filter_name'] = trim($values['filter_name'] ?? '');
+    $_SESSION['users_filter_school'] = trim($values['filter_school'] ?? '');
+    $_SESSION['users_filter_major'] = trim($values['filter_major'] ?? '');
+    $_SESSION['users_filter_active'] = trim($values['filter_active'] ?? '');
     
     $_SESSION['users_filter_submit'] = "yes"; // simply notes that we did indeed press the submit btn.
 
     // If "active" was the only one changed, then we do not set this users_filter_submit
-    if (fp_trim(@$values['filter_name']) == "" && intval(@$values['filter_school']) === 0 && fp_trim(@$values['filter_major']) == "") {
+    if (trim($values['filter_name'] ?? '') == "" && intval(@$values['filter_school']) === 0 && trim($values['filter_major'] ?? '') == "") {
       unset($_SESSION['users_filter_submit']);
     }      
     
@@ -767,7 +767,7 @@ function user_student_edit_student_courses_form_submit($form, $form_state) {
   // Trim and sanitize as needed  
   foreach ($form_state['values'] as $key => $val) {
     if (!is_array($val)) {
-      $form_state['values'][$key] = fp_trim($val);
+      $form_state['values'][$key] = trim($val ?? '');
       if (!strstr($key, "password")) {
         $form_state['values'][$key] = filter_plain($val);
       }
@@ -893,6 +893,8 @@ function user_edit_student_user_form() {
     "value" => $student_cwid,
   );
     
+  // Show their picture, if they have one.
+  $form += user_get_image_form_elements(fp_load_user($uid), t("Remove this picture"));
   
   // TODO: At the moment, only faculty can be assigned roles in FP.  However, this could change
   // one day, so I am going to leave this code in place for students, but commented out.
@@ -1258,7 +1260,7 @@ function user_edit_student_user_form_submit($form, $form_state) {
   // Trim and sanitize as needed  
   foreach ($form_state['values'] as $key => $val) {
     if (!is_array($val)) {
-      $form_state['values'][$key] = fp_trim($val);
+      $form_state['values'][$key] = trim($val ?? '');
       if (!strstr($key, "password")) {
         $form_state['values'][$key] = filter_plain($val);
       }
@@ -1281,6 +1283,8 @@ function user_edit_student_user_form_submit($form, $form_state) {
   // Are we supposed to DELETE a student?
   if ($values["perform_action2"] == "delete_student" && user_has_permission("delete_users")) {
 
+    // The uid in the form came from the browser, so use the one which belongs to the CWID we checked above.
+    user_delete_image(intval(db_get_uid_from_cwid($student_cwid, "student")));
     
     db_query("DELETE FROM students WHERE cwid = '?' ", $student_cwid);
     db_query("DELETE FROM users WHERE cwid = '?' AND is_student = '1' ", $student_cwid);      
@@ -1293,6 +1297,11 @@ function user_edit_student_user_form_submit($form, $form_state) {
     return;
   }
   
+  // Are we supposed to remove their picture?
+  if (!empty($values["remove_image"])) {
+    user_delete_image(intval(db_get_uid_from_cwid($student_cwid, "student")));
+  }
+
   $bool_is_new = FALSE;
   
   if ($student_cwid != "new") {

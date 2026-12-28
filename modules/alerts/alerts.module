@@ -403,7 +403,7 @@ function alerts_advisees_alerts_form($only_student_cwid = "", $limit = 25) {
   }
 
 
-  $filter_status = @trim($_SESSION['alerts_filter_status']);
+  $filter_status = trim($_SESSION['alerts_filter_status'] ?? '');
   $filter_line = "";
   $filter_params = array();
 
@@ -585,7 +585,7 @@ function alerts_advisees_alerts_form($only_student_cwid = "", $limit = 25) {
  */
 function alerts_advisees_alerts_form_submit($form, $form_state) {
 
-  $filter_status = @trim($form_state['values']['filter_status']);
+  $filter_status = trim($form_state['values']['filter_status'] ?? '');
   $_SESSION['alerts_filter_status'] = $filter_status;
 
 }

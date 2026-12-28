@@ -285,6 +285,15 @@ function user_menu() {
   );
 
 
+  $items["user-image/%"] = array(
+    "page_callback" => "user_display_image",
+    "page_arguments" => array(1),
+    "access_callback" => "user_can_view_image",
+    "access_arguments" => array(),
+    "type" => MENU_TYPE_CALLBACK,
+  );
+
+
 
 
   $items["user/%/edit-attribute/%"] = array(
@@ -316,10 +325,10 @@ function user_edit_user_attributes_form() {
   $form = array();
 
   $uid = intval($_REQUEST['uid']);
-  $student_cwid = @strip_tags($_REQUEST["student_cwid"]);  // now getting it from argument
-  $faculty_cwid = @strip_tags($_REQUEST["faculty_cwid"]);  // now getting it from argument
+  $student_cwid = strip_tags($_REQUEST["student_cwid"] ?? '');  // now getting it from argument
+  $faculty_cwid = strip_tags($_REQUEST["faculty_cwid"] ?? '');  // now getting it from argument
   $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
-  $user_type = strip_tags($_REQUEST['user_type']);
+  $user_type = strip_tags($_REQUEST['user_type'] ?? '');
 
 
   $attributes = user_get_registered_attributes();
@@ -535,7 +544,7 @@ function user_edit_user_attributes_form_submit($form, $form_state) {
   // Trim and sanitize as needed
   foreach ($form_state['values'] as $key => $val) {
     if (!is_array($val)) {
-      $form_state['values'][$key] = fp_trim($val);
+      $form_state['values'][$key] = trim($val ?? '');
       if (!strstr($key, "password")) {
         $form_state['values'][$key] = filter_plain($val);
       }
@@ -566,7 +575,7 @@ function user_edit_user_attributes_form_submit($form, $form_state) {
 
       $fieldname = $name . "__" . $attr_key;
       if (user_has_permission("edit_attribute_" . $name)) {
-        $val = @trim($values[$fieldname]);
+        $val = trim($values[$fieldname] ?? '');
         user_set_attribute($uid, $fieldname, $val);
       };
 
@@ -1046,6 +1055,106 @@ function user_edit_attribute_form_submit($form, $form_state) {
 
 
 /**
+ * Access callback for user_display_image().  Users' pictures may be seen by anyone who is logged in.
+ *
+ * @return bool
+ */
+function user_can_view_image() {
+  global $user;
+
+  return (is_object($user) && intval($user->uid ?? 0) > 0);
+}
+
+
+/**
+ * Sends a picture which a user uploaded to the browser.
+ *
+ * @param string $image_id
+ *   The name of the file, without .webp.  It begins with the user's uid, but the rest is random, so nobody can find
+ *   other users' pictures by trying each uid.
+ */
+function user_display_image($image_id) {
+  $image_filename = fp_clean_id($image_id) . ".webp";
+  $file = fp_get_files_path() . "/private/user_images/$image_filename";
+
+  // It must be that user's present picture.
+  if (user_get_setting(intval($image_id), "image_filename") !== $image_filename || !is_file($file)) {
+    display_not_found();
+    die;
+  }
+
+  header("Content-Type: image/webp");
+  header("Content-Length: " . filesize($file));
+  readfile($file);
+  die;
+}
+
+
+/**
+ * Returns the form elements which show a user's picture, and a checkbox to remove it.
+ *
+ * The submit handler should call user_delete_image() if the "remove_image" checkbox was checked.
+ *
+ * @param object $account
+ *   From fp_load_user().
+ * @param string $checkbox_label
+ *
+ * @return array
+ *   Empty if the user has no picture.  There is no checkbox if the picture comes from another module, since we cannot
+ *   remove it.
+ */
+function user_get_image_form_elements($account, $checkbox_label) {
+  $form = array();
+
+  $image_url = $account->settings["image_url"] ?? "";
+  if ($image_url == "") {
+    return $form;
+  }
+
+  fp_add_css(fp_get_module_path("user") . "/css/user.css");
+
+  $form["mark_current_image"] = array(
+    "type" => "markup",
+    "value" => "<div class='user-current-image'>
+                  <label>" . t("Current picture:") . "</label>
+                  <img src='" . fp_no_html_xss($image_url) . "' alt='" . fp_no_html_xss($account->f_name . " " . $account->l_name) . "'>
+                </div>",
+  );
+
+  if (empty($account->bool_image_from_hook)) {
+    $form["remove_image"] = array(
+      "type" => "checkbox",
+      "label" => $checkbox_label,
+    );
+  }
+
+  return $form;
+}
+
+
+/**
+ * Deletes a user's picture, including one which was only the address of a picture (from FlightPath 7).
+ *
+ * @param int $uid
+ */
+function user_delete_image($uid) {
+  $image_filename = user_get_setting($uid, "image_filename");
+
+  if ($image_filename != "") {
+    $file = fp_get_files_path() . "/private/user_images/" . basename($image_filename);
+    if (is_file($file) && !unlink($file)) {
+      watchdog("user_edit", "Could not delete the picture of user @uid (@file).  Permission error?", array("@uid" => $uid, "@file" => $file), WATCHDOG_ERROR);
+    }
+  }
+
+  db_query("DELETE FROM user_settings WHERE uid = ? AND name IN ('image_filename', 'image_url')", array($uid));
+
+  // The user may have been loaded already, with their old picture.
+  unset($GLOBALS["fp_load_user"][$uid]);
+}
+
+
+/**
  * This is the main settings form for a user.
  */
 function user_user_settings_form() {
@@ -1063,7 +1172,8 @@ function user_user_settings_form() {
   // if faculty, display things like email and such which we have in the database.
   if ($user->is_faculty) {
     $html .= "<div class='user-profile-markup-faculty'>";
-    if ($image_url) {
+    // Users who may change their picture will see it further down.
+    if ($image_url && !user_has_permission('change_own_image')) {
       $html .= "<span class='small-profile-image'>
                   <img src='" . fp_no_html_xss($image_url) . "'>
                 </span>";
@@ -1127,14 +1237,45 @@ function user_user_settings_form() {
   } // user has perm change_own_password
 
   if (user_has_permission('change_own_image')) {
-    $form['image_url'] = array(
-      'label' => t('Image URL'),
-      'type' => 'textfield',
-      'value' => @$user->settings['image_url'],
-      'description' => t('Enter the full URL/URI to your profile image.  Make sure your
-                          image is in "portrait" orientation, and generally no larger than 20 or 30kb in filesize.
-                          Also make sure that the originating server is HTTPS and <strong>not HTTP</strong>.'),
-      'suffix' => '<hr>',
+    $image_elements = user_get_image_form_elements($user, t("Remove my picture"));
+
+    if (count($image_elements) > 0) {
+      // They must remove this picture before they can upload another one.
+      $form += $image_elements;
+    }
+    else if (!function_exists('imagewebp')) {
+      $form['mark_no_webp'] = array(
+        'type' => 'markup',
+        'value' => "<p>" . t("Pictures cannot be uploaded at this time, because PHP on this server cannot create WebP images.  Please contact your server administrator.") . "</p>",
+      );
+    }
+    else {
+      // The largest file which this server accepts.  (A post_max_size of 0 means there is no limit.)
+      $max_bytes = ini_parse_quantity(ini_get('upload_max_filesize'));
+      $max_post_bytes = ini_parse_quantity(ini_get('post_max_size'));
+      if ($max_post_bytes > 0) {
+        $max_bytes = min($max_bytes, $max_post_bytes);
+      }
+      $max_size = round($max_bytes / 1048576, 1) . " MB";
+
+      fp_add_js(fp_get_module_path("user") . "/js/user.js");
+
+      $form['user_image'] = array(
+        'label' => t('Upload a picture of yourself'),
+        'type' => 'file',
+        'attributes' => array(
+          'accept' => 'image/jpeg,image/png,image/gif,image/webp',
+          'onchange' => 'userCheckImageSize(this);',
+          'data-max-bytes' => $max_bytes,
+          'data-max-message' => fp_no_html_xss(t("That file is too large.  Please choose a picture which is no larger than @max.", array("@max" => $max_size))),
+        ),
+        'description' => t('Choose a JPG, PNG, GIF, or WebP file which is no larger than @max.  It can only be seen by users who are logged in.', array("@max" => $max_size)),
+      );
+    }
+
+    $form['mark_after_image'] = array(
+      'type' => 'markup',
+      'value' => '<hr>',
     );
   } // user has permission to change their image
 
@@ -1267,17 +1408,36 @@ function user_user_settings_form_validate($form, $form_state) {
   global $user;
 
   $values = $form_state['values'];
-  $current_password = fp_trim(@$values['current_password']);
-  $new_password1 = fp_trim(@$values['new_password1']);
-  $new_password2 = fp_trim(@$values['new_password2']);
+  $current_password = trim($values['current_password'] ?? '');
+  $new_password1 = trim($values['new_password1'] ?? '');
+  $new_password2 = trim($values['new_password2'] ?? '');
 
-  // If the user is changing their image, make sure it is a proper address.  (An address which was already there is
-  // left alone, so that it does not stop the user from saving their other settings.)
-  $image_url = trim((string) ($values['image_url'] ?? ''));
-  $previous_image_url = trim((string) ($user->settings['image_url'] ?? ''));
-  if ($image_url !== '' && $image_url !== $previous_image_url && !fp_is_https_url($image_url)) {
-    form_error('image_url', t("Sorry, the Image URL must be a complete address which begins with https://"));
+  // Did the user try to upload a picture?  If PHP did not accept the file, then it is not in our $values.
+  $upload_error = $_FILES['user_image']['error'][0] ?? UPLOAD_ERR_NO_FILE;
+  if ($upload_error === UPLOAD_ERR_INI_SIZE) {
+    form_error('user_image', t("Sorry, your picture was not saved, because the file is too large.  Please choose a smaller one."));
     return;
+  }
+  if ($upload_error !== UPLOAD_ERR_OK && $upload_error !== UPLOAD_ERR_NO_FILE) {
+    watchdog("user_self_edit", "A picture could not be uploaded.  PHP upload error: @error", array("@error" => $upload_error), WATCHDOG_ERROR);
+    form_error('user_image', t("Sorry, there was a problem while uploading your picture.  Please try again."));
+    return;
+  }
+
+  $image_file = $values['user_image']['tmp_name'][0] ?? '';
+  if ($image_file != '') {
+    // Check what the file contains, since its name and type come from the browser.
+    $image_info = @getimagesize($image_file);
+    if (!$image_info || !in_array($image_info[2], array(IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_GIF, IMAGETYPE_WEBP))) {
+      form_error('user_image', t("Sorry, that file is not a picture we can use.  Please choose a JPG, PNG, GIF, or WebP file."));
+      return;
+    }
+
+    // A small file can hold an enormous picture, and each of its pixels takes 4 bytes of memory once we open it.
+    if ($image_info[0] * $image_info[1] > 50000000) {
+      form_error('user_image', t("Sorry, that picture has too many pixels (@width x @height).  Please choose a smaller one.", array("@width" => $image_info[0], "@height" => $image_info[1])));
+      return;
+    }
   }
 
   if ($new_password1 != "" || $new_password2 != "") {
@@ -1319,7 +1479,6 @@ function user_user_settings_form_submit($form, $form_state) {
 
   $timezone = trim($form_state['values']['timezone'] ?? '');
   $hide_charts = trim($form_state['values']['hide_charts'] ?? '');
-  $image_url = trim($form_state['values']['image_url'] ?? '');
   $default_student_load_tab = trim($form_state['values']['default_student_load_tab'] ?? '');
   $default_notification_method = trim($form_state['values']['default_notification_method'] ?? '');
   $advisee_alert_send_email = $form_state['values']['advisee_alert_send_email'] ?? '';
@@ -1327,7 +1486,7 @@ function user_user_settings_form_submit($form, $form_state) {
   $phone_number = user_get_attribute($user->uid, 'mobile_phone', '');
   $phone_number = engagements_convert_to_valid_phone_number($phone_number);
 
-  $sms_opt_out = fp_trim(@$form_state['values']['sms_opt_out__' . $phone_number]);
+  $sms_opt_out = trim($form_state['values']['sms_opt_out__' . $phone_number] ?? '');
 
   if ($sms_opt_out === 'yes' && $phone_number) {
 
@@ -1349,7 +1508,7 @@ function user_user_settings_form_submit($form, $form_state) {
   }
 
   // are we updating password?  (If we made it here, we have already passed validation, and may continue.
-  $new_password1 = fp_trim(@$form_state['values']['new_password1']);
+  $new_password1 = trim($form_state['values']['new_password1'] ?? '');
 
   if ($new_password1 != "") {
     $new_pass = user_hash_password($new_password1);
@@ -1369,8 +1528,63 @@ function user_user_settings_form_submit($form, $form_state) {
   user_set_setting($user->uid, "default_notification_method", $default_notification_method);
   user_set_setting($user->uid, "advisee_alert_send_email", $advisee_alert_send_email);
   user_set_setting($user->uid, "sms_opt_out__" . $phone_number, $sms_opt_out);
+
   if (user_has_permission('change_own_image')) {
-    user_set_setting($user->uid, "image_url", $image_url);
+    $image_file = $form_state['values']['user_image']['tmp_name'][0] ?? '';
+
+    if (!empty($form_state['values']['remove_image'])) {
+      user_delete_image($user->uid);
+      fp_add_message(t("Your picture has been removed."));
+    }
+    else if ($image_file != '') {
+      // The validate handler has already checked that this is a picture we can use.  Make a new WebP picture from it,
+      // which also leaves behind any hidden information in the file, such as where a photo was taken.
+      $max_pixels = 256;
+      $bool_saved = FALSE;
+
+      $image_dir = system_create_private_files_directory("user_images");
+      $source_image = @imagecreatefromstring(file_get_contents($image_file));  // FALSE if the file is damaged.
+
+      if ($image_dir && $source_image) {
+        // Scale it down to fit, but never make it larger.
+        $width = imagesx($source_image);
+        $height = imagesy($source_image);
+        $scale = min(1, $max_pixels / $width, $max_pixels / $height);
+        $new_width = max(1, intval(round($width * $scale)));
+        $new_height = max(1, intval(round($height * $scale)));
+
+        $image = imagecreatetruecolor($new_width, $new_height);
+        // Keep any transparent parts.
+        imagealphablending($image, FALSE);
+        imagesavealpha($image, TRUE);
+        imagecopyresampled($image, $source_image, 0, 0, 0, 0, $new_width, $new_height, $width, $height);
+
+        // Phones often save a photo sideways, with a note (the EXIF orientation) which says how to turn it.
+        if (function_exists('exif_read_data') && exif_imagetype($image_file) === IMAGETYPE_JPEG) {
+          $exif = @exif_read_data($image_file);
+          $orientation = intval($exif['Orientation'] ?? 1);
+          $degrees = array(3 => 180, 4 => 180, 5 => 270, 6 => 270, 7 => 90, 8 => 90);  // Counterclockwise.
+          if (isset($degrees[$orientation])) {
+            $image = imagerotate($image, $degrees[$orientation], 0);
+          }
+          if (in_array($orientation, array(2, 4, 5, 7))) {
+            imageflip($image, IMG_FLIP_HORIZONTAL);
+          }
+        }
+
+        $image_filename = $user->uid . "_" . bin2hex(random_bytes(16)) . ".webp";
+        if (imagewebp($image, "$image_dir/$image_filename", 85)) {
+          user_delete_image($user->uid);
+          user_set_setting($user->uid, "image_filename", $image_filename);
+          $bool_saved = TRUE;
+        }
+      }
+
+      if (!$bool_saved) {
+        fp_add_message(t("Sorry, your picture could not be saved.  Please try a different one."), "error");
+        watchdog("user_self_edit", "Could not save the picture of user @uid.  Either the file is damaged, or custom/files/private/user_images cannot be written to.", array("@uid" => $user->uid), WATCHDOG_ERROR);
+      }
+    }
   }
 
 
@@ -1379,6 +1593,7 @@ function user_user_settings_form_submit($form, $form_state) {
   unset($values['new_password1']);
   unset($values['new_password2']);
   unset($values['current_password']);
+  unset($values['user_image']);
   watchdog("user_self_edit", "User with uid @uid updated other values: @other", array("@uid" => $user->uid, "@other" => ppm($values, TRUE)));
 
 } // user_settings_form_submit
@@ -1928,8 +2143,8 @@ function user_perm() {
       "description" => t("Check this if the user is allowed to change their own password (from their profile page)."),
     ),
     "change_own_image" => array(
-      "title" => t("Change own image?"),
-      "description" => t("This lets the user change their own image URL.  In general, leave this disabled if images are programmed to come from another source."),
+      "title" => t("Upload own picture?"),
+      "description" => t("This lets the user upload a picture of themselves on their User Settings page.  Leave this off if your school supplies pictures from another source, since those are not used for anyone who has this permission."),
     ),
   );
 
@@ -2179,8 +2394,8 @@ function user_permissions_form_submit($form, $form_submit) {
       if (is_array($val)) {
         $cb = current($val);
       }
-      else if (is_string($val) && fp_trim($val) != "") {
-        $cb = fp_trim($val);
+      else if (is_string($val) && trim($val) != "") {
+        $cb = trim($val);
       }
 
       // Checkbox values come from the browser, so they could be anything.
@@ -2574,7 +2789,7 @@ function user_edit_user_form() {
   $form = array();
   $m = 0;
 
-  $faculty_cwid = strip_tags($_REQUEST["faculty_cwid"]);
+  $faculty_cwid = strip_tags($_REQUEST["faculty_cwid"] ?? '');
   $uid = db_get_uid_from_cwid($faculty_cwid);
   $school_id = db_get_school_id_for_uid($uid);
   $de_catalog_year = admin_get_de_catalog_year(FALSE);  // A whole number (or ""), never the raw request string.
@@ -2636,6 +2851,9 @@ function user_edit_user_form() {
     "type" => "hidden",
     "value" => $faculty_cwid,
   );
+
+  // Show their picture, if they have one.
+  $form += user_get_image_form_elements(fp_load_user($uid), t("Remove this picture"));
 
   // Show a list of roles in the system which we may select from, and check the ones
   // all ready assigned to this user.
@@ -3108,7 +3326,7 @@ function user_edit_user_form_validate($form, $form_state) {
   // already in use.
   if ($values["faculty_cwid"] == "new") {
     $new_cwid = trim($values["new_faculty_cwid"]);
-    $new_user_name = fp_trim(filter_plain($values["new_user_name"]));
+    $new_user_name = trim(filter_plain($values["new_user_name"]));
 
 
     // Check that username is at least 4 characters
@@ -3150,7 +3368,7 @@ function user_edit_user_form_submit($form, $form_state) {
   // Trim and sanitize as needed
   foreach ($form_state['values'] as $key => $val) {
     if (!is_array($val)) {
-      $form_state['values'][$key] = fp_trim($val);
+      $form_state['values'][$key] = trim($val ?? '');
       if (!strstr($key, "password")) {
         $form_state['values'][$key] = filter_plain($val);
       }
@@ -3175,7 +3393,7 @@ function user_edit_user_form_submit($form, $form_state) {
   // Are we supposed to DELETE a faculty?
   if ($values["perform_action2"] == "delete_faculty" && user_has_permission("delete_users")) {
 
-
+    user_delete_image($uid);
     db_query("DELETE FROM faculty WHERE cwid = ? ", $faculty_cwid);
     db_query("DELETE FROM users WHERE cwid = ? AND is_faculty = '1' ", $faculty_cwid);
 
@@ -3186,6 +3404,10 @@ function user_edit_user_form_submit($form, $form_state) {
     return;
   }
 
+  // Are we supposed to remove their picture?
+  if (!empty($values["remove_image"])) {
+    user_delete_image($uid);
+  }
 
   if ($faculty_cwid != "new") {
     // NOT a new faculty!  Insert values normally.
@@ -3341,8 +3563,8 @@ function user_display_users() {
   );
 
 
-  $ur = fp_trim(@$_GET["ur"]);
-  $lr = fp_trim(@$_GET["lr"]);
+  $ur = trim($_GET["ur"] ?? '');
+  $lr = trim($_GET["lr"] ?? '');
 
   if ($ur == "" && !isset($_SESSION['users_filter_submit'])) {
   //if ($ur == "") {
@@ -3428,9 +3650,9 @@ function user_display_users() {
 
 
 
-  $filter_name = @trim($_SESSION['users_filter_name']);
+  $filter_name = trim($_SESSION['users_filter_name'] ?? '');
   $filter_school = @intval($_SESSION['users_filter_school']);
-  $filter_dept = @trim($_SESSION['users_filter_dept']);
+  $filter_dept = trim($_SESSION['users_filter_dept'] ?? '');
   $filter_role = @intval($_SESSION['users_filter_role']);
 
 
@@ -3602,7 +3824,7 @@ function user_list_filter_form() {
 
 
 
-  $filter_name_value = @trim($_SESSION['users_filter_name']);
+  $filter_name_value = trim($_SESSION['users_filter_name'] ?? '');
   $form['filter_name'] = array(
     'type' => 'textfield',
     'label' => '',
@@ -3622,7 +3844,7 @@ function user_list_filter_form() {
     $dept_options = fp_get_departments();
   }
 
-  $filter_dept_value = @trim($_SESSION['users_filter_dept']);
+  $filter_dept_value = trim($_SESSION['users_filter_dept'] ?? '');
   $form['filter_dept'] = array(
     'type' => 'select',
     'label' => t('Department:'),
@@ -3710,10 +3932,10 @@ function user_list_filter_form_submit($form, $form_state) {
   unset($_SESSION['users_filter_submit']);
 
   if ($values['submit_btn'] != '') {
-    $_SESSION['users_filter_name'] = fp_trim(@$values['filter_name']);
-    $_SESSION['users_filter_school'] = fp_trim(@$values['filter_school']);
-    $_SESSION['users_filter_dept'] = fp_trim(@$values['filter_dept']);
-    $_SESSION['users_filter_role'] = fp_trim(@$values['filter_role']);
+    $_SESSION['users_filter_name'] = trim($values['filter_name'] ?? '');
+    $_SESSION['users_filter_school'] = trim($values['filter_school'] ?? '');
+    $_SESSION['users_filter_dept'] = trim($values['filter_dept'] ?? '');
+    $_SESSION['users_filter_role'] = trim($values['filter_role'] ?? '');
 
     $_SESSION['users_filter_submit'] = "yes"; // simply notes that we did indeed press the submit btn.
 

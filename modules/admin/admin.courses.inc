@@ -23,7 +23,7 @@ function admin_display_courses() {
 
   $cc = 1;
 
-  $show_hidden = fp_trim(@$_GET["show_hidden"]);
+  $show_hidden = trim($_GET["show_hidden"] ?? '');
   if ($show_hidden != "") {
     $_SESSION["dehidden"] = $show_hidden;
   }
@@ -33,8 +33,8 @@ function admin_display_courses() {
 
   // Get the "upper range" (UR) and
   // lower range (LR) of the courses in question...
-  $ur = fp_trim(@$_GET["ur"]);
-  $lr = fp_trim(@$_GET["lr"]);
+  $ur = trim($_GET["ur"] ?? '');
+  $lr = trim($_GET["lr"] ?? '');
   if ($ur == "") {
     // meaning, no range was set.  Use A - AZZZZZ, so, all of the A's.
     $ur = @$_SESSION["dec_ur"];
@@ -133,13 +133,13 @@ function admin_display_courses() {
   $extra_where_conditions = "";
   $extra_where_conditions .= " AND exclude != 1 ";
 
-  $filter_exclude = @trim($_SESSION['courses_filter_exclude']);
+  $filter_exclude = trim($_SESSION['courses_filter_exclude'] ?? '');
 
   if ($filter_exclude == 'yes') {
     $extra_where_conditions = "";
   }
 
-  $filter_school = @intval(trim($_SESSION['courses_filter_school']));
+  $filter_school = intval(trim($_SESSION['courses_filter_school'] ?? ''));
 
   if (module_enabled('schools')) {
     if ($filter_school) {
@@ -303,7 +303,7 @@ function admin_courses_list_filter_form() {
   );
 
 
-  $filter_exclude_value = @trim($_SESSION['courses_filter_exclude']);
+  $filter_exclude_value = trim($_SESSION['courses_filter_exclude'] ?? '');
   $form['filter_exclude'] = array(
     'type' => 'select',
     'label' => '',
@@ -385,10 +385,10 @@ function admin_edit_course_form() {
 
   $db = get_global_database_handler();
 
-  $course_id = fp_clean_id(fp_trim(@$_REQUEST["course_id"]));
-  $subject_id = fp_trim(@$_REQUEST["subject_id"]);
+  $course_id = fp_clean_id(trim($_REQUEST["course_id"] ?? ''));
+  $subject_id = trim($_REQUEST["subject_id"] ?? '');
   $subject_id = str_replace("_A_","&",$subject_id);
-  $course_num = fp_trim(@$_REQUEST["course_num"]);
+  $course_num = trim($_REQUEST["course_num"] ?? '');
 
   $school_id = $db->get_school_id_for_course_id($course_id, TRUE);
   $de_catalog_year = admin_get_de_catalog_year(TRUE, $school_id);
@@ -427,7 +427,7 @@ function admin_edit_course_form() {
   // Begin the form...
 
 /*
-  if (@$_SESSION["de_advanced_mode"] == true)
+  if (@$_SESSION["de_advanced_mode"] == TRUE)
   {
     $pC .= " <span class='tenpt' style='background-color: yellow; margin-left: 20px;'>
           adv: course_id = $course_id. Used by:
@@ -438,12 +438,12 @@ function admin_edit_course_form() {
   }
 */
 
-  $course = new Course($course_id,false,null,false,$de_catalog_year, TRUE);
+  $course = new Course($course_id,FALSE,NULL,FALSE,$de_catalog_year, TRUE);
   $course->catalog_year = $de_catalog_year;  // Since it may be 1900, force it!
-  $course->load_descriptive_data(false, true, false, true, true);
+  $course->load_descriptive_data(FALSE, TRUE, FALSE, TRUE, TRUE);
 
   $course->catalog_year = $de_catalog_year;  // Since it may be 1900, force it!
-  $all_names = $course->get_all_names(true);
+  $all_names = $course->get_all_names(TRUE);
   $warn_eqv = "";
   if (strstr($all_names, ",")) {
     $warn_eqv = "yes";
@@ -696,8 +696,8 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
     if ($course == "") { continue; }
 
     $temp = explode(" ", $course);
-    $subject_id = fp_trim(@$temp[0]);
-    $course_num = fp_trim(@$temp[1]);
+    $subject_id = trim($temp[0]);
+    $course_num = trim($temp[1] ?? '');
 
     ////////////
     ///  Error conditions...
@@ -712,7 +712,7 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
 
     $exclude = 0;
     // Do we exclude?
-    if (isset($temp[2]) && strtolower(fp_trim($temp[2])) == "exclude") {
+    if (isset($temp[2]) && strtolower(trim($temp[2])) == "exclude") {
       $exclude = 1;
       // Set ALL courses with this subject_id and course_num to exclude!
       $res = db_query("UPDATE draft_courses
@@ -734,6 +734,16 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
                 ", $subject_id, $course_num, $school_id);
 
     }
+
+    // Does this subject_id and course_num already exist with a different course_id?  We use these rows below, but must
+    // find them now, because the next query replaces the course_id for this catalog year.  If the course is only in this
+    // year, then we could not find its old course_id anymore.
+    $res2 = db_query("SELECT * FROM draft_courses WHERE
+                subject_id = ?
+                AND course_num = ?
+                AND course_id != ?
+                AND course_id != '-12345'
+                AND school_id = ? ", $subject_id, $course_num, $course_id, $school_id);
 
     // Did the user specify a course which already exists?  If so,
     // mark that course's ID as -12345...
@@ -766,21 +776,14 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
     // course_id with the new course_id, including degree plans, groups,
     // substitutions, etc.
 
-    // query for subject_id and course_num but != course_id.
-    // get oldCourseID.
+    // $res2 is from above, and has the rows with the old course_id.
     // call function update_course_id(oldCourseID, newCourseID)
-    $res2 = db_query("SELECT * FROM draft_courses WHERE
-                subject_id = ?
-                AND course_num = ?
-                AND course_id != ?
-                AND course_id != '-12345'
-                AND school_id = ? ", $subject_id, $course_num, $course_id, $school_id);
     while ($cur2 = db_fetch_array($res2)) {
       $old_course_id = $cur2["course_id"];
       // Now, update all the existing references to $old_course_id
       // with the new course_id.
       $db2 = new DatabaseHandler();
-      $db2->update_course_id($old_course_id, $course_id, true);
+      $db2->update_course_id($old_course_id, $course_id, TRUE);
       // Now, add it to our list of things to update when we apply
       // the draft changes...
       $db2->add_draft_instruction("update_course_id,$old_course_id,$course_id,$school_id");
@@ -808,7 +811,7 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
   // of -12345.  If we find one that does not have the same subject_id
   // and course_num with the new ID, then this is a removed eqv, and
   // that is our cue that it should be it's own course.
-  $res = db_query("SELECT * FROM draft_courses
+  $res = db_query("SELECT DISTINCT subject_id, course_num FROM draft_courses
               WHERE course_id = '-12345'
               AND school_id = ? ", $school_id);
   while ($cur = db_fetch_array($res)) {
@@ -827,6 +830,19 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
       // We should make a new course_id and all that for this course,
       // for all available years.
 
+      // First, find the course_ids it has now.  This is normally only $course_id, but another catalog year could have
+      // a different one.
+      $old_course_ids = array($course_id);
+      $res3 = $db2->db_query("SELECT DISTINCT course_id FROM draft_courses
+                  WHERE subject_id = ?
+                  AND course_num = ?
+                  AND course_id != ?
+                  AND course_id != '-12345'
+                  AND school_id = ? ", $found_s_i, $found_c_n, $course_id, $school_id);
+      while ($cur3 = $db2->db_fetch_array($res3)) {
+        $old_course_ids[] = $cur3["course_id"];
+      }
+
       $new_course_id = $db2->request_new_course_id();
       $db3 = new DatabaseHandler();
       $res3 = $db3->db_query("UPDATE draft_courses
@@ -837,9 +853,12 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
       // removed WHERE `course_id`='-12345' from query.  We want to UPDATE
       // this across all years for this course.
       // And also UPDATE every other table that specified foundSI &CN
-      // as a requirement.
-      $db3->update_course_requirement_from_name($found_s_i, $found_c_n, $new_course_id, $school_id);
-      $db3->add_draft_instruction("update_course_requirement_from_name,$found_s_i,$found_c_n,$new_course_id,$school_id");
+      // as a requirement.  Only change the draft tables now.  The live ones
+      // are changed by the instruction, when we apply the draft changes.
+      foreach ($old_course_ids as $old_course_id) {
+        $db3->update_course_requirement_from_name($found_s_i, $found_c_n, $new_course_id, $old_course_id, TRUE);
+        $db3->add_draft_instruction("update_course_requirement_from_name,$found_s_i,$found_c_n,$new_course_id,$old_course_id");
+      }
     }
   }
 

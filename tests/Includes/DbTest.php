@@ -5,12 +5,12 @@ class DbTest extends FlightPathTestCase
 {
   public function testMaxCatalogRepeatsReturnsNullForUnknownCourse()
   {
-    $this->assertNull(fp_get_max_catalog_repeats_for_course("XXXX", "9999", 2020, false, 0));
+    $this->assertNull(fp_get_max_catalog_repeats_for_course("XXXX", "9999", 2020, FALSE, 0));
   }
 
   public function testMaxCatalogRepeatsReturnsOneForNonRepeatableCourse()
   {
-    $repeats = fp_get_max_catalog_repeats_for_course("FINA", "2003", 2020, false, 0);
+    $repeats = fp_get_max_catalog_repeats_for_course("FINA", "2003", 2020, FALSE, 0);
 
     $this->assertSame(1, $repeats);
   }
@@ -18,7 +18,7 @@ class DbTest extends FlightPathTestCase
   // This course is configured to allow one repeat, producing two total attempts.
   public function testMaxCatalogRepeatsCalculatesRepeatAttempts()
   {
-    $repeats = fp_get_max_catalog_repeats_for_course("ANTG", "423", 2020, false, 0);
+    $repeats = fp_get_max_catalog_repeats_for_course("ANTG", "423", 2020, FALSE, 0);
 
     $this->assertSame(2, $repeats);
   }
@@ -26,12 +26,12 @@ class DbTest extends FlightPathTestCase
   // Use a known sample degree so the expected major code comes from the test database.
   public function testGetDegreeMajorCode()
   {
-    $this->assertSame("COSC", fp_get_degree_major_code(5450264, true));
+    $this->assertSame("COSC", fp_get_degree_major_code(5450264, TRUE));
   }
 
   public function testGetDegreeMajorCodeReturnsEmptyForUnknownDegree()
   {
-    $this->assertSame("", fp_get_degree_major_code(999999999, true));
+    $this->assertSame("", fp_get_degree_major_code(999999999, TRUE));
   }
 
   public function testGetDegreeTitle()
@@ -109,8 +109,8 @@ class DbTest extends FlightPathTestCase
 
   public function testGetStudentName()
   {
-    $this->assertSame("Test Student", fp_get_student_name("999999999", false));
-    $this->assertSame("Test Student (999999999)", fp_get_student_name("999999999", true));
+    $this->assertSame("Test Student", fp_get_student_name("999999999", FALSE));
+    $this->assertSame("Test Student (999999999)", fp_get_student_name("999999999", TRUE));
   }
 
   public function testGetStudentNameHandlesAnonymousUser()
@@ -138,7 +138,7 @@ class DbTest extends FlightPathTestCase
 
   public function testGetStudentMajorsCanReturnCsv()
   {
-    $majors = fp_get_student_majors("999999999", true);
+    $majors = fp_get_student_majors("999999999", TRUE);
 
     $this->assertSame("COSC", $majors);
   }
@@ -166,9 +166,9 @@ class DbTest extends FlightPathTestCase
   {
     $name = "db_test_false_" . uniqid();
 
-    variable_set($name, false);
+    variable_set($name, FALSE);
 
-    $this->assertFalse(variable_get($name, false));
+    $this->assertFalse(variable_get($name, FALSE));
 
     variable_delete($name);
   }
@@ -178,7 +178,7 @@ class DbTest extends FlightPathTestCase
   {
     $name = "db_test_null_" . uniqid();
 
-    variable_set($name, null);
+    variable_set($name, NULL);
 
     // Since this variable is set to NULL, it should use the default_value of 'test'
     // which we are passing it, since NULL is not a legitimate value.
@@ -224,7 +224,7 @@ class DbTest extends FlightPathTestCase
 
     variable_set_for_school($name, "school value", 1);
 
-    $this->assertSame("fallback", variable_get_for_school($name, "fallback", 1, true));
+    $this->assertSame("fallback", variable_get_for_school($name, "fallback", 1, TRUE));
 
     variable_delete_for_school($name, 1);
 

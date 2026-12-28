@@ -14,15 +14,15 @@ function alerts_install() {
 
   $q = "
 CREATE TABLE `content__alert` (
-  `cid` int(10) unsigned NOT NULL,
-  `vid` int(10) unsigned NOT NULL,
-  `field__student_cwid` varchar(255) DEFAULT NULL,
-  `field__target_faculty_cwid` varchar(255) DEFAULT NULL,
-  `field__exclude_advisor` tinyint(4) DEFAULT 0,  
-  `field__alert_status` varchar(255) DEFAULT NULL,
-  `field__tags` text DEFAULT NULL,
-  `field__alert_msg` longtext DEFAULT NULL,
-  `field__visibility` varchar(255) DEFAULT NULL,
+  `cid` int(10) unsigned NOT NULL COMMENT 'Content ID (content table).',
+  `vid` int(10) unsigned NOT NULL COMMENT 'Version ID (content_versions table). Every edit saves a new row.',
+  `field__student_cwid` varchar(255) DEFAULT NULL COMMENT 'CWID of the student the alert is about.',
+  `field__target_faculty_cwid` varchar(255) DEFAULT NULL COMMENT 'CWID of one more faculty or staff member who should see the alert, if any.',
+  `field__exclude_advisor` tinyint(4) DEFAULT 0 COMMENT '1 to hide the alert from the advisor of the student, else 0.',
+  `field__alert_status` varchar(255) DEFAULT NULL COMMENT 'Status of the alert: open or closed.',
+  `field__tags` text DEFAULT NULL COMMENT 'Tags selected for the alert. The choices are in the settings of the Alerts module.',
+  `field__alert_msg` longtext DEFAULT NULL COMMENT 'Text of the alert.',
+  `field__visibility` varchar(255) DEFAULT NULL COMMENT 'Who may see it: public (includes the student) or faculty (faculty and staff only).',
   PRIMARY KEY (`vid`),
   KEY `cid` (`cid`),
   KEY `field__student_cwid` (`field__student_cwid`),
@@ -32,7 +32,7 @@ CREATE TABLE `content__alert` (
   KEY `field__exclude_advisor` (`field__exclude_advisor`),
   KEY `field__target_faculty_cwid` (`field__target_faculty_cwid`),  
   KEY `field__tags` (`field__tags`(500))
-);  
+) COMMENT='Fields of the alert content type: alerts about a student.';  
   ";
   db_query($q);
 
@@ -44,17 +44,17 @@ CREATE TABLE `content__alert` (
 
   $q = "
 CREATE TABLE `content__activity_record` (
-  `cid` int unsigned NOT NULL,
-  `vid` int unsigned NOT NULL,
-  `field__student_cwid` varchar(255) DEFAULT NULL,
-  `field__faculty_cwid` varchar(255) DEFAULT NULL,
-  `field__activity_type` varchar(255) DEFAULT NULL,
+  `cid` int unsigned NOT NULL COMMENT 'Content ID (content table).',
+  `vid` int unsigned NOT NULL COMMENT 'Version ID (content_versions table). Every edit saves a new row.',
+  `field__student_cwid` varchar(255) DEFAULT NULL COMMENT 'CWID of the student the activity is about.',
+  `field__faculty_cwid` varchar(255) DEFAULT NULL COMMENT 'CWID of the faculty or staff member involved, if any.',
+  `field__activity_type` varchar(255) DEFAULT NULL COMMENT 'Kind of activity, which sets the icon: alert, mail, comment or calendar.',
   PRIMARY KEY (`vid`) ,
   KEY `cid` (`cid`) ,
   KEY `field__student_cwid` (`field__student_cwid`) ,
   KEY `field__alert_status` (`field__activity_type`),
   KEY `field__faculty_cwid` (`field__faculty_cwid`)
-);  
+) COMMENT='Fields of the activity_record content type: short entries for a list of recent activity.';  
   ";
   db_query($q);
   

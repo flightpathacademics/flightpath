@@ -1128,7 +1128,7 @@ function admin_edit_degree_form($degree_id, $de_catalog_year) {
   $degree_id = fp_clean_id($degree_id);
   $de_catalog_year = intval($de_catalog_year);
 
-  $degree = new DegreePlan($degree_id, null, false, false, true);
+  $degree = new DegreePlan($degree_id, NULL, FALSE, FALSE, TRUE);
   $degree->load_descriptive_data();
   $school_id = $degree->school_id;
   $major_code = $degree->major_code;
@@ -1140,7 +1140,7 @@ function admin_edit_degree_form($degree_id, $de_catalog_year) {
   fp_add_js(fp_get_module_path("admin") . "/js/admin.js");
   fp_add_css(fp_get_module_path("admin") . "/css/admin.css");
 
-  $button_msg = fp_trim(addslashes((string) @$_REQUEST["button_msg"]));
+  $button_msg = trim(addslashes((string) @$_REQUEST["button_msg"]));
 
   $db = get_global_database_handler();
 
@@ -1327,7 +1327,7 @@ function admin_edit_degree_form($degree_id, $de_catalog_year) {
 
 
   // Is this a "track"?
-  if (strstr($major_code, "_"))
+  if (strstr($major_code ?? '', "_"))
   {
 
     $form['track_info_markup'] = array(
@@ -1625,7 +1625,7 @@ function admin_edit_degree_form($degree_id, $de_catalog_year) {
 
       $min_tracks = @intval($degree->track_selection_config_array[$machine_name]["min_tracks"]);
       $max_tracks = @intval($degree->track_selection_config_array[$machine_name]["max_tracks"]);
-      $default_tracks = @trim($degree->track_selection_config_array[$machine_name]["default_tracks"]);
+      $default_tracks = trim($degree->track_selection_config_array[$machine_name]["default_tracks"] ?? '');
 
       if ($min_tracks > 0 || $max_tracks > 0 || $default_tracks != "") {
         $bool_start_closed = FALSE;
@@ -1758,7 +1758,7 @@ function admin_edit_degree_form_validate($form, &$form_state) {
 
   // Each degree_id is unique to the catalog year, so we should be good with just the id here.
   if ($degree_id) {
-    $degree = new DegreePlan($degree_id, null, false, false, TRUE);
+    $degree = new DegreePlan($degree_id, NULL, FALSE, FALSE, TRUE);
     $degree->load_descriptive_data();
   }
   else {
@@ -1799,7 +1799,7 @@ function admin_edit_degree_form_validate($form, &$form_state) {
     }
 
 
-    $courses = fp_trim(@$values["courses_$semester_num"]);
+    $courses = trim($values["courses_$semester_num"] ?? '');
 
     // Does it contain a single #?  Or, is blank?  If so, insert and move on.
     // We do this, so we can have blank semesters until someone deletes them.
@@ -1823,7 +1823,7 @@ function admin_edit_degree_form_validate($form, &$form_state) {
       $tokens = explode(" ", $line);
       $subject_id = $tokens[0];
       $course_num = $tokens[1];
-      $requirement_type = strtolower(fp_trim(@$tokens[2]));
+      $requirement_type = strtolower(trim($tokens[2] ?? ''));
 
       if ($requirement_type == "") {
         // major type by default.
@@ -2087,7 +2087,7 @@ function admin_edit_degree_form_submit($form, $form_state) {
       // the track selections...
       $min_tracks = @intval($values["tsc_{$machine_name}_min_tracks"]);
       $max_tracks = @intval($values["tsc_{$machine_name}_max_tracks"]);
-      $default_tracks = @trim($values["tsc_{$machine_name}_default_tracks"]);
+      $default_tracks = trim($values["tsc_{$machine_name}_default_tracks"] ?? '');
 
       $db_track_selection_config .= $machine_name . "~" . $min_tracks . "~" . $max_tracks . "~" . $default_tracks . "\n";
     }
@@ -2101,11 +2101,11 @@ function admin_edit_degree_form_submit($form, $form_state) {
   $degree_id = @intval($form_state['values']['degree_id']);
   // If this degree already exists in this
   // catalog year, then we need to delete it first.
-  //if ($degree_id = $db->get_degree_id($major_code, $de_catalog_year, true, $school_id)) {
+  //if ($degree_id = $db->get_degree_id($major_code, $de_catalog_year, TRUE, $school_id)) {
 
   // Each degree_id is unique to the catalog year, so we should be good with just the id here.
   if ($degree_id) {
-    $degree = new DegreePlan($degree_id, null, false, false, true);
+    $degree = new DegreePlan($degree_id, NULL, FALSE, FALSE, TRUE);
     $degree->load_descriptive_data();
     $oschool_id = intval($degree->school_id); // original school_id
 
@@ -2252,7 +2252,7 @@ function admin_edit_degree_form_submit($form, $form_state) {
       $tokens = explode(" ", $line);
       $subject_id = $tokens[0];
       $course_num = $tokens[1];
-      $requirement_type = strtolower(fp_trim(@$tokens[2]));
+      $requirement_type = strtolower(trim($tokens[2] ?? ''));
 
       if ($requirement_type == "") {
         // major type by default.
@@ -2545,11 +2545,11 @@ function admin_edit_degree_form_submit($form, $form_state) {
   fp_add_message(t("Degree updated succesfully."));
   watchdog("admin", "$major_code $track ($de_catalog_year) has been updated successfully.");
   $button_msg = urlencode("Degree updated successfully at " . date("H:i:s"));
-  $bool_scroll = $bool_button_msg = true;
+  $bool_scroll = $bool_button_msg = TRUE;
   if ($errors != "")
   {
     fp_add_message("ERRORS/WARNINGS: $errors");
-    $bool_scroll = $bool_button_msg = false;
+    $bool_scroll = $bool_button_msg = FALSE;
 
     $button_msg = urlencode("The degree plan was saved, but an error or warning has occured.  Please see error message at the top of the page.");
     $_REQUEST["scroll_top"] = 0;

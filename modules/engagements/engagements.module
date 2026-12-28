@@ -333,7 +333,7 @@ function engagements_handle_incoming_mailgun_email() {
   // Note: From gmail, the content-id-map has no useful information.  Very strange.  But what we DO have is the "alt" tag.
   // See: <img src="cid:ii_lwy9bb9j1" alt="um actually.png" width="399" height="398">
   // We can use THAT to figure out the inline image, since [name] in the FILES states the filename.
-  $content_id_map = fp_trim(@$_POST['content-id-map']);
+  $content_id_map = trim($_POST['content-id-map'] ?? '');
 
   // Our attachments are in $_FILES...
   /*
@@ -1679,8 +1679,8 @@ function engagements_get_from_phones($bool_mass_text_numbers = FALSE)
 
     $temp = explode("~", $line);
     $num = engagements_convert_to_valid_phone_number(trim($temp[0]));
-    $desc = @trim($temp[1]);
-    $default = @trim(strtolower($temp[2]));
+    $desc = trim($temp[1] ?? '');
+    $default = trim(strtolower($temp[2] ?? ''));
 
     if ($desc == '') $desc = $num;
     if ($first_num == '') $first_num = $num;
@@ -3169,7 +3169,7 @@ function _engagements_imap_get_attachments($inbox, $email_number, $from_email_ma
   if (isset($structure->parts) && count($structure->parts)) {
     for ($i = 0; $i < count($structure->parts); $i++) {
       $attachments[$i] = array(
-        'is_attachment' => false,
+        'is_attachment' => FALSE,
         'filename' => '',
         'name' => '',
         'subtype' => '',
@@ -3189,7 +3189,7 @@ function _engagements_imap_get_attachments($inbox, $email_number, $from_email_ma
       if ($structure->parts[$i]->ifparameters) {
         foreach ($structure->parts[$i]->parameters as $object) {
           if (strtolower($object->attribute) == 'name') {
-            $attachments[$i]['is_attachment'] = true;
+            $attachments[$i]['is_attachment'] = TRUE;
             $attachments[$i]['name'] = $object->value;
             $attachments[$i]['subtype'] = $structure->parts[$i]->subtype;
           }
@@ -3304,7 +3304,7 @@ function _engagements_imap_get_body($imapLink, $msgno)
   // Encodage éventuel
   foreach ($obj_section->parameters as $obj_param) {
     if (($obj_param->attribute == "charset") && (mb_strtoupper($obj_param->value) != "UTF-8")) {
-      $text = utf8_encode($text);
+      $text = fp_utf8_encode($text);
       break;
     }
   }
@@ -3396,7 +3396,6 @@ function engagements_handle_tracking_pixel_request($cid, $token)
   header('Content-Type: image/gif');
   $im = imagecreatefromgif(fp_get_module_path('engagements', TRUE, FALSE) . '/assets/1x1.gif');
   imagegif($im);
-  imagedestroy($im);
   die;
 } // engagements_handle_tracking_pixel_request
 
@@ -3652,7 +3651,7 @@ function engagements_convert_to_valid_phone_number($num)
     }
   }
 
-  // Bad number, return false.
+  // Bad number, return FALSE.
   return FALSE;
 }
 
@@ -3786,7 +3785,7 @@ function engagements_form_alter(&$form, $form_id)
           $extra_mark = "";
 
           if ($form['engagement_type']['value'] == 'email') {
-            $extra_mark = fp_trim(fp_get_student_email($form['student_cwid']['value']));
+            $extra_mark = trim(fp_get_student_email($form['student_cwid']['value']));
             $bool_no_email = FALSE;
             if ($extra_mark == "") {
               $extra_mark = "(" . t("NO EMAIL ADDRESS AVAILABLE") . ")";
@@ -4114,7 +4113,7 @@ function engagements_send_email_or_txt_form_validate($form, &$form_state)
 
   $engagement_type = $values['engagement_type'];
 
-  $manual_entry = @trim(strtoupper($values['manual_entry']));
+  $manual_entry = trim(strtoupper($values['manual_entry'] ?? ''));
 
   if ($engagement_type != 'email' && $engagement_type != 'txt_msg') {
     return;   // we are not interested, harmlessly return.
@@ -4181,7 +4180,7 @@ function engagements_send_email_or_txt_form_submit($form, &$form_state)
   $content = $form_state['content_object'];
   $engagement_type = $values['engagement_type'];
 
-  $manual_entry = @trim(strtoupper($values['manual_entry']));
+  $manual_entry = trim(strtoupper($values['manual_entry'] ?? ''));
 
   if ($engagement_type != 'email' && $engagement_type != 'txt_msg') {
     return;   // we are not interested, harmlessly return.
@@ -4242,7 +4241,7 @@ function engagements_send_email_or_txt_form_submit($form, &$form_state)
     // Were there any attachments with this content?
 
     $attachments = array();
-    $attachment_csv = fp_trim(@$content->field__attachment['value']);
+    $attachment_csv = trim($content->field__attachment['value'] ?? '');
     if ($attachment_csv) {
       $temp = explode(",", $attachment_csv);
       foreach ($temp as $fid) {
@@ -4387,7 +4386,7 @@ function engagements_send_sms_to_number($to_number, $body, $to_cwid = "", $from_
     fp_add_message("An error has occured while trying to send a text message to <em>$to_number</em>.  The
             error has been logged.  Please have the technical administrator investigate.  Error message:" . $e->getMessage(), "error");
     watchdog("engagements_sms", "An error has occured while trying to send a text message to <em>$to_number</em>.  Error: " . $e->getMessage() . ".  The complete
-            error is: <pre>" . print_r($e, true) . "</pre>", array(), WATCHDOG_ERROR);
+            error is: <pre>" . print_r($e, TRUE) . "</pre>", array(), WATCHDOG_ERROR);
     return FALSE;
   }
 
@@ -4530,7 +4529,7 @@ function engagements_display_main()
     }
 
 
-    $external_msg_id = @trim($content->field__external_msg_id['value']);
+    $external_msg_id = trim($content->field__external_msg_id['value'] ?? '');
 
 
     $pre_description = "";
@@ -4623,14 +4622,14 @@ function engagements_display_main()
     }
 
 
-    $fid_csv = @trim($content->field__attachment['value']);
+    $fid_csv = trim($content->field__attachment['value'] ?? '');
     if ($fid_csv) {
       // were there any attachments?
       $attachment_icon = "";
       if ($fid_csv) {
         $attachment_icon = "<i class='fa fa-paperclip'></i> ";
         $attachments = array();
-        $attachment_csv = fp_trim(@$content->field__attachment['value']);
+        $attachment_csv = trim($content->field__attachment['value'] ?? '');
         // TODO:  An option here would be to just query the content_files table for this cid.
 
 

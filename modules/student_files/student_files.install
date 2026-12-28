@@ -13,24 +13,24 @@ function student_files_install() {
   
   $q = "
        CREATE TABLE `student_files` (
-  `fid` int(10) unsigned NOT NULL AUTO_INCREMENT,
-  `student_cwid` varchar(30) DEFAULT '',
-  `original_filename` varchar(255) DEFAULT '',
-  `filepath` longtext DEFAULT NULL,
-  `filename` varchar(255) DEFAULT '',
-  `filetype` varchar(255) DEFAULT '',
-  `access_type` varchar(20) DEFAULT '',
-  `uploaded_by_uid` int(11) DEFAULT 0,
-  `uploaded_by_cwid` varchar(30) DEFAULT '',
-  `is_encrypted` int(10) unsigned DEFAULT 0,
-  `posted` int(10) unsigned DEFAULT 0,  
+  `fid` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique file ID.',
+  `student_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the student.',
+  `original_filename` varchar(255) DEFAULT '' COMMENT 'Name of the file when it was uploaded.',
+  `filepath` longtext DEFAULT NULL COMMENT 'Folder on the server which holds the file.',
+  `filename` varchar(255) DEFAULT '' COMMENT 'Name of the file on the server.',
+  `filetype` varchar(255) DEFAULT '' COMMENT 'Type of file, such as application/pdf.',
+  `access_type` varchar(20) DEFAULT '' COMMENT 'Who may see the file: public (includes the student) or faculty (faculty and staff only).',
+  `uploaded_by_uid` int(11) DEFAULT 0 COMMENT 'User who uploaded the file (users table).',
+  `uploaded_by_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the user who uploaded the file.',
+  `is_encrypted` int(10) unsigned DEFAULT 0 COMMENT '1 if the file is encrypted on the server, else 0.',
+  `posted` int(10) unsigned DEFAULT 0 COMMENT 'Unix timestamp of the upload.',
   PRIMARY KEY (`fid`),
   KEY `student_cwid` (`student_cwid`),
   KEY `uploaded_by_uid` (`uploaded_by_uid`),
   KEY `access_type` (`access_type`),
   KEY `posted` (`posted`)
   
-);    ";
+) COMMENT='Files uploaded to the records of students.';    ";
   
   db_query($q);  
   

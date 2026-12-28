@@ -1422,7 +1422,7 @@ function admin_apply_draft_changes_perform_batch_operation(&$batch, $ops) {
       $temp = explode(",",$instruction);
 
       if (trim($temp[0]) == "update_course_id") {
-        $db->update_course_id(trim($temp[1]), trim($temp[2]), trim($temp[3]));
+        $db->update_course_id(trim($temp[1]), trim($temp[2]));
       }
 
       if (trim($temp[0]) == "update_course_requirement_from_name") {
@@ -1894,9 +1894,9 @@ function admin_display_watchdog_entry($wid) {
   $cur = db_fetch_object($res);
 
   // The placeholders are not escaped by t(), so the finished message must be made safe.
-  $msg = admin_get_safe_watchdog_html(t($cur->message, unserialize($cur->variables)));
+  $msg = admin_get_safe_watchdog_html(t($cur->message, unserialize($cur->variables ?? '')));
 
-  $severity = $severity_array[$cur->severity];
+  $severity = $severity_array[$cur->severity ?? ''] ?? '';
   $when = format_date(convert_time($cur->timestamp), "short");
 
   // Display
@@ -1936,12 +1936,12 @@ function admin_display_watchdog_entry($wid) {
 
       <div class='watchdog-field'>
         <label>Location:</label>
-        " . fp_no_html_xss(fp_trim($cur->location)) . "
+        " . fp_no_html_xss(trim($cur->location ?? '')) . "
       </div>
 
       <div class='watchdog-field'>
         <label>Ref:</label>
-        " . fp_no_html_xss(fp_trim($cur->referer)) . "
+        " . fp_no_html_xss(trim($cur->referer ?? '')) . "
       </div>
 
       <hr>

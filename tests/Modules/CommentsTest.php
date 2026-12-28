@@ -144,7 +144,7 @@ class CommentsTest extends FlightPathTestCase {
 
   /**
    * Confirms direct comment lookup preserves soft-deleted records for actions
-   * such as authorization checks while returning false for an unknown ID.
+   * such as authorization checks while returning FALSE for an unknown ID.
    */
   public function testGetCommentReturnsRecordRegardlessOfDeleteFlag(): void {
     $this->insertStandardCommentRecords();

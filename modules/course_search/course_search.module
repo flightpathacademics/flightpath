@@ -251,7 +251,7 @@ function course_search_download_syllabus() {
   // Get our global variables...
 
 
-  $id = trim($_REQUEST["id"]);
+  $id = trim($_REQUEST["id"] ?? '');
 
   $db = get_global_database_handler();
 
@@ -273,7 +273,7 @@ function course_search_download_syllabus() {
   $new_course->course_id = $course_id;
   $new_course->school_id = $school_id;
   $new_course->catalog_year = variable_get_for_school("current_catalog_year", 2006, $school_id);
-  $new_course->load_descriptive_data(false, false, true);
+  $new_course->load_descriptive_data(FALSE, FALSE, TRUE);
 
   $subject_id = $new_course->subject_id;
   $course_num = $new_course->course_num;
@@ -428,7 +428,7 @@ function course_search_display_courses() {
 
       $temp_course = new Course();
       $temp_course->term_code = $the_term_code;
-      $term_desc = $temp_course->get_term_description(false);
+      $term_desc = $temp_course->get_term_description(FALSE);
 
       $sel = "";
       if ($only_term != "" && $only_term == "$the_term_code") {
@@ -453,7 +453,7 @@ function course_search_display_courses() {
   if ($only_term != "") {
     $temp_course = new Course();
     $temp_course->term_code = $only_term;
-    $term_desc = $temp_course->get_term_description(false);
+    $term_desc = $temp_course->get_term_description(FALSE);
 
 
     $render["term_selected_only_term"] = array(
@@ -467,7 +467,7 @@ function course_search_display_courses() {
 
   $term_structures = get_term_structures($school_id);
 
-  $grad_notice_flag = false;
+  $grad_notice_flag = FALSE;
   $temp_course = new Course();
 
   $result = db_query("SELECT * FROM courses
@@ -532,7 +532,7 @@ function course_search_display_courses() {
 
             $temp_course = new Course();
             $temp_course->term_code = $term_code;
-            $schedule_text .= " " . $temp_course->get_term_description(true) . ",";
+            $schedule_text .= " " . $temp_course->get_term_description(TRUE) . ",";
           }
           $schedule_text = substr($schedule_text, 0, -1); // take off comma.
           $rnd_div_id = sha1(rand(1,999999) . time());
@@ -663,7 +663,7 @@ function course_search_display_courses() {
 
 
       // Draw it on screen...
-      if ($bool_hide != true) {
+      if ($bool_hide != TRUE) {
 
 
         $details = $schedule_text . $syllabus_text;
@@ -779,7 +779,7 @@ function course_search_get_course_rotation_schedule_not_anticipated($course_id)
 	// Returns TRUE if not is NOT ANTICIPATED.  False, if this
 	// is a normal courses which has an offering, or a blank
 	// offering.  This will
-	// only return true if NOTA is set as a term for this course.
+	// only return TRUE if NOTA is set as a term for this course.
 	$res = db_query("SELECT * FROM course_rotation_schedule
 							WHERE course_id = '?'
 							AND term_code = 'NOTA'

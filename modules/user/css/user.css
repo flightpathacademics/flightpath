@@ -130,6 +130,14 @@ form.filters {
   border-radius: 10px;
 }
 
+.user-current-image img {
+  display: block;
+  max-width: 100px;
+  height: auto;
+  margin: 5px 0;
+  border-radius: 10px;
+}
+
 .user-profile-markup-faculty .profile-item {
   font-size: 1.3em;
   line-height: 1.9em;

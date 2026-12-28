@@ -639,7 +639,7 @@ function content_display_devel($cid) {
 /**
  * Returns the timestamp of last access, or ZERO if never accessed
  */
-function content_get_last_access($cid, $account = null) {
+function content_get_last_access($cid, $account = NULL) {
   global $user;
   if ($account == NULL) $account = $user;
 
@@ -750,7 +750,7 @@ function content_user_access($op, $var) {
 
 
 
-  // Failed all of the previous tests, so return false.
+  // Failed all of the previous tests, so return FALSE.
   return FALSE;
 }
 
@@ -1626,7 +1626,7 @@ function content_edit_content_form_submit(&$form, &$form_state) {
       if ($details['type'] == 'datetime-local') {
         // Since this is datetime-local, the value is actually already in the user's timezone.
         // We want to CHANGE THIS TO UTC, so it saves in the database as UTC.
-        $val_ts = @strtotime($values[$fieldname]);
+        $val_ts = strtotime($values[$fieldname] ?? '');
         $utc_ts = convert_time($val_ts, fp_get_user_timezone(), 'UTC');
         $values[$fieldname] = date('Y-m-d H:i:s', $utc_ts);
       }
@@ -1635,7 +1635,7 @@ function content_edit_content_form_submit(&$form, &$form_state) {
       if ($details['type'] == 'time') {
         // Since this is time, the value is actually already in the user's timezone.
         // We want to CHANGE THIS TO UTC, so it saves in the database as UTC.
-        $val_ts = @strtotime("2000-01-01 " . $values[$fieldname]);  // give a bogus date just so our times make since.
+        $val_ts = strtotime("2000-01-01 " . ($values[$fieldname] ?? ''));  // give a bogus date just so our times make since.
         $utc_ts = convert_time($val_ts, fp_get_user_timezone(), 'UTC');
         $values[$fieldname] = date('H:i', $utc_ts);
       }
@@ -1698,7 +1698,7 @@ function content_edit_content_form_submit(&$form, &$form_state) {
           if ($edetails['type'] == 'datetime-local') {
             // Since this is datetime-local, the value is actually already in the user's timezone.
             // We want to CHANGE THIS TO UTC, so it saves in the database as UTC.
-            $val_ts = @strtotime($values[$fieldname]);
+            $val_ts = strtotime($values[$fieldname] ?? '');
             $utc_ts = convert_time($val_ts, fp_get_user_timezone(), 'UTC');
             $values[$fieldname] = date('Y-m-d H:i:s', $utc_ts);
           }
@@ -1707,7 +1707,7 @@ function content_edit_content_form_submit(&$form, &$form_state) {
           if ($edetails['type'] == 'time') {
             // Since this is time, the value is actually already in the user's timezone.
             // We want to CHANGE THIS TO UTC, so it saves in the database as UTC.
-            $val_ts = @strtotime("2000-01-01 " . $values[$fieldname]);  // give a bogus date just so our times make since.
+            $val_ts = strtotime("2000-01-01 " . ($values[$fieldname] ?? ''));  // give a bogus date just so our times make since.
             $utc_ts = convert_time($val_ts, fp_get_user_timezone(), 'UTC');
             $values[$fieldname] = date('H:i', $utc_ts);
           }
@@ -2117,14 +2117,14 @@ function content_content_save(&$content) {
   $type = $content->type;
 
   if (!isset($content->title) || !$content->title || $content->title === NULL || $content->title === FALSE) {
-    $content->title = t("Content") . " " . time();  // give a default title, since title cannot be null.
+    $content->title = t("Content") . " " . time();  // give a default title, since title cannot be NULL.
   }
 
   // Force $content->title to be plain (no html tags allowed)
   $content->title = filter_markup($content->title, 'plain');
 
 
-  $log = @trim($content->log);
+  $log = trim($content->log ?? '');
 
   // If this is a NEW content, then insert once into content table to get cid.  Then, insert into content_versions to get vid.  Then update content table with vid.
   if ($content->cid == 'new') {
@@ -2286,7 +2286,7 @@ function content_content_save(&$content) {
  * @param int $cid
  */
 function content_load($cid, $reset = FALSE) {
-  if (!$cid) return null;
+  if (!$cid) return NULL;
 
   if ($reset) {
     unset($GLOBALS['content_cache'][$cid]);

@@ -25,7 +25,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $course_id = $db->get_course_id("FINA", "2003", 2020, false, 0);
+    $course_id = $db->get_course_id("FINA", "2003", 2020, FALSE, 0);
 
     $this->assertSame(181405, (int) $course_id);
   }
@@ -38,7 +38,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $course_id = $db->get_course_id("ZZZZ", "9999", 2020, false, 0);
+    $course_id = $db->get_course_id("ZZZZ", "9999", 2020, FALSE, 0);
 
     $this->assertFalse($course_id);
   }
@@ -55,7 +55,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $course_id = $db->get_course_id("FINA", "2003:Something", 2020, false, 0);
+    $course_id = $db->get_course_id("FINA", "2003:Something", 2020, FALSE, 0);
 
     $this->assertSame(181405, (int) $course_id);
   }
@@ -68,7 +68,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $degree_id = $db->get_degree_id("COSC", 2020, false, 0);
+    $degree_id = $db->get_degree_id("COSC", 2020, FALSE, 0);
 
     $this->assertSame(5450264, (int) $degree_id);
   }
@@ -84,7 +84,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $degree_id = $db->get_degree_id("COSC|_MATH", 2020, false, 0);
+    $degree_id = $db->get_degree_id("COSC|_MATH", 2020, FALSE, 0);
 
     $this->assertSame(8030111, (int) $degree_id);
   }
@@ -97,7 +97,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $degree_id = $db->get_degree_id("ZZZZ", 2020, false, 0);
+    $degree_id = $db->get_degree_id("ZZZZ", 2020, FALSE, 0);
 
     $this->assertFalse($degree_id);
   }
@@ -206,7 +206,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $name = $db->get_student_name("999999999", true);
+    $name = $db->get_student_name("999999999", TRUE);
 
     $this->assertSame("Test Student (999999999)", $name);
   }
@@ -247,7 +247,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $name = $db->get_faculty_name("55588992", true);
+    $name = $db->get_faculty_name("55588992", TRUE);
 
     $this->assertSame("Lisa Tester (55588992)", $name);
   }
@@ -327,7 +327,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $degrees = $db->get_degrees_in_catalog_year(2020, false, false, true, [1, 2], 0);
+    $degrees = $db->get_degrees_in_catalog_year(2020, FALSE, FALSE, TRUE, [1, 2], 0);
 
     $this->assertIsArray($degrees);
     $this->assertArrayHasKey("COSC", $degrees);
@@ -343,7 +343,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $degrees = $db->get_degrees_in_catalog_year(2020, true, false, true, [1, 2, 3], 0);
+    $degrees = $db->get_degrees_in_catalog_year(2020, TRUE, FALSE, TRUE, [1, 2, 3], 0);
 
     $this->assertIsArray($degrees);
     $this->assertArrayHasKey("COSC|_MATH", $degrees);
@@ -358,7 +358,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
   {
     $db = $this->getDatabaseHandler();
 
-    $degrees = $db->get_degrees_in_catalog_year(2020, true, false, true, [1, 2], 0);
+    $degrees = $db->get_degrees_in_catalog_year(2020, TRUE, FALSE, TRUE, [1, 2], 0);
 
     $this->assertIsArray($degrees);
     $this->assertArrayHasKey("COSC", $degrees);

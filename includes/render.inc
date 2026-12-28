@@ -27,7 +27,7 @@ function fp_render_content($render_array = array(), $bool_include_wrappers = TRU
   }
 
   // First, check to see if this render array has an "#id" field defined.  This is required.
-  $render_id = fp_get_machine_readable(fp_trim(@$render_array["#id"]));
+  $render_id = fp_get_machine_readable(trim($render_array["#id"] ?? ''));
   if ($render_id == "") {
     fp_add_message(t("The render array supplied does not have an #id field set.  This must be
                      machine-readable and unique.<br>Ex:  \$arr['#id'] = 'advise_course_description_popup';
@@ -546,8 +546,8 @@ function form_basic_validate($form, $form_state) {
 
     if (is_array($element) && isset($element['type']) && $element['type'] == 'value') {
 
-      $should_be_value = @trim($form[$name]['value']);
-      $found_value = @trim($form_state['values'][$name]);
+      $should_be_value = trim($form[$name]['value'] ?? '');
+      $found_value = trim($form_state['values'][$name] ?? '');
 
       if ($should_be_value !== $found_value) {
         form_error('', t("Invalid value found in form, possible hacking attempt or bug.  This incident has been logged.", array("%element_label" => $label)));

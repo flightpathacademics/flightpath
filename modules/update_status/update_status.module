@@ -120,7 +120,7 @@ function update_status_status() {
   $releases = variable_get("update_status_need_updates_release_types", array());
 
   if (!is_array($updates)) {
-    $updates = array(); // just set to empty array if for some reason its null.
+    $updates = array(); // just set to empty array if for some reason its NULL.
   }
   if (!is_array($releases)) {
     $releases = array();

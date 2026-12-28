@@ -119,19 +119,19 @@ class FlightPathTest extends FlightPathTestCase
     $courses = $fp->student->list_courses_taken;
 
     // Direct course assignment to the first semester.
-    $course = $courses->find_specific_course(264383, 201040, false, true, null, 5450264);
+    $course = $courses->find_specific_course(264383, 201040, FALSE, TRUE, NULL, 5450264);
     $this->assertNotFalse($course);
     $this->assertSame(0, (int) $course->assigned_to_semester_num);
     $this->assertSame(5450264, (int) $course->assigned_to_degree_ids_array[5450264]);
 
     // A course assigned to a later semester.
-    $course = $courses->find_specific_course(509710, 201240, false, true, null, 5450264);
+    $course = $courses->find_specific_course(509710, 201240, FALSE, TRUE, NULL, 5450264);
     $this->assertNotFalse($course);
     $this->assertSame(2, (int) $course->assigned_to_semester_num);
     $this->assertSame(5450264, (int) $course->assigned_to_degree_ids_array[5450264]);
 
     // A course assigned to a group rather than a specific semester.
-    $course = $courses->find_specific_course(4926, 201040, false, true, null, 5450264);
+    $course = $courses->find_specific_course(4926, 201040, FALSE, TRUE, NULL, 5450264);
     $this->assertNotFalse($course);
     $this->assertSame(5450264, (int) $course->assigned_to_degree_ids_array[5450264]);
     $this->assertContains("4992826_5450264", $course->assigned_to_group_ids_array);
@@ -158,13 +158,13 @@ class FlightPathTest extends FlightPathTestCase
     $fp = $this->buildAdvisingFlightPath();
     $courses = $fp->student->list_courses_taken;
 
-    $transfer_course = false;
+    $transfer_course = FALSE;
 
     for ($i = 0; $i < $courses->get_size(); $i++) {
       $course = $courses->get_element($i);
 
       if (
-          $course->bool_transfer == true
+          $course->bool_transfer == TRUE
           && is_object($course->course_transfer)
           && (int) $course->course_transfer->course_id === 42946
           ) {
@@ -217,7 +217,7 @@ class FlightPathTest extends FlightPathTestCase
     }
 
     // BIOL 1003 is the full-course substitution.
-    $course = $student->list_courses_taken->find_specific_course(580574, 201060, false, false, null, 5450264);
+    $course = $student->list_courses_taken->find_specific_course(580574, 201060, FALSE, FALSE, NULL, 5450264);
 
     $this->assertNotFalse($course);
     $this->assertTrue($course->get_bool_substitution(5450264));
@@ -274,7 +274,7 @@ class FlightPathTest extends FlightPathTestCase
     $fp = $this->buildAdvisingFlightPath();
     $courses = $fp->student->list_courses_taken;
 
-    $course = $courses->find_specific_course(962172, 200860, false, true, null, 5450264);
+    $course = $courses->find_specific_course(962172, 200860, FALSE, TRUE, NULL, 5450264);
 
     $this->assertNotFalse($course);
     $this->assertSame(2, $course->group_list_unassigned->get_size());
@@ -289,7 +289,7 @@ class FlightPathTest extends FlightPathTestCase
     $this->assertSame(2, $groups["5187361_5450264"]);
     $this->assertSame(3, $groups["4992826_5450264"]);
 
-    $course = $courses->find_specific_course(479538, 200940, false, true, null, 5450264);
+    $course = $courses->find_specific_course(479538, 200940, FALSE, TRUE, NULL, 5450264);
 
     $this->assertNotFalse($course);
     $this->assertSame(1, $course->group_list_unassigned->get_size());

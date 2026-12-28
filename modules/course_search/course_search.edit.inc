@@ -18,8 +18,8 @@ function course_search_edit_course_details_form() {
   fp_add_css(fp_get_module_path("course_search") . "/css/course_search_style.css");
   $weight = 0;
   $course_id = fp_clean_id($_REQUEST["course_id"] ?? "");
-  $subject_id = fp_trim($_REQUEST["subject_id"] ?? "");
-  $course_num = fp_trim($_REQUEST["course_num"] ?? "");
+  $subject_id = trim($_REQUEST["subject_id"] ?? "");
+  $course_num = trim($_REQUEST["course_num"] ?? "");
   $disp_course = fp_no_html_xss("$subject_id $course_num");
 
   $db = get_global_database_handler();
@@ -27,9 +27,9 @@ function course_search_edit_course_details_form() {
 
   $catalog_year = variable_get_for_school("current_catalog_year", 2006, $school_id);
 
-  $course = new Course($course_id,false,null,false,$catalog_year);
+  $course = new Course($course_id,FALSE,NULL,FALSE,$catalog_year);
 
-  $course->load_descriptive_data(false, true, false, true);
+  $course->load_descriptive_data(FALSE, TRUE, FALSE, TRUE);
 
 
   $school_code = "School #" . $school_id;
@@ -156,7 +156,7 @@ function course_search_edit_course_details_form() {
       // subtracted by 1?  This is the case at ULM for fall.
       // Ex:  201340  is Fall of *2012*, not 2013.
       // We can tell this because the term structure (from admin settings)
-      if (@strtoupper($term_structures[$x]["disp_adjust"]) == "[Y-1]") {
+      if (strtoupper($term_structures[$x]["disp_adjust"] ?? '') == "[Y-1]") {
         $term_code = ($check_year + 1) . $x;
       }
 
@@ -581,7 +581,7 @@ function course_search_display_edit_courses()
     }
     $schedule_array = course_search_get_course_rotation_schedule($db_course_id, $catalog_year, 100, TRUE);
     $not_ant = course_search_get_course_rotation_schedule_not_anticipated($db_course_id);
-    if (count($schedule_array) > 0 || $not_ant == true) {
+    if (count($schedule_array) > 0 || $not_ant == TRUE) {
       $sch = "<img src='" . fp_theme_location() . "/images/small_check.gif'>";
       if ($not_ant) {
         $sch = "NA";

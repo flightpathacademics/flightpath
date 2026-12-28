@@ -128,8 +128,8 @@ function admin_edit_group_form_validate(&$form, &$form_state) {
 
 
       $tokens = explode(" ", $line);
-      $subject_id = @trim($tokens[0]);
-      $course_num = @trim($tokens[1]);
+      $subject_id = trim($tokens[0]);
+      $course_num = trim($tokens[1] ?? '');
 
       if ($subject_id == "") continue; // blank line, or mal-formed, so skip.
 
@@ -347,8 +347,8 @@ function admin_edit_group_form_submit(&$form, &$form_state) {
         $tokens = explode(" ", trim($c_tokes[$cT]));
         $subject_id = trim($tokens[0]);
         $course_num = trim($tokens[1]);
-        $min_grade = @trim($tokens[2]);
-        $course_repeats = @trim($tokens[3]);
+        $min_grade = trim($tokens[2] ?? '');
+        $course_repeats = trim($tokens[3] ?? '');
 
         if (strstr($min_grade, "[")) {
           // This is actually a specified repeat, not a min grade.
@@ -409,10 +409,10 @@ function admin_edit_group_form_submit(&$form, &$form_state) {
 
 
       $tokens = explode(" ", $line);
-      $subject_id = @trim($tokens[0]);
-      $course_num = @trim($tokens[1]);
-      $min_grade = @trim($tokens[2]);
-      $course_repeats = @trim($tokens[3]);
+      $subject_id = trim($tokens[0]);
+      $course_num = trim($tokens[1] ?? '');
+      $min_grade = trim($tokens[2] ?? '');
+      $course_repeats = trim($tokens[3] ?? '');
 
       if (strstr($min_grade, "[")) {
         // This is actually a specified repeat, not a min grade.
@@ -512,10 +512,10 @@ function admin_process_catalog_repeats_for_group_courses_text($courses, $catalog
       // Did NOT contain an ampersand (&), so this goes in the
       // regular course requirements.
       $tokens = explode(" ", $line);
-      $subject_id = @trim($tokens[0]);
-      $course_num = @trim($tokens[1]);
-      $min_grade = @trim($tokens[2]);
-      $course_repeats = @trim($tokens[3]);
+      $subject_id = trim($tokens[0]);
+      $course_num = trim($tokens[1] ?? '');
+      $min_grade = trim($tokens[2] ?? '');
+      $course_repeats = trim($tokens[3] ?? '');
 
       if (strstr($min_grade, "[")) {
         // This is actually a specified repeat, not a min grade.
@@ -625,7 +625,7 @@ function admin_edit_group_form() {
     );
   }
 
-  $group = new Group($group_id, null, -1, false, true);
+  $group = new Group($group_id, NULL, -1, FALSE, TRUE);
   //print_pre($group->to_string());
   $group->load_descriptive_data();
 
@@ -806,7 +806,7 @@ function admin_edit_group_form() {
   // Advanced options
   $elements = array();
   $bool_start_closed = TRUE;
-  if (fp_trim($group->public_note) != "" || fp_trim($group->data_entry_comment) != "") {
+  if (trim($group->public_note ?? '') != "" || trim($group->data_entry_comment ?? '') != "") {
     $bool_start_closed = FALSE;
   }
 
@@ -871,7 +871,7 @@ function admin_display_groups_popup_edit_definition() {
 
   $group_id = fp_clean_id($_REQUEST["group_id"] ?? "");
 
-  $group = new Group($group_id, null, -1, false, true);
+  $group = new Group($group_id, NULL, -1, FALSE, TRUE);
   $group->load_descriptive_data();
 
   $school_id = intval($group->school_id);
@@ -965,10 +965,10 @@ function admin_get_course_array_from_course_id_array($course_idArray) {
   // count($arr) after you use array_unique!!
   foreach($course_idArray as $t => $value) {
     $new_course = new Course();
-    $new_course->bool_use_draft = true;
+    $new_course->bool_use_draft = TRUE;
     $new_course->db = $db;
     $new_course->course_id = $course_idArray[$t];
-    $new_course->load_descriptive_data(false);
+    $new_course->load_descriptive_data(FALSE);
     array_push($rtn_array, "$new_course->subject_id ~~ $new_course->course_num");
   }
   return $rtn_array;
@@ -1065,8 +1065,8 @@ function admin_get_courses_from_definition($definition, $catalog_year = "", $sch
     if ($line == "~~" || $line == "") continue;
     $count++;
     $temp = explode(" ~~ ", $line);
-    $si = fp_trim(@$temp[0]);
-    $cn = fp_trim(@$temp[1]);
+    $si = trim($temp[0]);
+    $cn = trim($temp[1] ?? '');
 
     @$rtn["text"] .= "$si $cn\n";
 
@@ -1180,7 +1180,7 @@ function admin_display_groups_popup_select_icon() {
   $group_id = $_REQUEST["group_id"];
   $group = new Group();
   $group->group_id = $group_id;
-  $group->bool_use_draft = true;
+  $group->bool_use_draft = TRUE;
   $group->load_descriptive_data();
 
   $rtn = "<b>Please Select an Icon to use for $group->title (<i>$group->group_name</i>):</b>
@@ -1455,7 +1455,7 @@ function admin_display_groups() {
   $params = array();
   $params[":catalog_year"] = $de_catalog_year;
 
-  $filter_name_value = @trim($_SESSION['groups_filter_name']);
+  $filter_name_value = trim($_SESSION['groups_filter_name'] ?? '');
   $filter_school_value = @intval($_SESSION['groups_filter_school']);
   $extra_where_conditions = "";
 
@@ -1583,7 +1583,7 @@ function admin_groups_list_filter_form() {
 
   $filter_name_value = '';
   if (isset($_SESSION['groups_filter_name'])) {
-    $filter_name_value = fp_trim($_SESSION['groups_filter_name']);
+    $filter_name_value = trim($_SESSION['groups_filter_name']);
   }
   $form['filter_name'] = array(
     'type' => 'textfield',
@@ -1780,7 +1780,7 @@ function admin_process_all_definitions_perform_batch_operation(&$batch, $de_cata
     else {
       // If there are no definitions, assemble a $courses string. admin_get_group_courses(Group $group)
 
-      $g = new Group($group_id, null, -1, false, true);  // make sure we are loading from draft.
+      $g = new Group($group_id, NULL, -1, FALSE, TRUE);  // make sure we are loading from draft.
       $courses = admin_get_group_courses($g);
 
     }
@@ -1856,7 +1856,7 @@ function admin_process_all_definitions_perform_batch_operation(&$batch, $de_cata
         $subject_id = str_replace("_A_", "&", $subject_id);
 
 
-        if ($course_id = $db->get_course_id($subject_id, $course_num, "", true, $school_id, TRUE)) {
+        if ($course_id = $db->get_course_id($subject_id, $course_num, "", TRUE, $school_id, TRUE)) {
           $query = "INSERT INTO draft_group_requirements
                     (`group_id`,`course_id`,
                     `course_min_grade`,`course_repeats`,`data_entry_value`)
@@ -1897,8 +1897,8 @@ function admin_process_all_definitions_perform_batch_operation(&$batch, $de_cata
           $tokens = explode(" ", trim($c_tokes[$cT]));
           $subject_id = trim($tokens[0]);
           $course_num = trim($tokens[1]);
-          $min_grade = @trim($tokens[2]);
-          $course_repeats = @trim($tokens[3]);
+          $min_grade = trim($tokens[2] ?? '');
+          $course_repeats = trim($tokens[3] ?? '');
 
           if (strstr($min_grade, "[")) {
             // This is actually a specified repeat, not a min grade.
@@ -1920,7 +1920,7 @@ function admin_process_all_definitions_perform_batch_operation(&$batch, $de_cata
           $subject_id = str_replace("_A_", "&", $subject_id);
 
 
-          if ($course_id = $db->get_course_id($subject_id, $course_num, "", true, $school_id, TRUE)) {
+          if ($course_id = $db->get_course_id($subject_id, $course_num, "", TRUE, $school_id, TRUE)) {
 
             $query = "INSERT INTO draft_group_requirements
                       (group_id, course_id,
@@ -1980,7 +1980,7 @@ function admin_display_groups_popup_show_group_use() {
   $group_id = $_REQUEST["group_id"];
   $group = new Group();
   $group->group_id = $group_id;
-  $group->bool_use_draft = true;
+  $group->bool_use_draft = TRUE;
   $group->load_descriptive_data();
 
   $defs = array();

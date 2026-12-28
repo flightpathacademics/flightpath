@@ -3,7 +3,7 @@
 class SubstitutionList extends ObjList
 {
 
-  // If group_id == -1 or 0 or '' or null, no particular group is required.
+  // If group_id == -1 or 0 or '' or NULL, no particular group is required.
 	function find_requirement($course_requirement, $bool_exclude_has_been_applied = FALSE, $group_id = '', $degree_id = 0, $exclude_ids = array()) {
 	  
 		// Look through the array for a substitution which has this
@@ -18,7 +18,7 @@ class SubstitutionList extends ObjList
       if (in_array($substitution->db_substitution_id,$exclude_ids)) continue;
 
 
-			if ($bool_exclude_has_been_applied == true && $substitution->bool_has_been_applied == true)
+			if ($bool_exclude_has_been_applied == TRUE && $substitution->bool_has_been_applied == TRUE)
 			{
 				// Skip substitutions which we have already applied.
 				continue;
@@ -49,7 +49,7 @@ class SubstitutionList extends ObjList
 
 			}
 		}
-		return false;
+		return FALSE;
 	}
 
 	function find_group_additions(Group $group)
@@ -60,7 +60,7 @@ class SubstitutionList extends ObjList
 		for ($t = 0; $t < count($this->array_list); $t++)
 		{
 			$substitution = $this->array_list[$t];
-			if ($substitution->bool_group_addition == true)
+			if ($substitution->bool_group_addition == TRUE)
 			{
 				$c = $substitution->course_requirement;
 				if ($c->get_bool_assigned_to_group_id($group_id))
@@ -77,7 +77,7 @@ class SubstitutionList extends ObjList
 		{
 			return $rtn_list;
 		} else {
-			return false;
+			return FALSE;
 		}
 
 	}

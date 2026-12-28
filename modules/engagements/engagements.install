@@ -14,21 +14,21 @@ function engagements_install() {
 
   $q = "
 CREATE TABLE `content__engagement` (
-  `cid` int(10) unsigned NOT NULL,
-  `vid` int(10) unsigned NOT NULL,
-  `field__student_cwid` varchar(255) DEFAULT NULL,
-  `field__faculty_cwid` varchar(255) DEFAULT NULL,
-  `field__engagement_type` varchar(255) DEFAULT NULL,
-  `field__engagement_msg` longtext DEFAULT NULL,
-  `field__direction` varchar(255)  DEFAULT NULL,
-  `field__phone_outcome` varchar(255) DEFAULT NULL,
-  `field__activity_datetime` datetime DEFAULT NULL,
-  `field__visibility` varchar(255) DEFAULT NULL,
-  `field__attachment` varchar(255) DEFAULT NULL,
-  `field__manual_entry` varchar(10) DEFAULT NULL,
-  `field__from_sms_phone` varchar(255) DEFAULT NULL,
-  `field__to_sms_phone` varchar(255) DEFAULT NULL,
-  `field__external_msg_id` varchar(255) DEFAULT NULL,
+  `cid` int(10) unsigned NOT NULL COMMENT 'Content ID (content table).',
+  `vid` int(10) unsigned NOT NULL COMMENT 'Version ID (content_versions table). Every edit saves a new row.',
+  `field__student_cwid` varchar(255) DEFAULT NULL COMMENT 'CWID of the student.',
+  `field__faculty_cwid` varchar(255) DEFAULT NULL COMMENT 'CWID of the faculty or staff member.',
+  `field__engagement_type` varchar(255) DEFAULT NULL COMMENT 'Type of engagement, such as phone, email, in_person or txt_msg.',
+  `field__engagement_msg` longtext DEFAULT NULL COMMENT 'Text of the message, or notes about the engagement.',
+  `field__direction` varchar(255)  DEFAULT NULL COMMENT 'sent (to the student) or received (from the student).',
+  `field__phone_outcome` varchar(255) DEFAULT NULL COMMENT 'Result of a phone call, such as connected or voicemail.',
+  `field__activity_datetime` datetime DEFAULT NULL COMMENT 'Date and time of the engagement, in UTC.',
+  `field__visibility` varchar(255) DEFAULT NULL COMMENT 'Who may see it: public (includes the student) or faculty (faculty and staff only).',
+  `field__attachment` varchar(255) DEFAULT NULL COMMENT 'File IDs of any attachments (content_files table), separated by commas.',
+  `field__manual_entry` varchar(10) DEFAULT NULL COMMENT 'Y if a user recorded the engagement by hand, instead of FlightPath sending or receiving it.',
+  `field__from_sms_phone` varchar(255) DEFAULT NULL COMMENT 'Phone number a text message was sent from.',
+  `field__to_sms_phone` varchar(255) DEFAULT NULL COMMENT 'Phone number a text message was sent to.',
+  `field__external_msg_id` varchar(255) DEFAULT NULL COMMENT 'ID of the message in the outside system, such as the email server or text message service.',
   PRIMARY KEY (`vid`),
   KEY `cid` (`cid`),
   KEY `field__student_cwid` (`field__student_cwid`),
@@ -43,48 +43,48 @@ CREATE TABLE `content__engagement` (
   KEY `field__to_sms_phone` (`field__to_sms_phone`),
   KEY `field__external_msg_id` (`field__external_msg_id`),
   KEY `field__manual_entry` (`field__manual_entry`)
-);  
+) COMMENT='Fields of the engagement content type: calls, emails, text messages and meetings with students.';  
   ";
   db_query($q);
   
 
 $q = "
 CREATE TABLE `engagements_tracking` (
-  `cid` INT ( 11 ) NOT NULL,
-  `token` VARCHAR ( 255 ) DEFAULT NULL,
-  `opens` INT ( 10 ) UNSIGNED DEFAULT NULL,
-  `updated` INT ( 10 ) UNSIGNED DEFAULT NULL,
+  `cid` INT ( 11 ) NOT NULL COMMENT 'The engagement (cid in the content table).',
+  `token` VARCHAR ( 255 ) DEFAULT NULL COMMENT 'Random text in the tracking link of the email.',
+  `opens` INT ( 10 ) UNSIGNED DEFAULT NULL COMMENT 'Number of times the email has been opened.',
+  `updated` INT ( 10 ) UNSIGNED DEFAULT NULL COMMENT 'Unix timestamp of the last change.',
   PRIMARY KEY ( `cid` ),
   KEY `opens` ( `opens` ),
   KEY `updated` ( `updated` ),
   KEY `token` ( `token` ) 
-);
+) COMMENT='How many times each email which FlightPath sent has been opened.';
 ";
 db_query($q);
 
 
 $q = "
 CREATE TABLE `sms_history` (
-  `mid` int(10) unsigned NOT NULL AUTO_INCREMENT,
-  `message_sid` varchar(255) DEFAULT NULL,
-  `sw_type` varchar(255) DEFAULT NULL,
-  `body` longtext DEFAULT NULL,
-  `num_segments` tinyint(4) DEFAULT 0,
-  `direction` varchar(255) DEFAULT NULL,
-  `from_number` varchar(255) DEFAULT NULL,
-  `to_number` varchar(255) DEFAULT NULL,
-  `sw_price` decimal(15,10) DEFAULT NULL,
-  `fp_price` decimal(15,10) DEFAULT NULL,
-  `to_cwid` varchar(30) DEFAULT NULL,
-  `from_cwid` varchar(30) DEFAULT NULL,
-  `media_filenames` longtext DEFAULT NULL,
-  `date_sent` int(10) unsigned DEFAULT NULL,
-  `updated` int(10) unsigned DEFAULT NULL,
-  `price_processed` tinyint(3) unsigned DEFAULT 0,
-  `delivery_status` varchar(255) DEFAULT NULL,
-  `err_code` varchar(255) DEFAULT NULL,
-  `err_message` varchar(255) DEFAULT NULL,
-  `err_friendly_message` varchar(255) DEFAULT NULL,
+  `mid` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `message_sid` varchar(255) DEFAULT NULL COMMENT 'ID of the message or call at SignalWire.',
+  `sw_type` varchar(255) DEFAULT NULL COMMENT 'Type of record: sms or call.',
+  `body` longtext DEFAULT NULL COMMENT 'Text of the message.',
+  `num_segments` tinyint(4) DEFAULT 0 COMMENT 'Number of parts the message was split into. For a call, its length as reported by SignalWire.',
+  `direction` varchar(255) DEFAULT NULL COMMENT 'Direction, such as inbound.',
+  `from_number` varchar(255) DEFAULT NULL COMMENT 'Phone number of the sender.',
+  `to_number` varchar(255) DEFAULT NULL COMMENT 'Phone number of the recipient.',
+  `sw_price` decimal(15,10) DEFAULT NULL COMMENT 'Price charged by SignalWire.',
+  `fp_price` decimal(15,10) DEFAULT NULL COMMENT 'Price with a markup, when the row was first saved. Set to 0 once the final price is known.',
+  `to_cwid` varchar(30) DEFAULT NULL COMMENT 'CWID of the recipient, if known.',
+  `from_cwid` varchar(30) DEFAULT NULL COMMENT 'CWID of the sender, if known.',
+  `media_filenames` longtext DEFAULT NULL COMMENT 'Names of any files sent with the message.',
+  `date_sent` int(10) unsigned DEFAULT NULL COMMENT 'Unix timestamp of when the message was sent.',
+  `updated` int(10) unsigned DEFAULT NULL COMMENT 'Unix timestamp of when the row was saved.',
+  `price_processed` tinyint(3) unsigned DEFAULT 0 COMMENT '1 once the price has been recorded, else 0.',
+  `delivery_status` varchar(255) DEFAULT NULL COMMENT 'Delivery status from SignalWire, such as undelivered.',
+  `err_code` varchar(255) DEFAULT NULL COMMENT 'Error code from SignalWire, if any.',
+  `err_message` varchar(255) DEFAULT NULL COMMENT 'Error message from SignalWire, if any.',
+  `err_friendly_message` varchar(255) DEFAULT NULL COMMENT 'Explanation of the error, shown to users.',
   PRIMARY KEY (`mid`),
   KEY `from_number` (`from_number`),
   KEY `to_number` (`to_number`),
@@ -100,26 +100,26 @@ CREATE TABLE `sms_history` (
   KEY `delivery_status` (`delivery_status`),
   KEY `err_code` (`err_code`),
   KEY `sw_type` (`sw_type`)
-);
+) COMMENT='Text messages and phone calls sent or received through the SignalWire service.';
 ";
 db_query($q);
 
 
 $q = "
 CREATE TABLE `sms_do_not_txt` (
-  `mid` int(10) unsigned NOT NULL AUTO_INCREMENT,
-  `uid` int(10) unsigned DEFAULT NULL,
-  `cwid` varchar(30) DEFAULT NULL,
-  `phone_number` varchar(255) DEFAULT NULL,
-  `prev_notification_method` varchar(255) DEFAULT NULL,
-  `updated` int(10) unsigned DEFAULT NULL,  
+  `mid` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `uid` int(10) unsigned DEFAULT NULL COMMENT 'User the number belongs to (users table), if known.',
+  `cwid` varchar(30) DEFAULT NULL COMMENT 'CWID of the user, if known.',
+  `phone_number` varchar(255) DEFAULT NULL COMMENT 'The phone number.',
+  `prev_notification_method` varchar(255) DEFAULT NULL COMMENT 'How the user was notified before opting out. Restored if the user opts in again.',
+  `updated` int(10) unsigned DEFAULT NULL COMMENT 'Unix timestamp of when the number was added.',
   PRIMARY KEY (`mid`),
   KEY `phone_number` (`phone_number`),
   KEY `updated` (`updated`),
   KEY `cwid` (`cwid`),
   KEY `uid` (`uid`),
   KEY `prev_notification_method` (`prev_notification_method`)
-);
+) COMMENT='Phone numbers which asked not to receive text messages.';
 ";
 db_query($q);
 

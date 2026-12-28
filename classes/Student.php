@@ -136,7 +136,7 @@ class Student extends stdClass
               AND a.is_draft = 0 ", $this->student_cwid, $term_code);
       while ($cur = $this->db->db_fetch_array($res))
       {
-        $this->array_significant_courses[$cur["course_id"]] = true;
+        $this->array_significant_courses[$cur["course_id"]] = TRUE;
       }
     }
 
@@ -146,7 +146,7 @@ class Student extends stdClass
     $res = $this->db->db_query("SELECT * FROM student_substitutions
                     WHERE student_cwid = ? ", $this->student_cwid);
     while ($cur = $this->db->db_fetch_array($res)) {
-      $this->array_significant_courses[$cur["required_course_id"]] = true;
+      $this->array_significant_courses[$cur["required_course_id"]] = TRUE;
     }
 
 
@@ -159,7 +159,7 @@ class Student extends stdClass
     while($this->list_courses_taken->has_more())
     {
       $c = $this->list_courses_taken->get_next();
-      $this->array_significant_courses[$c->course_id] = true;
+      $this->array_significant_courses[$c->course_id] = TRUE;
     }
   }
 
@@ -190,7 +190,7 @@ class Student extends stdClass
     while($cur = $this->db->db_fetch_array($res))
     {
       $new_course = new Course();
-      $new_course->bool_transfer = true;
+      $new_course->bool_transfer = TRUE;
       $new_course->course_id = $cur['transfer_course_id'];
       $new_course->school_id = $this->db->get_school_id_for_transfer_course_id($cur['transfer_course_id']);
       $new_course->db_unassign_transfer_id = $cur['id'];
@@ -260,7 +260,7 @@ class Student extends stdClass
     // If the student has any scores (from standardized tests)
     // then load them here.
 
-    $st = null;
+    $st = NULL;
 
     $c = 0;
     $old_row = "";
@@ -296,7 +296,7 @@ class Student extends stdClass
       if (!(($cur['date_taken'] . $cur['test_id']) == $old_row))
       {
         // We are at a new test.  Add the old test to our list.
-        if ($st != null) {
+        if ($st != NULL) {
           $this->list_standardized_tests->add($st);
         }
 
@@ -321,7 +321,7 @@ class Student extends stdClass
     }
 
     // Add the last one created.
-    if ($st != null) {
+    if ($st != NULL) {
       $this->list_standardized_tests->add($st);
     }
 
@@ -368,13 +368,13 @@ class Student extends stdClass
       // has taken.  If the subHours is less than the hours_awarded for the
       // particular course, it means the course has been split up!
 
-      if($taken_course = $this->list_courses_taken->find_specific_course($sub_course_id, $sub_term_code, $sub_bool_transfer, true, null, $req_by_degree_id))
+      if($taken_course = $this->list_courses_taken->find_specific_course($sub_course_id, $sub_term_code, $sub_bool_transfer, TRUE, NULL, $req_by_degree_id))
       {
 
         // If this takenCourse is a transfer credit, then we want to remove
         // any automatic eqv it may have set.
         // We can do this easily by setting its course_id to 0.
-        if ($sub_bool_transfer == true)
+        if ($sub_bool_transfer == TRUE)
         {
           $taken_course->temp_old_course_id = $taken_course->course_id;
           $taken_course->course_id = 0;
@@ -423,7 +423,7 @@ class Student extends stdClass
             $new_course->course_transfer->set_hours_awarded($req_by_degree_id, $remaining_hours);
           }
 
-          //$taken_course->bool_substitution_split = true;
+          //$taken_course->bool_substitution_split = TRUE;
           $taken_course->set_details_by_degree($req_by_degree_id, "bool_substitution_split", TRUE);
 
           $taken_course->set_hours_awarded($req_by_degree_id, $sub_hours);
@@ -453,15 +453,15 @@ class Student extends stdClass
         {
           $course_requirement = new Course($cur["required_course_id"]);
 
-          $this->array_significant_courses[$course_requirement->course_id] = true;
+          $this->array_significant_courses[$course_requirement->course_id] = TRUE;
 
         } else
         {
           // This is a group addition!
 
           $course_requirement = new Course($sub_course_id, $sub_bool_transfer);
-          $this->array_significant_courses[$sub_course_id] = true;
-          $substitution->bool_group_addition = true;
+          $this->array_significant_courses[$sub_course_id] = TRUE;
+          $substitution->bool_group_addition = TRUE;
         }
 
         //$course_requirement->assigned_to_group_id = $cur["required_group_id"];
@@ -506,7 +506,7 @@ class Student extends stdClass
    */
   function load_student_data() {
 
-    $cur = null;
+    $cur = NULL;
     if (isset($GLOBALS['load_student_data'][$this->student_cwid])) {
       $cur = $GLOBALS['load_student_data'][$this->student_cwid];
     }
@@ -584,7 +584,7 @@ class Student extends stdClass
     $lines = explode("\n", $temp);
     foreach ($lines as $line) {
       $temp = explode("~", $line);
-      $rank_array[trim($temp[0])] = fp_trim(@$temp[1]);
+      $rank_array[trim($temp[0])] = trim($temp[1] ?? '');
     }
 
     $rank_desc = @$rank_array[$rank_code];
@@ -608,7 +608,7 @@ class Student extends stdClass
    * MAJR|_TRCK
    * Asumes you have already called "load_settings()";
    */
-  function get_major_and_track_code($bool_ignore_settings = false)
+  function get_major_and_track_code($bool_ignore_settings = FALSE)
   {
 
     $rtn = "";
@@ -641,7 +641,7 @@ class Student extends stdClass
     }
     */
 
-    if ($bool_ignore_settings == true) {
+    if ($bool_ignore_settings == TRUE) {
       $rtn = $this->major_code;
     }
 
@@ -652,7 +652,7 @@ class Student extends stdClass
 
 
 
-  function load_courses_taken($bool_load_transfer_credits = true)
+  function load_courses_taken($bool_load_transfer_credits = TRUE)
   {
 
     $retake_grades = csv_to_array(variable_get_for_school("retake_grades",'', $this->school_id));
@@ -669,7 +669,7 @@ class Student extends stdClass
     while($cur = $this->db->db_fetch_array($res)) {
 
       // Create a course object for this course...
-      $is_transfer = false;
+      $is_transfer = FALSE;
       $course_id = $this->db->get_course_id($cur["subject_id"], $cur["course_num"], '', FALSE, $this->school_id, TRUE);
 
       if (!$course_id) {
@@ -702,12 +702,12 @@ class Student extends stdClass
       if (in_array($new_course->term_code, $this->array_hide_grades_terms)
         && !user_has_permission("can_advise_students"))
       {
-        $new_course->bool_hide_grade = true;
+        $new_course->bool_hide_grade = TRUE;
       }
 
       $new_course->set_hours_awarded(0, $cur["hours_awarded"] * 1);
       $new_course->display_status = "completed";
-      $new_course->bool_taken = true;
+      $new_course->bool_taken = TRUE;
 
       // Was this course worth 0 hours but they didn't fail it?
       // If so, we need to set it to actually be 1 hour, and
@@ -721,13 +721,13 @@ class Student extends stdClass
 
       // Now, add the course to the list_courses_taken...
       $this->list_courses_taken->add($new_course);
-      $this->array_significant_courses[$course_id] = true;
+      $this->array_significant_courses[$course_id] = TRUE;
 
     }
 
 
 
-    if ($bool_load_transfer_credits == false) {
+    if ($bool_load_transfer_credits == FALSE) {
       return;
     }
 
@@ -754,7 +754,7 @@ class Student extends stdClass
       if ($course_id = $this->get_transfer_course_eqv($transfer_course_id, FALSE, "", $cur["hours_awarded"]))
       {
         $new_course = new Course($course_id);
-        $this->array_significant_courses[$course_id] = true;
+        $this->array_significant_courses[$course_id] = TRUE;
 
       }
 
@@ -766,10 +766,10 @@ class Student extends stdClass
       $t_course->level_code = $cur['level_code'];
       $t_course->course_id = $transfer_course_id;
       $t_course->school_id = intval($cur['school_id']);
-      $t_course->bool_transfer = true;
+      $t_course->bool_transfer = TRUE;
       $t_course->institution_id = $institution_id;
 
-      $new_course->bool_transfer = true;
+      $new_course->bool_transfer = TRUE;
 
       $new_course->course_transfer = $t_course;
       $new_course->db_grade = $cur['grade'];
@@ -795,12 +795,12 @@ class Student extends stdClass
         $t_course->bool_ghost_hour = TRUE;
       }
 
-      $new_course->bool_taken = true;
-      $t_course->bool_taken = true;
+      $new_course->bool_taken = TRUE;
+      $t_course->bool_taken = TRUE;
 
 
       $new_course->term_code = $cur['term_code'];
-      if (strstr(fp_trim(@$new_course->term_code), "9999")) {
+      if (strstr(trim($new_course->term_code ?? ''), "9999")) {
         // was an unknown semester.  Let's set it lower so
         // it doesn't screw up my sorting.
         $new_course->term_code = Course::COURSE_UNKNOWN_TERM_CODE;
@@ -855,7 +855,7 @@ class Student extends stdClass
    * Find a transfer eqv for this student, for this course in question.
    *
    */
-  function get_transfer_course_eqv($transfer_course_id, $bool_ignore_unassigned = false, $require_valid_term_code = "", $require_hours = -1)
+  function get_transfer_course_eqv($transfer_course_id, $bool_ignore_unassigned = FALSE, $require_valid_term_code = "", $require_hours = -1)
   {
 
     // First, make sure that this transfer course hasn't
@@ -863,10 +863,10 @@ class Student extends stdClass
     // the student's courseListUnassignedTransferEQVs.
     $temp_course = new Course();
     $temp_course->course_id = $transfer_course_id;
-    if ($bool_ignore_unassigned == false && $this->list_transfer_eqvs_unassigned->find_match($temp_course)) {
+    if ($bool_ignore_unassigned == FALSE && $this->list_transfer_eqvs_unassigned->find_match($temp_course)) {
       // The transfer course in question has had its eqv removed,
       // so skip it!
-      return false;
+      return FALSE;
     }
 
     $require_hours = floatval($require_hours);
@@ -911,7 +911,7 @@ class Student extends stdClass
 
     }
 
-    return false;
+    return FALSE;
 
   }
 

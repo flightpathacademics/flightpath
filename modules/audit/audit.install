@@ -19,13 +19,13 @@ function audit_install() {
     // Create it.
     
     db_query("CREATE TABLE `audit_approvals` (
-  `aid` int(10) unsigned NOT NULL AUTO_INCREMENT,
-  `student_cwid` varchar(30) DEFAULT '0',
-  `uid` int(11) DEFAULT 0,
-  `faculty_cwid` varchar(30) DEFAULT '0',
-  `approval_type` varchar(60) DEFAULT '',
-  `approval_value` varchar(40) DEFAULT '',
-  `posted` int(10) unsigned NOT NULL,
+  `aid` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `student_cwid` varchar(30) DEFAULT '0' COMMENT 'CWID of the student.',
+  `uid` int(11) DEFAULT 0 COMMENT 'User who saved the approval (users table).',
+  `faculty_cwid` varchar(30) DEFAULT '0' COMMENT 'CWID of the user who saved the approval.',
+  `approval_type` varchar(60) DEFAULT '' COMMENT 'What is being approved, such as coursework. The types are in the settings of the Audit module.',
+  `approval_value` varchar(40) DEFAULT '' COMMENT 'Status of the approval, such as not_complete.',
+  `posted` int(10) unsigned NOT NULL COMMENT 'Unix timestamp of when the approval was saved.',
   PRIMARY KEY (`aid`),
   KEY `student_cwid` (`student_cwid`),
   KEY `faculty_cwid` (`faculty_cwid`),
@@ -33,7 +33,7 @@ function audit_install() {
   KEY `approval_value` (`approval_value`),
   KEY `posted` (`posted`),
   KEY `uid` (`uid`)
-);  ");
+) COMMENT='Approvals recorded during a degree audit. One row for each student and type of approval.';  ");
   }
   
 }

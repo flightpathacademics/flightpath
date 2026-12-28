@@ -302,7 +302,7 @@ $query_and_args
 /-----------------------------------/
 
 *** Limited Backtrace: ***
-" . print_r($arr, true) . "
+" . print_r($arr, TRUE) . "
 ";
 fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL Error Reported on $server", $email_msg);
     }
@@ -317,7 +317,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
              Please fix the error and try again.<br>\n";
                     print "<br><br>Timestamp: $when_ts ($when_english)
               <br><br>Program backtrace:
-              <pre>" . print_r($arr, true) . "</pre>";
+              <pre>" . print_r($arr, TRUE) . "</pre>";
                     die;
     }
 
@@ -374,7 +374,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
       }
     }
 
-    return false;
+    return FALSE;
 
   }
 
@@ -421,13 +421,13 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
       }
     }
 
-    return false;
+    return FALSE;
 
   }
 
 
 
-  function load_course_descriptive_data($course = null, $course_id = 0)
+  function load_course_descriptive_data($course = NULL, $course_id = 0)
   {
 
     $school_id = 0;
@@ -440,7 +440,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
 
     $current_catalog_year = variable_get_for_school("current_catalog_year", "2006", $school_id);
     $catalog_year = $current_catalog_year; // currentCatalogYear.
-    if ($course != null)
+    if ($course != NULL)
     {
       $course_id = $course->course_id;
       $catalog_year = $course->catalog_year;
@@ -588,7 +588,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
     $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["array_valid_names"] = $array_valid_names;
 
 
-    $GLOBALS["cache_course_inventory"] = true;  //  rebuild this cache before it closes.
+    $GLOBALS["cache_course_inventory"] = TRUE;  //  rebuild this cache before it closes.
 
 
     // Should we put all this into our course object?
@@ -654,49 +654,44 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
 
   }
 
-  function update_course_requirement_from_name($subject_id, $course_num, $new_course_id, $school_id = 0)
-  {
-    // This will convert all instances of subject_id/course_num
-    // to use the newCourseID.  It looks through the requirements tables
-    // that may have listed it as a requirement.  We will
-    // look specifically at the data_entry_value to do some of them.
+  /**
+   * Gives a course its new course_id everywhere it is listed by name with its old course_id.
+   *
+   * This is used when a course stops being an equivalent of another, so it needs a course_id of its own.  The other
+   * course keeps the old course_id, so we must look for the name as well as the ID.  Since a course_id belongs to one
+   * school, this does not change another school's course which has the same name.
+   *
+   * @param string $subject_id
+   * @param string $course_num
+   * @param int $new_course_id
+   * @param int $old_course_id
+   * @param bool $bool_draft
+   *   TRUE changes only the draft tables.  FALSE changes only the live tables, where the new course_id must already exist.
+   */
+  function update_course_requirement_from_name($subject_id, $course_num, $new_course_id, $old_course_id, $bool_draft = FALSE) {
 
-    // ************  IMPORTANT ****************
-    // This is used only by dataentry.  It is intentionally
-    // not doing the draft tables!
+    // Each is: table, column with the course_id, column with the name of the course.
+    $columns = array(
+      array("degree_requirements", "course_id", "data_entry_value"),
+      array("group_requirements", "course_id", "data_entry_value"),
+      array("student_substitutions", "sub_course_id", "sub_entry_value"),
+      array("student_substitutions", "required_course_id", "required_entry_value"),
+      array("advised_courses", "course_id", "entry_value"),
+    );
 
-    $res = $this->db_query("UPDATE degree_requirements
-                set `course_id`= ?
-                where `data_entry_value`= ?
-                 ", $new_course_id, "$subject_id~$course_num") ;
+    if ($bool_draft) {
+      $columns = array(
+        array("draft_degree_requirements", "course_id", "data_entry_value"),
+        array("draft_group_requirements", "course_id", "data_entry_value"),
+      );
+    }
 
-    $res = $this->db_query("UPDATE group_requirements
-                SET `course_id`='?'
-                WHERE `data_entry_value`= ?
-                ", $new_course_id, "$subject_id~$course_num") ;
-
-
-
-    // Also update substitutions....
-    $res = $this->db_query("UPDATE student_substitutions
-                SET `sub_course_id`='?'
-                WHERE `sub_entry_value`= ?
-
-                 ", $new_course_id, "$subject_id~$course_num") ;
-
-    $res = $this->db_query("UPDATE student_substitutions
-                SET `required_course_id`='?'
-                WHERE `required_entry_value`= ?
-                ", $new_course_id, "$subject_id~$course_num") ;
-
-    // Also the advising histories....
-    $res = $this->db_query("UPDATE advised_courses
-                SET `course_id`='?'
-                WHERE `entry_value`= ?
-                ", $new_course_id, "$subject_id~$course_num") ;
-
-
-
+    foreach ($columns as list($table_name, $id_column, $name_column)) {
+      $this->db_query("UPDATE $table_name
+                SET $id_column = ?
+                WHERE $id_column = ?
+                AND $name_column = ? ", $new_course_id, $old_course_id, "$subject_id~$course_num");
+    }
 
   }
 
@@ -709,7 +704,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
   }
 
 
-  function update_course_id($from_course_id, $to_course_id, $bool_draft = false)
+  function update_course_id($from_course_id, $to_course_id, $bool_draft = FALSE)
   {
     // This will convert *all* instances of "fromCourseID"
     // across every table that it is used, to toCourseID.
@@ -811,7 +806,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
   }
 
 
-  function get_advising_session_id($faculty_cwid = "", $student_cwid = "", $term_code = "", $degree_id = "", $bool_what_if = false, $bool_draft = true, $bool_load_any_active_if_faculty_cwid_not_found = TRUE)
+  function get_advising_session_id($faculty_cwid = "", $student_cwid = "", $term_code = "", $degree_id = "", $bool_what_if = FALSE, $bool_draft = TRUE, $bool_load_any_active_if_faculty_cwid_not_found = TRUE)
   {
     $is_what_if = "0";
     $is_draft = "0";
@@ -825,8 +820,8 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
       $faculty_line = "";
     }
 
-    if ($bool_what_if == true){$is_what_if = "1";}
-    if ($bool_draft == true)
+    if ($bool_what_if == TRUE){$is_what_if = "1";}
+    if ($bool_draft == TRUE)
     {
       $is_draft = "1";
       $draft_line = "";
@@ -890,7 +885,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
    */
   function get_group_name($group_id) {
     $temp = explode("_", $group_id);
-    $group_id = fp_trim(@$temp[0]);
+    $group_id = trim($temp[0]);
 
 
     // If it's already in our static cache, just return that.
@@ -952,7 +947,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
       $group_id_cache[$group_name][$school_id][$catalog_year] = $cur7['group_id'];
       return $cur7['group_id'];
     }
-    return false;
+    return FALSE;
   }
 
 
@@ -973,7 +968,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
       }
     }
 
-    return false;
+    return FALSE;
 
   }
 
@@ -987,7 +982,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
                 AND school_id = ?", $institution_id, $school_id);
     $cur = $this->db_fetch_array($res);
     if ($cur) {
-      return fp_trim(@$cur['name']);
+      return trim($cur['name'] ?? '');
     }
 
     return ''; // nothing found, so return blank
@@ -1067,22 +1062,25 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
   function get_school_id_for_course_id($course_id, $bool_use_draft = FALSE) {
 
     // Always override if the global variable is set.
-    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == true) {
-      $bool_use_draft = true;
+    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == TRUE) {
+      $bool_use_draft = TRUE;
     }
 
     $table_name = "courses";
     if ($bool_use_draft){$table_name = "draft_$table_name";}
 
 
+    // Using NULL as an array key is deprecated as of PHP 8.5.  It has always meant the same as a blank key.
+    $cache_key = $course_id ?? '';
+
     // Use GLOBALS cache to make this faster.
-    if (isset($GLOBALS['fp_school_id_for_course_id'][$table_name][$course_id])) {
-      return $GLOBALS['fp_school_id_for_course_id'][$table_name][$course_id];
+    if (isset($GLOBALS['fp_school_id_for_course_id'][$table_name][$cache_key])) {
+      return $GLOBALS['fp_school_id_for_course_id'][$table_name][$cache_key];
     }
 
     $val = intval(db_result(db_query("SELECT school_id FROM $table_name WHERE course_id = ?", array($course_id))));
 
-    $GLOBALS['fp_school_id_for_course_id'][$table_name][$course_id] = $val;
+    $GLOBALS['fp_school_id_for_course_id'][$table_name][$cache_key] = $val;
 
     return $val;
 
@@ -1092,8 +1090,8 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
   function get_school_id_for_degree_id($degree_id, $bool_use_draft = FALSE) {
 
     // Always override if the global variable is set.
-    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == true) {
-      $bool_use_draft = true;
+    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == TRUE) {
+      $bool_use_draft = TRUE;
     }
 
     $table_name = "degrees";
@@ -1106,8 +1104,8 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
   function get_school_id_for_group_id($group_id, $bool_use_draft = FALSE) {
 
     // Always override if the global variable is set.
-    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == true) {
-      $bool_use_draft = true;
+    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == TRUE) {
+      $bool_use_draft = TRUE;
     }
 
     $table_name = "groups";
@@ -1171,8 +1169,8 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
 
 
     // Always override if the global variable is set.
-    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == true) {
-      $bool_use_draft = true;
+    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == TRUE) {
+      $bool_use_draft = TRUE;
     }
 
 
@@ -1221,7 +1219,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
                ", $student_cwid) ;
     if ($this->db_num_rows($res) < 1)
     {
-      return false;
+      return FALSE;
     }
 
     $cur = $this->db_fetch_array($res);
@@ -1523,7 +1521,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
 
   }
 
-  function get_degrees_in_catalog_year($catalog_year, $bool_include_tracks = false, $bool_use_draft = false, $bool_undergrad_only = TRUE, $only_level_nums = array(1,2), $school_id = 0)
+  function get_degrees_in_catalog_year($catalog_year, $bool_include_tracks = FALSE, $bool_use_draft = FALSE, $bool_undergrad_only = TRUE, $only_level_nums = array(1,2), $school_id = 0)
   {
     // Returns an array of all the degrees from a particular year
     // which are entered into FlightPath.
@@ -1564,7 +1562,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
                               $degree_class_line
                             ORDER BY title, major_code ", $catalog_year, $school_id);
                               if ($this->db_num_rows($res) < 1) {
-                                return false;
+                                return FALSE;
                               }
 
                               while ($cur = $this->db_fetch_array($res))
@@ -1592,11 +1590,11 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
                                 }
 
                                 // Leave the track in if requested.
-                                if ($bool_include_tracks == true)
+                                if ($bool_include_tracks == TRUE)
                                 {
                                   // Set it back to what we got from the db.
                                   $major_code = $major;
-                                  $temp_degree = $this->get_degree_plan($major, $catalog_year, true);
+                                  $temp_degree = $this->get_degree_plan($major, $catalog_year, TRUE);
                                   if ($temp_degree->track_code != "")
                                   {
                                     $title .= " - " . $temp_degree->track_title;
@@ -1634,7 +1632,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
                 AND school_id = ?", $major_code, $catalog_year, $school_id);
     if ($this->db_num_rows($res) < 1)
     {
-      $degree_tracks_data_cache[$catalog_year][$major_code] = false;
+      $degree_tracks_data_cache[$catalog_year][$major_code] = FALSE;
       return FALSE;
     }
 
@@ -1647,7 +1645,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
 
   }
 
-  function get_degree_plan($major_and_track_code, $catalog_year = "", $bool_minimal = false, $school_id = 0)
+  function get_degree_plan($major_and_track_code, $catalog_year = "", $bool_minimal = FALSE, $school_id = 0)
   {
     // Returns a degreePlan object from the supplied information.
 
@@ -1657,7 +1655,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
     }
 
     $degree_id = $this->get_degree_id(trim($major_and_track_code), $catalog_year, FALSE, $school_id);
-    $dp = new DegreePlan($degree_id,null,$bool_minimal);
+    $dp = new DegreePlan($degree_id,NULL,$bool_minimal);
     if ($dp->major_code == "")
     {
       $dp->major_code = trim($major_and_track_code);
@@ -1687,7 +1685,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
       $cur7 = $this->db_fetch_array($res7);
       return $cur7["allow_dynamic"];
     }
-    return false;
+    return FALSE;
 
 
 
@@ -1702,8 +1700,8 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
     // In other words, all in one.
 
     // Always override if the global variable is set.
-    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == true) {
-      $bool_use_draft = true;
+    if (@$GLOBALS["fp_advising"]["bool_use_draft"] == TRUE) {
+      $bool_use_draft = TRUE;
     }
 
 
@@ -1726,7 +1724,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
       $cur7 = $this->db_fetch_array($res7);
       return $cur7["degree_id"];
     }
-    return false;
+    return FALSE;
 
   }
 

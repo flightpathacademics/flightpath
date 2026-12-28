@@ -102,7 +102,7 @@ function student_profile_get_grade_percentages_for_student($student) {
 function student_profile_display_student_profile_page() {
   global $current_student_cwid, $user, $student;
 
-  if (!isset($student) || $student == null || !is_object($student)) {
+  if (!isset($student) || $student == NULL || !is_object($student)) {
     $student = new Student($current_student_cwid);
   }
 

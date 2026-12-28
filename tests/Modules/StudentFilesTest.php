@@ -316,4 +316,48 @@ class StudentFilesTest extends FlightPathTestCase {
     $form = student_files_little_upload_form('999999999');
     $this->assertSame('value', $form['student_cwid']['type']);
   }
+
+  /**
+   * The "Upload Student Files" page only accepts the CWID of a student who exists, whether it was typed in or comes from
+   * the filename.  Otherwise, the file would be saved for nobody.
+   */
+  public function testBulkUploadRejectsCwidWhichIsNotAStudent(): void {
+    $saved_files = $_FILES;
+    // Each has the method, the typed CWID, the filename, and whether it should be accepted.
+    $cases = array(
+      array('manual', '999999999', 'transcript.pdf', TRUE),
+      array('manual', ' 999999999 ', 'transcript.pdf', TRUE),
+      array('manual', 'PHPUNIT_NOBODY', 'transcript.pdf', FALSE),
+      array('manual', '', 'transcript.pdf', FALSE),
+      // This is a faculty member, not a student.
+      array('manual', '9999998', 'transcript.pdf', FALSE),
+      array('filename', '', '999999999_transcript.pdf', TRUE),
+      array('filename', '', 'PHPUNIT-NOBODY_transcript.pdf', FALSE),
+      array('filename', '', 'transcript<b>.pdf', FALSE),
+      array('filename', '', '9999998_transcript.pdf', FALSE),
+    );
+
+    try {
+      foreach ($cases as $case) {
+        list($method, $manual_cwid, $filename, $bool_accepted) = $case;
+        $_FILES['student_files'] = array('name' => array($filename), 'type' => array('application/pdf'), 'tmp_name' => array('x'), 'error' => array(0), 'size' => array(1));
+        $_SESSION['fp_form_errors'] = $_SESSION['fp_messages'] = array();
+        $form_state = array('values' => array('student_method' => $method, 'manual_cwid' => $manual_cwid, 'access_type' => 'faculty'));
+
+        student_files_upload_any_student_files_form_validate(array(), $form_state);
+
+        $this->assertCount($bool_accepted ? 0 : 1, $_SESSION['fp_form_errors'], "$method: '$manual_cwid', $filename");
+        // The filename comes from the user, so it must not be able to add HTML to the message.
+        $this->assertStringNotContainsString('<b>.pdf', json_encode($_SESSION['fp_messages']));
+        if ($bool_accepted && $method == 'filename') {
+          $this->assertSame('999999999', $form_state['student_files'][0]['cwid']);
+          $this->assertSame('transcript.pdf', $form_state['student_files'][0]['name']);
+        }
+      }
+    }
+    finally {
+      $_FILES = $saved_files;
+      $_SESSION['fp_form_errors'] = $_SESSION['fp_messages'] = array();
+    }
+  }
 }

@@ -15,7 +15,7 @@
  * 
  * 
  */
-function hook_prereqs_get_prereq_warnings_for_course(&$warnings, $course, $student = null) {
+function hook_prereqs_get_prereq_warnings_for_course(&$warnings, $course, $student = NULL) {
   
   
   // Code goes here.

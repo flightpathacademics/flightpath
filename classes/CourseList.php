@@ -75,9 +75,9 @@ class CourseList extends ObjList
     // Go through the list and assign bool_unselectable courses whose minHour
     // is greater than $hours.
     // Returns TRUE if it did assign something,
-    // false if it didn't.
+    // FALSE if it didn't.
 
-    $bool_assigned = false;
+    $bool_assigned = FALSE;
 
     for ($t = 0; $t < $this->count; $t++)
     {
@@ -89,8 +89,8 @@ class CourseList extends ObjList
 
       if ($course->min_hours > $hours)
       {
-        $course->bool_unselectable = true;
-        $bool_assigned = true;
+        $course->bool_unselectable = TRUE;
+        $bool_assigned = TRUE;
       }
     }
 
@@ -132,7 +132,7 @@ class CourseList extends ObjList
    */
   function find_specific_course($course_id = 0, $term_code = 0, $bool_transfer = FALSE, $bool_exclude_substitutions = TRUE, ?Course $use_course = NULL, $sub_req_by_degree_id = 0)
   {
-    if ($use_course != null && is_object($use_course))
+    if ($use_course != NULL && is_object($use_course))
     {
       $course_id = $use_course->course_id;
       $term_code = $use_course->term_code;
@@ -145,7 +145,7 @@ class CourseList extends ObjList
       $course = $this->array_list[$t];
 
       $check_course_id = $course->course_id;
-      if ($bool_transfer == true && is_object($course->course_transfer))
+      if ($bool_transfer == TRUE && is_object($course->course_transfer))
       {
         $check_course_id = $course->course_transfer->course_id;
       }
@@ -153,7 +153,7 @@ class CourseList extends ObjList
       if ($check_course_id == $course_id && $course->term_code == $term_code && $course->bool_transfer == $bool_transfer)
       {
 
-        if ($bool_exclude_substitutions == true)
+        if ($bool_exclude_substitutions == TRUE)
         {
           if ($course->get_bool_substitution($sub_req_by_degree_id) == TRUE)
           {
@@ -166,7 +166,7 @@ class CourseList extends ObjList
       }
     }
 
-    return false;
+    return FALSE;
   }
 
 
@@ -214,7 +214,7 @@ class CourseList extends ObjList
    */
   function find_all_matches(stdClass $course_c) {
     if (!$list_matches =  parent::find_all_matches($course_c)) {
-      return false;
+      return FALSE;
     }
 
     $list_matches = CourseList::cast($list_matches);
@@ -240,7 +240,7 @@ class CourseList extends ObjList
 
     for ($t = 0; $t < $this->count; $t++)
     {
-      if ($this->array_list[$t]->equals($course_c) && $this->array_list[$t]->course_list_fulfilled_by->is_empty == true)
+      if ($this->array_list[$t]->equals($course_c) && $this->array_list[$t]->course_list_fulfilled_by->is_empty == TRUE)
       {
         return $this->array_list[$t];
       }
@@ -284,7 +284,7 @@ class CourseList extends ObjList
 
     if (!$list_matches =  parent::find_all_matches($course))
     {
-      return false;
+      return FALSE;
     }
 
     $list_matches = CourseList::cast($list_matches);
@@ -303,7 +303,7 @@ class CourseList extends ObjList
       $c->set_bool_exclude_repeat($degree_id, TRUE);
     }
 
-    return true;
+    return TRUE;
 
   }
 
@@ -316,7 +316,7 @@ class CourseList extends ObjList
    *
    * @return Course|false
    */
-  function find_most_recent_match(Course $course_c, $min_grade = "", $bool_mark_repeats_exclude = false, $degree_id = 0, $bool_skip_already_assigned_to_degree = TRUE, $bool_skip_subs = FALSE, $group_id = 0)
+  function find_most_recent_match(Course $course_c, $min_grade = "", $bool_mark_repeats_exclude = FALSE, $degree_id = 0, $bool_skip_already_assigned_to_degree = TRUE, $bool_skip_subs = FALSE, $group_id = 0)
   {
     // Get a list of all matches to courseC, and
     // then order them by the most recently taken course
@@ -328,14 +328,14 @@ class CourseList extends ObjList
 
     if (!$list_matches =  parent::find_all_matches($course_c))
     {
-      return false;
+      return FALSE;
     }
 
     $list_matches = CourseList::cast($list_matches);
 
     if ($list_matches->is_empty)
     {
-      return false;
+      return FALSE;
     }
 
     // If we are here, then we have at least one match.
@@ -371,11 +371,11 @@ class CourseList extends ObjList
 
       //////////////////////////////////////////
       ///  Check for min grade, etc, here.
-      if (!$c->meets_min_grade_requirement_of(null, $min_grade))
+      if (!$c->meets_min_grade_requirement_of(NULL, $min_grade))
       {
         $c->add_assignment_rejection_reason($degree_id, Course::ASSIGNMENT_REJECTION_MIN_GRADE);
         //if ($min_grade == "B-") fpm("[did not meet min grade requirement of $min_grade :: $c->subject_id $c->course_num $c->grade");
-        if ($bool_mark_repeats_exclude == true)
+        if ($bool_mark_repeats_exclude == TRUE)
         {
           // Since this course does not meet the min_grade,
           // check to see if it may be repeated.  If it can't,
@@ -394,14 +394,14 @@ class CourseList extends ObjList
           {
             // No repeats.
             $this->mark_repeats_exclude($c, $degree_id);
-            return false;
+            return FALSE;
 
           } else {
             // Repeats allowed, so just continue.
             continue;
           }
 
-        } // if bool_mark_repeats_exclude == true
+        } // if bool_mark_repeats_exclude == TRUE
         else {
           // We did NOT meet the min_grade requirement!
           //if ($min_grade == "B-") fpm("[did not meet min grade requirement of $min_grade :: $c->subject_id $c->course_num $c->grade");
@@ -467,14 +467,14 @@ class CourseList extends ObjList
    *
    * @return Course|false
    */
-  function find_best_grade_match(Course $course_c, $min_grade = "", $bool_mark_repeats_exclude = false, $degree_id = 0, $bool_skip_already_assigned_to_degree = TRUE, $bool_skip_subs = FALSE, $group_id = 0)
+  function find_best_grade_match(Course $course_c, $min_grade = "", $bool_mark_repeats_exclude = FALSE, $degree_id = 0, $bool_skip_already_assigned_to_degree = TRUE, $bool_skip_subs = FALSE, $group_id = 0)
   {
 
     $min_grade = strtoupper($min_grade);
 
     $list_matches = parent::find_all_matches($course_c);
     if (!$list_matches) {
-      return false;
+      return FALSE;
     }
 
     $list_matches = CourseList::cast($list_matches);
@@ -488,7 +488,7 @@ class CourseList extends ObjList
 
     if (!$list_matches || $list_matches->is_empty)
     {
-      return false;
+      return FALSE;
     }
 
     // If we are here, then we have more than one match.
@@ -527,11 +527,11 @@ class CourseList extends ObjList
 
       //////////////////////////////////////////
       ///  Check for min grade, etc, here.
-      if (!$c->meets_min_grade_requirement_of(null, $min_grade))
+      if (!$c->meets_min_grade_requirement_of(NULL, $min_grade))
       {
         $c->add_assignment_rejection_reason($degree_id, Course::ASSIGNMENT_REJECTION_MIN_GRADE);
 
-        if ($bool_mark_repeats_exclude == true)
+        if ($bool_mark_repeats_exclude == TRUE)
         {
           // Since this course does not meet the min_grade,
           // check to see if it may be repeated.  If it can't,
@@ -551,14 +551,14 @@ class CourseList extends ObjList
             // No repeats.
             $this->mark_repeats_exclude($c, $degree_id);
 
-            return false;
+            return FALSE;
 
           } else {
             // Repeats allowed, so just continue.
             continue;
           }
 
-        } // if bool_mark_repeats_exclude == true
+        } // if bool_mark_repeats_exclude == TRUE
         else {
           // We did NOT meet the min_grade requirement!
           $c = FALSE;
@@ -613,7 +613,7 @@ class CourseList extends ObjList
    * grades, best-first.  Ex:  A, B, C, D, F
    *
    * If the student object is set to a student, we will use that's student's best grade for a course, rather
-   * than the actual course's grade.  Generally, this can be left as set to null.   This is only for when we are
+   * than the actual course's grade.  Generally, this can be left as set to NULL.   This is only for when we are
    * trying to organize a list of courses into the grade order, based on what a student has taken.  For example, if we want
    * to order a Group's list of courses based on what the student has taken and the grades they made.
    *
@@ -648,7 +648,7 @@ class CourseList extends ObjList
 
       $use_grade = $c->grade;
 
-      if ($student != null) {
+      if ($student != NULL) {
         $use_grade = $student->get_best_grade_for_course($c);
         if (!$use_grade) $use_grade = "";
       }
@@ -710,7 +710,7 @@ class CourseList extends ObjList
    * @param SubstitutionList $list_substitutions
    * @param $degree_id  The degree id to look for.  If it's -1, then ignore it. If it's 0, use the course's req_by_degree_id.
    */
-  function remove_previously_fulfilled(CourseList $list_courses, $group_id, $bool_keep_repeatable_courses = true, $list_substitutions = NULL, $degree_id = 0)
+  function remove_previously_fulfilled(CourseList $list_courses, $group_id, $bool_keep_repeatable_courses = TRUE, $list_substitutions = NULL, $degree_id = 0)
   {
 
     $rtn_list = new CourseList();
@@ -719,7 +719,7 @@ class CourseList extends ObjList
     {
       $course = $this->array_list[$t];
 
-      if ($bool_keep_repeatable_courses == true)
+      if ($bool_keep_repeatable_courses == TRUE)
       { // We can always keep repeatable courses in the list.
         if ($course->repeat_hours > $course->min_hours)
         {
@@ -729,7 +729,7 @@ class CourseList extends ObjList
       }
 
       // Has the course been substituted?
-      if ($list_substitutions != NULL && $test_sub = $list_substitutions->find_requirement($course, false, -1))
+      if ($list_substitutions != NULL && $test_sub = $list_substitutions->find_requirement($course, FALSE, -1))
       {
         // it WAS substituted, so we should NOT add it to our
         // rtnList.
@@ -760,7 +760,7 @@ class CourseList extends ObjList
 
         // perhaps the course is on the degreePlan in excess with a W
         // or F?
-        if (!$test_course->meets_min_grade_requirement_of(null, "D"))
+        if (!$test_course->meets_min_grade_requirement_of(NULL, "D"))
         {
           // Meaning, this was a failed attempt, so we can add
           // our original course back in.
@@ -827,7 +827,7 @@ class CourseList extends ObjList
    * @param bool $bool_ignore_excluded
    * @return array
    */
-  function get_course_subjects($bool_ignore_excluded = true)
+  function get_course_subjects($bool_ignore_excluded = TRUE)
   {
     // returns an array containing the unique subject_id's
     // of the courses in this list.
@@ -887,7 +887,7 @@ class CourseList extends ObjList
    *       subject_id and course_num to the new valid name.
    *
    */
-  function exclude_all_subjects_except($subject, $bool_reassign_valid_name = true)
+  function exclude_all_subjects_except($subject, $bool_reassign_valid_name = TRUE)
   {
 
     $new_course_list = new CourseList();
@@ -904,7 +904,7 @@ class CourseList extends ObjList
       // Not the right subject-- but perhaps the course has another
       // valid name with this subject?  Ex: CSCI 373 and MATH 373.
 
-      if ($bool_reassign_valid_name == true && count($course->array_valid_names) > 1)
+      if ($bool_reassign_valid_name == TRUE && count($course->array_valid_names) > 1)
       {
         for ($x = 0; $x < count($course->array_valid_names); $x++)
         {
@@ -945,7 +945,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       //if (!is_object($this->array_list[$t]->courseFulfilledBy))
-      if ($this->array_list[$t]->course_list_fulfilled_by->is_empty == true)
+      if ($this->array_list[$t]->course_list_fulfilled_by->is_empty == TRUE)
       { // Skip if not fulfilled.
         continue;
       }
@@ -972,7 +972,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       //if (is_object($this->array_list[$t]->courseFulfilledBy))
-      if ($this->array_list[$t]->course_list_fulfilled_by->is_empty != true)
+      if ($this->array_list[$t]->course_list_fulfilled_by->is_empty != TRUE)
       { // Skip if fulfilled.
         continue;
       }
@@ -1017,7 +1017,7 @@ class CourseList extends ObjList
     $tarray = array();
     for ($t = 0; $t < $this->count; $t++)
     {
-      if ($this->array_list[$t]->bool_advised_to_take == true)
+      if ($this->array_list[$t]->bool_advised_to_take == TRUE)
       { // Skip if not fulfilled.
         continue;
       }
@@ -1034,7 +1034,7 @@ class CourseList extends ObjList
     $t2array = array();
     for ($t = 0; $t < $this->count; $t++)
     {
-      if ($this->array_list[$t]->bool_advised_to_take == false)
+      if ($this->array_list[$t]->bool_advised_to_take == FALSE)
       { // Skip if not advised
         continue;
       }
@@ -1090,7 +1090,7 @@ class CourseList extends ObjList
       // So-- does this course have a substitution somewhere in
       // the list (for the supplied groupID) ?
       // supply the list of used ids, so they are not reused in this list. (Logan's change ticket 2291)
-      if ($substitution = $list_substitutions->find_requirement($c, true, $group_id,0,$used_substitution_ids))
+      if ($substitution = $list_substitutions->find_requirement($c, TRUE, $group_id,0,$used_substitution_ids))
       {
         // yes, there is a sub for this group (or bare degree plan)
 
@@ -1231,7 +1231,7 @@ class CourseList extends ObjList
     {
       $c = $this->array_list[$t];
       $cn = "";
-      if ($bool_maintain_alpha_order == true)
+      if ($bool_maintain_alpha_order == TRUE)
       {
         /*
           Old logic....
@@ -1311,7 +1311,7 @@ class CourseList extends ObjList
    *
    */
   function sort_reverse_alphabetical_order() {
-    $this->sort_alphabetical_order(true);
+    $this->sort_alphabetical_order(TRUE);
   }
 
 
@@ -1390,7 +1390,7 @@ class CourseList extends ObjList
    *         - Only sort the transfer courses.
    *
    * @param bool $bool_set_array_index
-   *         - If set to true, it will set the $course->array_index value
+   *         - If set to TRUE, it will set the $course->array_index value
    *           to the index value in $this's array_list array.
    *
    * @param int $subs_higher_priority_in_degree_id
@@ -1475,7 +1475,7 @@ class CourseList extends ObjList
       }
 
 
-      if ($bool_only_transfers == true)
+      if ($bool_only_transfers == TRUE)
       {
         // Rarer.  We only want to sort the transfer credits.  If the course doesn not
         // have transfers, don't skip, just put in the original.  Otherwise, we will be using
@@ -1500,7 +1500,7 @@ class CourseList extends ObjList
     // Now, sort the array...
     //print_pre(print_r($tarray));
 
-    if ($bool_reverse_order == true)
+    if ($bool_reverse_order == TRUE)
     {
       rsort($tarray);
     } else {
@@ -1515,7 +1515,7 @@ class CourseList extends ObjList
       $temp = explode(" ~~ ",$tarray[$t]);
       $i = intval($temp[5]);
 
-      if ($bool_set_array_index == true)
+      if ($bool_set_array_index == TRUE)
       {
         $this->array_list[$i]->array_index = $i;
       }
@@ -1545,7 +1545,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      $rtn_array[$course->db_group_requirement_id] = true;
+      $rtn_array[$course->db_group_requirement_id] = TRUE;
     }
 
     return $rtn_array;
@@ -1564,7 +1564,7 @@ class CourseList extends ObjList
    */
   function contains_group_requirement_id($id)
   {
-    // Returns true if the list has a course
+    // Returns TRUE if the list has a course
     // which contains $id for it's db_group_requirement_id.
     // False if it cannot be found.
     for ($t = 0; $t < $this->count; $t++)
@@ -1572,11 +1572,11 @@ class CourseList extends ObjList
       $course = $this->array_list[$t];
       if ($course->db_group_requirement_id == $id)
       {
-        return true;
+        return TRUE;
       }
     }
 
-    return false;
+    return FALSE;
 
   }
 
@@ -1603,7 +1603,7 @@ class CourseList extends ObjList
     while($this->has_more())
     {
       $c = $this->get_next();
-      if ($c->bool_advised_to_take == true)
+      if ($c->bool_advised_to_take == TRUE)
       {
         continue;
       }
@@ -1611,7 +1611,7 @@ class CourseList extends ObjList
       {
         continue;
       }
-      if ($c->bool_unselectable == true)
+      if ($c->bool_unselectable == TRUE)
       {
         continue;
       }
@@ -1625,7 +1625,7 @@ class CourseList extends ObjList
     }
 
     $this->i = $temp_i;
-    return false;
+    return FALSE;
 
   }
 
@@ -1644,13 +1644,13 @@ class CourseList extends ObjList
     */
     $temp_i = $this->i;  // preserve the counter.
     $this->reset_counter();
-    $rtn = false;
+    $rtn = FALSE;
     while($this->has_more())
     {
       $c = $this->get_next();
-      if ($c->bool_selected == true)
+      if ($c->bool_selected == TRUE)
       {
-        $rtn = true;
+        $rtn = TRUE;
         break;
       }
     }
@@ -1661,7 +1661,7 @@ class CourseList extends ObjList
 
 
   /**
-   * Mark every course in this list as bool_has_been_displayed = true.
+   * Mark every course in this list as bool_has_been_displayed = TRUE.
    * Used for making sure we don't display the same course twice on
    * screen.
    *
@@ -1679,7 +1679,7 @@ class CourseList extends ObjList
 
     $temp_i = $this->i;  // preserve the counter.
     $this->reset_counter();
-    $rtn = false;
+    $rtn = FALSE;
     while($this->has_more())
     {
       $c = $this->get_next();
@@ -1692,8 +1692,8 @@ class CourseList extends ObjList
         }
       }
 
-      $c->bool_has_been_displayed = true;
-      $rtn = true;
+      $c->bool_has_been_displayed = TRUE;
+      $rtn = TRUE;
 
     }
 
@@ -1719,7 +1719,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course->course_id == $course_id && $course->get_has_been_assigned_to_degree_id($degree_id) == true)
+      if ($course->course_id == $course_id && $course->get_has_been_assigned_to_degree_id($degree_id) == TRUE)
       {
         $rtn_list->add($course);
       }
@@ -1743,7 +1743,7 @@ class CourseList extends ObjList
    *
    * @return Course
    */
-  function find_best_match(Course $course_c, $min_grade = "", $bool_mark_repeats_exclude = false, $degree_id = 0, $bool_skip_already_assigned_to_degree = TRUE, $bool_skip_subs = FALSE, $group_id = 0)
+  function find_best_match(Course $course_c, $min_grade = "", $bool_mark_repeats_exclude = FALSE, $degree_id = 0, $bool_skip_already_assigned_to_degree = TRUE, $bool_skip_subs = FALSE, $group_id = 0)
   {
     $rtn = FALSE;
 
@@ -1795,7 +1795,7 @@ class CourseList extends ObjList
    * @param bool $bool_use_ignore_list
    * @return int
    */
-  function count_hours($requirement_type = "", $bool_use_ignore_list = false, $bool_correct_ghost_hour = true, $bool_force_zero_hours_to_one_hour = false, $bool_exclude_all_transfer_credits = FALSE, $degree_id = 0)
+  function count_hours($requirement_type = "", $bool_use_ignore_list = FALSE, $bool_correct_ghost_hour = TRUE, $bool_force_zero_hours_to_one_hour = FALSE, $bool_exclude_all_transfer_credits = FALSE, $degree_id = 0)
   {
     // Returns how many hours are being represented in this courseList.
     // A requirement type of "uc" is the same as "c"
@@ -1814,7 +1814,7 @@ class CourseList extends ObjList
       $school_id = $course->school_id;
 
 
-      if ($bool_use_ignore_list == true)
+      if ($bool_use_ignore_list == TRUE)
       {
         // Do ignore some courses...
         $temp_course_name = $course->subject_id . " " . $course->course_num;
@@ -1870,7 +1870,7 @@ class CourseList extends ObjList
           continue;
         }
         // Is this a requirement which has been fulfilled by a course?  And if so, is THAT course a transfer?
-        if ($course->course_list_fulfilled_by->is_empty == false) {
+        if ($course->course_list_fulfilled_by->is_empty == FALSE) {
           $cc = $course->course_list_fulfilled_by->get_first();
           if ($cc->bool_transfer) {
             continue;
@@ -1923,12 +1923,12 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course->course_list_fulfilled_by->is_empty == false)
+      if ($course->course_list_fulfilled_by->is_empty == FALSE)
       {
         // something IS fulfilling it!
         $rtn_list->add($course);
 
-      } else if ($course->bool_advised_to_take == true)
+      } else if ($course->bool_advised_to_take == TRUE)
       {
         // Was not being fulfilled, but, it was advised
         // to take.
@@ -1958,7 +1958,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course->course_list_fulfilled_by->is_empty == false)
+      if ($course->course_list_fulfilled_by->is_empty == FALSE)
       {
         $rtn_list->add($course);
       }
@@ -1984,7 +1984,7 @@ class CourseList extends ObjList
   function get_clone($bool_return_new_courses = FALSE)
   {
     // This will return a clone of this list.
-    // If boolReturnNewCourses is true, then it will
+    // If boolReturnNewCourses is TRUE, then it will
     // return a new list of new instances of courses
     // from this list.
     $rtn_list = new CourseList();
@@ -2019,7 +2019,7 @@ class CourseList extends ObjList
    *
    * @return CourseList
    */
-  function get_fulfilled_or_advised($bool_return_new_courses = false)
+  function get_fulfilled_or_advised($bool_return_new_courses = FALSE)
   {
 
     $rtn_list = new CourseList();
@@ -2029,13 +2029,13 @@ class CourseList extends ObjList
       $course = $this->array_list[$t];
       $add_course = $course;
 
-      if ($bool_return_new_courses == true)
+      if ($bool_return_new_courses == TRUE)
       {
         $add_course = new Course();
         $add_course->course_id = $course->course_id;
       }
 
-      if ($course->bool_advised_to_take == true)
+      if ($course->bool_advised_to_take == TRUE)
       {
         $rtn_list->add($add_course);
       }
@@ -2047,7 +2047,7 @@ class CourseList extends ObjList
       else if ($course->grade != "") {
         $rtn_list->add($add_course);
       }
-      else if ($course->get_bool_substitution() == true) {
+      else if ($course->get_bool_substitution() == TRUE) {
         $rtn_list->add($add_course);
       }
     }
@@ -2073,7 +2073,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course->bool_advised_to_take == true)
+      if ($course->bool_advised_to_take == TRUE)
       {
         $count++;
       }
@@ -2084,7 +2084,7 @@ class CourseList extends ObjList
         $count++;
       } else if ($course->grade != "") {
         $count++;
-      } else if ($course->bool_substitution == true)
+      } else if ($course->bool_substitution == TRUE)
       {
         $count++;
       }
@@ -2096,19 +2096,19 @@ class CourseList extends ObjList
 
 
   /**
-   * Returns a CourseList of courses which have bool_advised_to_take == true.
+   * Returns a CourseList of courses which have bool_advised_to_take == TRUE.
    *
    * @return CourseList
    */
   function get_advised_courses_list()
   {
     // Return a courseList object of courses in THIS
-    // list which have bool_advised_to_take == true.
+    // list which have bool_advised_to_take == TRUE.
     $rtn_list = new CourseList();
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course->bool_advised_to_take == true)
+      if ($course->bool_advised_to_take == TRUE)
       {
         $rtn_list->add($course);
       }
@@ -2130,7 +2130,7 @@ class CourseList extends ObjList
    * @param bool $bool_ignore_enrolled
    * @return int
    */
-  function count_credit_hours($requirement_type = "", $bool_use_ignore_list = false, $bool_ignore_enrolled = false, $bool_qpts_grades_only = FALSE, $bool_exclude_all_transfer_credits = FALSE, $degree_id = 0)
+  function count_credit_hours($requirement_type = "", $bool_use_ignore_list = FALSE, $bool_ignore_enrolled = FALSE, $bool_qpts_grades_only = FALSE, $bool_exclude_all_transfer_credits = FALSE, $degree_id = 0)
   {
     // Similar to count_hours, but this will only
     // count courses which have been taken (have a grade).
@@ -2174,7 +2174,7 @@ class CourseList extends ObjList
 
 
 
-      if ($bool_use_ignore_list == true)
+      if ($bool_use_ignore_list == TRUE)
       {
         // Do ignore some courses...
         $temp_course_name = $course->subject_id . " " . $course->course_num;
@@ -2191,7 +2191,7 @@ class CourseList extends ObjList
 
 
 
-      if ($bool_ignore_enrolled == true)
+      if ($bool_ignore_enrolled == TRUE)
       {
         if (in_array($course->grade, $enrolled_grades)) {
           continue;
@@ -2225,7 +2225,7 @@ class CourseList extends ObjList
             continue;
           }
           // Is this a requirement which has been fulfilled by a course?  And if so, is THAT course a transfer?
-          if ($course->course_list_fulfilled_by->is_empty == false) {
+          if ($course->course_list_fulfilled_by->is_empty == FALSE) {
             $cc = $course->course_list_fulfilled_by->get_first();
             if ($cc->bool_transfer) {
               continue;
@@ -2255,7 +2255,7 @@ class CourseList extends ObjList
         // maybe it's a substitution?
         if ($requirement_type == "" || ($requirement_type != "" && $requirement_type == $cr_type))
         {
-          if ($course->course_list_fulfilled_by->is_empty == false)
+          if ($course->course_list_fulfilled_by->is_empty == FALSE)
           {
             $cc = $course->course_list_fulfilled_by->get_first();
             if ($cc->get_bool_substitution())
@@ -2310,7 +2310,7 @@ class CourseList extends ObjList
    * @param bool $bool_ignore_enrolled
    * @return int
    */
-  function count_credit_quality_points($requirement_type = "", $bool_use_ignore_list = false, $bool_ignore_enrolled = false, $bool_exclude_all_transfer_credits = FALSE, $degree_id = 0)
+  function count_credit_quality_points($requirement_type = "", $bool_use_ignore_list = FALSE, $bool_ignore_enrolled = FALSE, $bool_exclude_all_transfer_credits = FALSE, $degree_id = 0)
   {
 
     $points = 0;
@@ -2330,7 +2330,7 @@ class CourseList extends ObjList
       $cr_type = str_replace("u", "", $cr_type);
 
 
-      if ($bool_use_ignore_list == true)
+      if ($bool_use_ignore_list == TRUE)
       {
         // Do ignore some courses...
         $temp_course_name = $course->subject_id . " " . $course->course_num;
@@ -2346,15 +2346,15 @@ class CourseList extends ObjList
       }
 
 
-      if ($bool_ignore_enrolled == true)
+      if ($bool_ignore_enrolled == TRUE)
       {
-        if ($course->is_completed() == false)
+        if ($course->is_completed() == FALSE)
         {
           if ($course->course_list_fulfilled_by->is_empty)
           {
             continue;
           } else {
-            if ($course->course_list_fulfilled_by->get_first()->is_completed() == false)
+            if ($course->course_list_fulfilled_by->get_first()->is_completed() == FALSE)
             {
               continue;
             }
@@ -2371,7 +2371,7 @@ class CourseList extends ObjList
             continue;
           }
           // Is this a requirement which has been fulfilled by a course?  And if so, is THAT course a transfer?
-          if ($course->course_list_fulfilled_by->is_empty == false) {
+          if ($course->course_list_fulfilled_by->is_empty == FALSE) {
             $cc = $course->course_list_fulfilled_by->get_first();
             if ($cc->bool_transfer) {
               continue;
@@ -2401,7 +2401,7 @@ class CourseList extends ObjList
 
         if (($requirement_type == "") || ($requirement_type != "" && $requirement_type == $cr_type))
         {
-          if ($course->course_list_fulfilled_by->is_empty == false)
+          if ($course->course_list_fulfilled_by->is_empty == FALSE)
           {
             $cc = $course->course_list_fulfilled_by->get_first();
             if ($cc->get_bool_substitution($degree_id))
@@ -2481,7 +2481,7 @@ class CourseList extends ObjList
    *           to.
    *
    */
-  function set_has_been_assigned($bool_has_been_assigned = true)
+  function set_has_been_assigned($bool_has_been_assigned = TRUE)
   {
     // Set the bool_has_been_assigned for all items
     // in this list.
@@ -2500,7 +2500,7 @@ class CourseList extends ObjList
    * @param bool $bool_s
    *         - What to set each course's bool_substitution value to.
    */
-  function set_bool_substitution($degree_id = 0, $bool_s = true)
+  function set_bool_substitution($degree_id = 0, $bool_s = TRUE)
   {
     // Set the bool_substitution for all items
     // in this list.
@@ -2608,7 +2608,7 @@ class CourseList extends ObjList
       if ($course2->course_id == $course->course_id)
       {
         $course2->specified_repeats = $num;
-        $course2->bool_specified_repeats = true;
+        $course2->bool_specified_repeats = TRUE;
       }
 
     }
@@ -2668,7 +2668,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course == null)
+      if ($course == NULL)
       {
         continue;
       }
@@ -2701,7 +2701,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course == null)
+      if ($course == NULL)
       {
         continue;
       }
@@ -2724,13 +2724,13 @@ class CourseList extends ObjList
 
 
   /**
-   * Removes null's and duplicate courses from the list.
+   * Removes NULL's and duplicate courses from the list.
    *
    */
   function remove_duplicates()
   {
     // Go through and remove duplicates from the list.
-    // Also remove null's
+    // Also remove NULL's
 
     $tarray = array();
     $new_list = new CourseList();
@@ -2739,7 +2739,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course == null)
+      if ($course == NULL)
       {
         continue;
       }
@@ -2750,7 +2750,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course == null)
+      if ($course == NULL)
       {
         continue;
       }

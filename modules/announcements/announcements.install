@@ -14,16 +14,16 @@ function announcements_install() {
   // Install our table
   $q = "
 CREATE TABLE `content__announcement` (
-  `cid` int unsigned NOT NULL,
-  `vid` int NOT NULL,
-  `field__activity_datetime` datetime DEFAULT NULL,
-  `field__msg` longtext,
-  `field__visibility` varchar(255) DEFAULT NULL,
+  `cid` int unsigned NOT NULL COMMENT 'Content ID (content table).',
+  `vid` int NOT NULL COMMENT 'Version ID (content_versions table). Every edit saves a new row.',
+  `field__activity_datetime` datetime DEFAULT NULL COMMENT 'Date and time of the announcement, in UTC.',
+  `field__msg` longtext COMMENT 'Text of the announcement.',
+  `field__visibility` varchar(255) DEFAULT NULL COMMENT 'Who may see it: public (includes the student) or faculty (faculty and staff only).',
   PRIMARY KEY (`vid`),
   KEY `cid` (`cid`),
   KEY `visibility` (`field__visibility`),
   KEY `field__activity_datetime` (`field__activity_datetime`)
-);
+) COMMENT='Fields of the announcement content type: short news items.';
   ";
   db_query($q);
 

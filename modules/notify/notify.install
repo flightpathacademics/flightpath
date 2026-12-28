@@ -7,16 +7,16 @@ function notify_install()
 
   $q = "
       CREATE TABLE `notification_history` (
-        `hid` int unsigned NOT NULL AUTO_INCREMENT,
-        `cid` int DEFAULT NULL,
-        `notification_type` varchar(255) DEFAULT NULL,
-        `content_type` varchar(255) DEFAULT NULL,
-        `to_uid` int DEFAULT NULL,
-        `notification_method` varchar(255) DEFAULT NULL,
-        `to_address` varchar(255) DEFAULT NULL,
-        `subject` varchar(255) DEFAULT NULL,
-        `msg` longtext DEFAULT NULL,
-        `submitted` int unsigned DEFAULT NULL,
+        `hid` int unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+        `cid` int DEFAULT NULL COMMENT 'Content the notification is about (content table), if any.',
+        `notification_type` varchar(255) DEFAULT NULL COMMENT 'Kind of notification.',
+        `content_type` varchar(255) DEFAULT NULL COMMENT 'Machine name of the content type, if the notification is about content.',
+        `to_uid` int DEFAULT NULL COMMENT 'User who was notified (users table).',
+        `notification_method` varchar(255) DEFAULT NULL COMMENT 'How the notification was sent, such as email.',
+        `to_address` varchar(255) DEFAULT NULL COMMENT 'Email address or phone number it was sent to.',
+        `subject` varchar(255) DEFAULT NULL COMMENT 'Subject of the message.',
+        `msg` longtext DEFAULT NULL COMMENT 'Text of the message.',
+        `submitted` int unsigned DEFAULT NULL COMMENT 'Unix timestamp of when the notification was sent.',
         PRIMARY KEY (`hid`) ,
         KEY `submitted` (`submitted`) ,
         KEY `cid` (`cid`) ,
@@ -26,7 +26,7 @@ function notify_install()
         KEY `to_address` (`to_address`) ,
         KEY `content_type` (`content_type`) ,
         KEY `notification_type` (`notification_type`) 
-      );  ";
+      ) COMMENT='Notifications which were sent to users.';  ";
   db_query($q);
 }
 

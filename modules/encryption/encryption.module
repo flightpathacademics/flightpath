@@ -317,7 +317,7 @@ function encryption_encrypt($plain_contents) {
   $ciphertext_raw = openssl_encrypt($plaintext, $cipher, $key, OPENSSL_RAW_DATA, $iv);
 
   // increase security with hashed cipher; (hex or base64 printable eg. for transmission over internet)
-  $hmac = hash_hmac("sha256", $ciphertext_raw, $key, true);
+  $hmac = hash_hmac("sha256", $ciphertext_raw, $key, TRUE);
   return base64_encode($iv . $hmac . $ciphertext_raw);
 
 
@@ -342,7 +342,7 @@ function encryption_decrypt($ciphertext) {
   $original_plaintext = openssl_decrypt($ciphertext_raw, $cipher, $key, OPENSSL_RAW_DATA, $iv);
 
 
-  $calcmac = hash_hmac("sha256", $ciphertext_raw, $key, true);
+  $calcmac = hash_hmac("sha256", $ciphertext_raw, $key, TRUE);
   if ($calcmac && $hmac) {
     if (hash_equals($hmac, $calcmac)) return base64_decode($original_plaintext);
   }

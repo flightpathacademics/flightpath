@@ -529,70 +529,318 @@ class UserModuleTest extends FlightPathTestCase {
   }
 
   /**
-   * A user's image is shown to other people, so a new Image URL must be an https address.  An address
-   * which was saved earlier does not stop the user from saving their other settings.
+   * Runs a test which saves pictures, using an empty folder in place of FlightPath's own, and a user who may upload.
+   *
+   * @param callable $test
+   *   Is given the uid and the path of the user_images folder, which does not exist yet.
    */
-  public function testSettingsRequireHttpsImageUrl(): void {
+  private function withPictureFolder(callable $test): void {
     global $user;
+    $root = str_replace('\\', '/', sys_get_temp_dir()) . '/fp_pictures_' . bin2hex(random_bytes(5));
+    mkdir($root . '/custom/files', 0777, TRUE);
+    $file_system_path = $GLOBALS['fp_system_settings']['file_system_path'];
+    $GLOBALS['fp_system_settings']['file_system_path'] = $root;
+    db_query("INSERT INTO users (user_name, cwid, is_faculty, f_name, l_name) VALUES ('phpunit_picture', 'PHPUNIT_PICTURE', 1, 'Pat', 'O''Test')");
+    $uid = intval(db_insert_id());
+    $user = fp_load_user($uid);
+    $user->permissions[] = 'change_own_image';
 
-    $has_error = function ($image_url, $saved_url = '') use ($user) {
-      unset($_SESSION['fp_form_errors']);
-      $user->settings = array('image_url' => $saved_url);
-      user_user_settings_form_validate(array(), array('values' => array('image_url' => $image_url)));
-      $rtn = !empty($_SESSION['fp_form_errors']);
-      unset($_SESSION['fp_form_errors']);
-      return $rtn;
-    };
-
-    $this->assertFalse($has_error('https://example.com/me.jpg'));
-    $this->assertFalse($has_error(''));
-    $this->assertFalse($has_error('', 'http://example.com/old.jpg'));
-    $this->assertFalse($has_error('http://example.com/old.jpg', 'http://example.com/old.jpg'));
-
-    $this->assertTrue($has_error('http://example.com/me.jpg'));
-    $this->assertTrue($has_error("https://example.com/x' onerror='alert(1)"));
-    $this->assertTrue($has_error('javascript:alert(1)'));
+    try {
+      $test($uid, $root . '/custom/files/private/user_images');
+    }
+    finally {
+      $GLOBALS['fp_system_settings']['file_system_path'] = $file_system_path;
+      db_query('DELETE FROM user_settings WHERE uid = ?', array($uid));
+      db_query('DELETE FROM users WHERE uid = ?', array($uid));
+      unset($GLOBALS['fp_load_user'][$uid], $_FILES['user_image'], $_SESSION['fp_form_errors']);
+      $_SESSION['fp_messages'] = array();
+      foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $path => $info) {
+        $info->isDir() ? rmdir($path) : unlink($path);
+      }
+      rmdir($root);
+    }
   }
 
   /**
-   * Only users with the change_own_image permission can save an Image URL, and it is escaped where it
-   * is shown.
+   * Returns the contents of a picture.  The left half is red and the right half is blue.
+   *
+   * @param string $type
+   *   jpeg, png, gif or webp.
+   * @param int $orientation
+   *   For a jpeg, the EXIF orientation, which says how a photo must be turned.
    */
-  public function testImageUrlNeedsPermissionAndIsEscaped(): void {
-    global $user;
-    $uid = 918274;
-    $user = (object) array(
-      'uid' => $uid,
-      'cwid' => 'USER-IMAGE-TEST',
-      'f_name' => 'Image',
-      'l_name' => 'Test',
-      'email' => 'image@example.com',
-      'is_faculty' => TRUE,
-      'is_student' => FALSE,
-      'school_id' => 0,
-      'roles' => array(),
-      'permissions' => array('access_logged_in_content'),
-      'settings' => array(),
-    );
-    $form_state = array('values' => array('image_url' => 'https://example.com/me.jpg', 'timezone' => 'America/Chicago'));
+  private function makePicture(string $type, int $width, int $height, int $orientation = 0): string {
+    $image = imagecreatetruecolor($width, $height);
+    imagefilledrectangle($image, 0, 0, $width, $height, imagecolorallocate($image, 255, 0, 0));
+    imagefilledrectangle($image, intdiv($width, 2), 0, $width, $height, imagecolorallocate($image, 0, 0, 255));
+    ob_start();
+    call_user_func('image' . $type, $image);
+    $rtn = ob_get_clean();
+    if ($orientation > 0) {
+      // Add an EXIF block with one entry, right after the first two bytes.
+      $exif = "Exif\0\0MM\0\x2A" . pack('N', 8) . pack('n', 1) . pack('nnNnn', 0x0112, 3, 1, $orientation, 0) . pack('N', 0);
+      $rtn = substr($rtn, 0, 2) . "\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($rtn, 2);
+    }
+    return $rtn;
+  }
+
+  /**
+   * Returns form values as if this file had been uploaded on the user settings page.
+   */
+  private function uploadValues(string $contents, string $name = 'me.jpg'): array {
+    $tmp_name = tempnam(sys_get_temp_dir(), 'fpp');
+    file_put_contents($tmp_name, $contents);
+    register_shutdown_function(function () use ($tmp_name) { @unlink($tmp_name); });
+    return array('timezone' => 'America/Chicago', 'user_image' => array('name' => array($name), 'type' => array('image/jpeg'), 'tmp_name' => array($tmp_name), 'error' => array(0), 'size' => array(strlen($contents))));
+  }
+
+  /**
+   * An uploaded file is judged by what it contains, not by the name and type which the browser sent.
+   */
+  public function testSettingsOnlyAcceptPictures(): void {
+    $has_error = function ($values, $upload_error = NULL) {
+      unset($_SESSION['fp_form_errors'], $_FILES['user_image']);
+      if ($upload_error !== NULL) {
+        $_FILES['user_image'] = array('error' => array($upload_error));
+      }
+      user_user_settings_form_validate(array(), array('values' => $values));
+      $rtn = !empty($_SESSION['fp_form_errors']);
+      unset($_SESSION['fp_form_errors'], $_FILES['user_image']);
+      return $rtn;
+    };
+
+    foreach (array('jpeg', 'png', 'gif', 'webp') as $type) {
+      $this->assertFalse($has_error($this->uploadValues($this->makePicture($type, 20, 10), 'any-name.txt')), $type);
+    }
+    // Nothing was chosen.
+    $this->assertFalse($has_error(array('user_image' => NULL), UPLOAD_ERR_NO_FILE));
+
+    $this->assertTrue($has_error($this->uploadValues('<?php print "hello";')));
+    $this->assertTrue($has_error($this->uploadValues('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>')));
+    $this->assertTrue($has_error($this->uploadValues('')));
+    // PHP refused the file, because it is larger than upload_max_filesize, or could not save it.
+    $this->assertTrue($has_error(array('user_image' => NULL), UPLOAD_ERR_INI_SIZE));
+    $this->assertTrue($has_error(array('user_image' => NULL), UPLOAD_ERR_CANT_WRITE));
+    // A tiny GIF which says that it is 60000 x 60000 pixels.
+    $this->assertTrue($has_error($this->uploadValues('GIF89a' . pack('vv', 60000, 60000) . "\0\0\0;")));
+  }
+
+  /**
+   * Pictures are saved as WebP, no larger than 256 x 256, in the private folder.  They keep their shape.
+   */
+  public function testUploadedPictureIsScaledAndSavedPrivately(): void {
+    $this->withPictureFolder(function ($uid, $folder) {
+      global $user;
+
+      foreach (array(
+        array('jpeg', 1000, 500, 256, 128),
+        array('png', 300, 900, 85, 256),
+        array('gif', 256, 256, 256, 256),
+        array('webp', 40, 20, 40, 20),
+      ) as list($type, $width, $height, $new_width, $new_height)) {
+        user_user_settings_form_submit(array(), array('values' => $this->uploadValues($this->makePicture($type, $width, $height))));
+
+        $filename = user_get_setting($uid, 'image_filename');
+        $this->assertMatchesRegularExpression('/^' . $uid . '_[0-9a-f]{32}\.webp$/', $filename, $type);
+        $info = getimagesize("$folder/$filename");
+        $this->assertSame(array($new_width, $new_height, IMAGETYPE_WEBP), array_slice($info, 0, 3), $type);
+        // The picture it replaced is gone.
+        $this->assertCount(1, glob("$folder/*"), $type);
+      }
+      $this->assertSame(system_get_private_htaccess(), file_get_contents(dirname($folder) . '/.htaccess'));
+
+      // The other settings are saved too, and the address does not have the file's extension.
+      $this->assertSame('America/Chicago', user_get_setting($uid, 'timezone'));
+      unset($GLOBALS['fp_load_user'][$uid]);
+      $this->assertSame(fp_url('user-image/' . basename($filename, '.webp')), fp_load_user($uid)->settings['image_url']);
+
+      // A damaged file does not replace the picture.
+      user_user_settings_form_submit(array(), array('values' => $this->uploadValues(substr($this->makePicture('png', 300, 300), 0, 60))));
+      $this->assertSame($filename, user_get_setting($uid, 'image_filename'));
+
+      // Nor can a user without the permission replace or remove it.
+      $user->permissions = array('access_logged_in_content');
+      user_user_settings_form_submit(array(), array('values' => $this->uploadValues($this->makePicture('jpeg', 50, 50))));
+      user_user_settings_form_submit(array(), array('values' => array('remove_image' => TRUE)));
+      $this->assertSame($filename, user_get_setting($uid, 'image_filename'));
+      $this->assertFileExists("$folder/$filename");
+    });
+  }
+
+  /**
+   * Transparent parts stay transparent, and sideways photos are turned the right way.
+   */
+  public function testUploadedPictureKeepsTransparencyAndIsTurned(): void {
+    $this->withPictureFolder(function ($uid, $folder) {
+      $upload = function ($contents) use ($uid, $folder) {
+        user_user_settings_form_submit(array(), array('values' => $this->uploadValues($contents)));
+        return imagecreatefromwebp($folder . '/' . user_get_setting($uid, 'image_filename'));
+      };
+
+      $image = imagecreatetruecolor(100, 100);
+      imagealphablending($image, FALSE);
+      imagesavealpha($image, TRUE);
+      imagefilledrectangle($image, 0, 0, 100, 100, imagecolorallocatealpha($image, 0, 0, 0, 127));
+      ob_start();
+      imagepng($image);
+      $saved = $upload(ob_get_clean());
+      $this->assertSame(127, imagecolorsforindex($saved, imagecolorat($saved, 50, 50))['alpha']);
+
+      if (!function_exists('exif_read_data')) {
+        $this->markTestSkipped('The exif extension is not available, so photos cannot be turned.');
+      }
+      // Which side of the finished picture the red half must be on, for each EXIF orientation.
+      foreach (array(1 => 'left', 2 => 'right', 3 => 'right', 4 => 'left', 5 => 'top', 6 => 'top', 7 => 'bottom', 8 => 'bottom') as $orientation => $side) {
+        $saved = $upload($this->makePicture('jpeg', 200, 100, $orientation));
+        $width = imagesx($saved);
+        $height = imagesy($saved);
+        $this->assertSame(($orientation < 5) ? array(200, 100) : array(100, 200), array($width, $height), "Orientation $orientation");
+
+        $points = array('left' => array(5, 50), 'right' => array($width - 5, 50), 'top' => array(50, 5), 'bottom' => array(50, $height - 5));
+        $color = imagecolorsforindex($saved, imagecolorat($saved, $points[$side][0], $points[$side][1]));
+        $this->assertGreaterThan(200, $color['red'], "Orientation $orientation");
+        $this->assertLessThan(60, $color['blue'], "Orientation $orientation");
+      }
+    });
+  }
+
+  /**
+   * The form has either the picture with a checkbox to remove it, or a way to upload one, but not both.  This is also
+   * true for the address of a picture which came from FlightPath 7.
+   */
+  public function testSettingsFormShowsOrRemovesPicture(): void {
+    $this->withPictureFolder(function ($uid, $folder) {
+      global $user;
+      $reload = function () use ($uid) {
+        global $user;
+        unset($GLOBALS['fp_load_user'][$uid]);
+        $user = fp_load_user($uid);
+        $user->permissions[] = 'change_own_image';
+        return user_user_settings_form();
+      };
+
+      $form = $reload();
+      $this->assertSame('file', $form['user_image']['type']);
+      $this->assertArrayNotHasKey('remove_image', $form);
+      $this->assertArrayNotHasKey('mark_current_image', $form);
+      $this->assertArrayNotHasKey('image_url', $form);
+
+      user_user_settings_form_submit(array(), array('values' => $this->uploadValues($this->makePicture('jpeg', 50, 50))));
+      $form = $reload();
+      $this->assertArrayNotHasKey('user_image', $form);
+      $this->assertSame('checkbox', $form['remove_image']['type']);
+      $this->assertStringContainsString("<img src='" . fp_no_html_xss($user->settings['image_url']) . "' alt='Pat O&#039;Test'>", $form['mark_current_image']['value']);
+
+      user_user_settings_form_submit(array(), array('values' => array('remove_image' => TRUE)));
+      $this->assertSame('', user_get_setting($uid, 'image_filename'));
+      $this->assertSame(array(), glob("$folder/*"));
+      $this->assertArrayHasKey('user_image', $reload());
+
+      // The address of a picture, from FlightPath 7.
+      user_set_setting($uid, 'image_url', "https://example.com/x' onerror='alert(1)");
+      $form = $reload();
+      $this->assertArrayNotHasKey('user_image', $form);
+      $html = fp_render_array($form);
+      $this->assertStringContainsString("<img src='https://example.com/x&#039; onerror=&#039;alert(1)'", $html);
+      $this->assertStringNotContainsString("' onerror='", $html);
+      user_user_settings_form_submit(array(), array('values' => array('remove_image' => TRUE)));
+      $this->assertSame('', $reload() ? $user->settings['image_url'] : NULL);
+    });
+  }
+
+  /**
+   * hook_get_user_image_url() is only called for users who may not upload their own picture.  It then overrides one
+   * which they uploaded earlier, and an administrator is not offered to remove it.
+   */
+  public function testPictureHookIsOnlyForUsersWithoutPermission(): void {
+    if (!function_exists('phpunitpicture_get_user_image_url')) {
+      eval('function phpunitpicture_get_user_image_url($cwid, $type = "student") { $GLOBALS["phpunit_picture_calls"][] = "$cwid $type"; return $GLOBALS["phpunit_picture_url"]; }');
+    }
+    $modules = $GLOBALS['fp_system_settings']['modules'];
+    $GLOBALS['fp_system_settings']['modules']['phpunitpicture'] = array('enabled' => 1);
+    unset($GLOBALS['hook_cache']);
+    $GLOBALS['phpunit_picture_url'] = 'https://example.com/school.jpg';
+    $rid = $this->addTestRole('phpunit picture', array('change_own_image'));
 
     try {
-      user_user_settings_form_submit(array(), $form_state);
-      $this->assertSame('America/Chicago', user_get_setting($uid, 'timezone', ''));
-      $this->assertSame('none', user_get_setting($uid, 'image_url', 'none'));
+      $this->withPictureFolder(function ($uid) use ($rid) {
+        user_user_settings_form_submit(array(), array('values' => $this->uploadValues($this->makePicture('jpeg', 50, 50))));
+        $load = function () use ($uid) {
+          unset($GLOBALS['fp_load_user'][$uid]);
+          $GLOBALS['phpunit_picture_calls'] = array();
+          return fp_load_user($uid);
+        };
 
-      $user->permissions[] = 'change_own_image';
-      user_user_settings_form_submit(array(), $form_state);
-      $this->assertSame('https://example.com/me.jpg', user_get_setting($uid, 'image_url', 'none'));
+        // Without the permission, the hook's picture is used, or none if the hook says so.
+        $account = $load();
+        $this->assertSame(array('PHPUNIT_PICTURE faculty'), $GLOBALS['phpunit_picture_calls']);
+        $this->assertSame('https://example.com/school.jpg', $account->settings['image_url']);
+        $form = user_get_image_form_elements($account, 'Remove');
+        $this->assertArrayHasKey('mark_current_image', $form);
+        $this->assertArrayNotHasKey('remove_image', $form);
+        $GLOBALS['phpunit_picture_url'] = FALSE;
+        $this->assertSame('', $load()->settings['image_url']);
+        $GLOBALS['phpunit_picture_url'] = 'https://example.com/school.jpg';
 
-      $user->settings['image_url'] = "x' onerror='alert(1)";
-      $html = fp_render_array(user_user_settings_form());
-      $this->assertStringContainsString("<img src='x&#039; onerror=&#039;alert(1)'>", $html);
-      $this->assertStringNotContainsString("' onerror='", $html);
+        // With the permission, the hook is not called.
+        db_query('INSERT INTO user_roles (uid, rid) VALUES (?, ?)', array($uid, $rid));
+        try {
+          $account = $load();
+          $this->assertSame(array(), $GLOBALS['phpunit_picture_calls']);
+          $this->assertStringContainsString("user-image/{$uid}_", $account->settings['image_url']);
+          $this->assertArrayHasKey('remove_image', user_get_image_form_elements($account, 'Remove'));
+        }
+        finally {
+          db_query('DELETE FROM user_roles WHERE uid = ?', array($uid));
+        }
+      });
     }
     finally {
-      db_query('DELETE FROM user_settings WHERE uid = ?', array($uid));
+      db_query('DELETE FROM role_permissions WHERE rid = ?', array($rid));
+      db_query('DELETE FROM roles WHERE rid = ?', array($rid));
+      $GLOBALS['fp_system_settings']['modules'] = $modules;
+      unset($GLOBALS['hook_cache'], $GLOBALS['phpunit_picture_url'], $GLOBALS['phpunit_picture_calls']);
     }
+  }
+
+  /**
+   * An administrator sees a user's picture on the edit page, and may remove it.
+   */
+  public function testAdministratorMayRemovePicture(): void {
+    $this->withPictureFolder(function ($uid, $folder) {
+      global $user;
+      user_user_settings_form_submit(array(), array('values' => $this->uploadValues($this->makePicture('jpeg', 50, 50))));
+      $this->assertCount(1, glob("$folder/*"));
+
+      $user = fp_load_user(1);
+      $_REQUEST['faculty_cwid'] = 'PHPUNIT_PICTURE';
+      $form = user_edit_user_form();
+      unset($_REQUEST['faculty_cwid']);
+      $this->assertStringContainsString("user-image/{$uid}_", $form['mark_current_image']['value']);
+      $this->assertSame('checkbox', $form['remove_image']['type']);
+
+      $values = array('uid' => $uid, 'faculty_cwid' => 'PHPUNIT_PICTURE', 'perform_action2' => '', 'email' => '', 'f_name' => 'Pat', 'l_name' => 'Test', 'is_disabled' => 0, 'college' => '', 'major_code_csv' => '', 'remove_image' => FALSE);
+      user_edit_user_form_submit(array(), array('values' => $values));
+      $this->assertCount(1, glob("$folder/*"));
+      $values['remove_image'] = TRUE;
+      user_edit_user_form_submit(array(), array('values' => $values));
+      $this->assertSame(array(), glob("$folder/*"));
+      $this->assertSame('', fp_load_user($uid)->settings['image_url']);
+    });
+  }
+
+  /**
+   * Pictures are only sent to users who are logged in.
+   */
+  public function testPicturesNeedALogin(): void {
+    global $user;
+    $item = user_menu()['user-image/%'];
+    $this->assertSame('user_can_view_image', $item['access_callback']);
+
+    $user = fp_load_user(0);
+    $this->assertFalse(user_can_view_image());
+    $user = (object) array('uid' => 918274, 'permissions' => array());
+    $this->assertTrue(user_can_view_image());
   }
 
   /**

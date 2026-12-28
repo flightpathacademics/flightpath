@@ -163,7 +163,7 @@ function smtp_mail($to, $subject, $msg, $bool_html = FALSE, $attachments = array
   $mail->Password   = variable_get('smtp_password', '');        // SMTP account password example
 
   // Content
-  //$mail->isHTML(true);                                  // Set email format to HTML
+  //$mail->isHTML(TRUE);                                  // Set email format to HTML
   //$mail->Subject = 'Here is the subject';
   //$mail->Body    = 'This is the HTML message body <b>in bold!</b>';
   //$mail->AltBody = 'This is the body in plain text for non-HTML mail clients';

@@ -15,10 +15,10 @@ function prereqs_install() {
   
   $q = "
           CREATE TABLE `prereqs_prereqs` (
-            `course_id` int(11) DEFAULT '0',
-            `prereq_data` longtext,
+            `course_id` int(11) DEFAULT '0' COMMENT 'The course (course_id in the courses table).',
+            `prereq_data` longtext COMMENT 'The prerequisites, as typed by an administrator.',
             KEY `course_id` (`course_id`)
-          );   
+          ) COMMENT='Prerequisites of each course.';   
           ";
   
   db_query($q);   

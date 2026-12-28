@@ -101,7 +101,7 @@ class DegreePlanTest extends FlightPathTestCase
     $degree_plan->required_course_id_array = [
       1001 => [
         101 => [
-          0 => true,
+          0 => TRUE,
         ],
       ],
     ];
@@ -109,12 +109,12 @@ class DegreePlanTest extends FlightPathTestCase
     $degree_plan->add_to_required_course_id_array([
       1001 => [
         202 => [
-          5001 => true,
+          5001 => TRUE,
         ],
       ],
       1002 => [
         101 => [
-          0 => true,
+          0 => TRUE,
         ],
       ],
     ]);
@@ -122,15 +122,15 @@ class DegreePlanTest extends FlightPathTestCase
     $this->assertSame([
       1001 => [
         101 => [
-          0 => true,
+          0 => TRUE,
         ],
         202 => [
-          5001 => true,
+          5001 => TRUE,
         ],
       ],
       1002 => [
         101 => [
-          0 => true,
+          0 => TRUE,
         ],
       ],
     ], $degree_plan->required_course_id_array);
@@ -225,7 +225,7 @@ class DegreePlanTest extends FlightPathTestCase
 
     $degree_plan->list_semesters->add($semester);
 
-    $degree_plan->calculate_progress_hours(false, ["m" => "Major"]);
+    $degree_plan->calculate_progress_hours(FALSE, ["m" => "Major"]);
 
     $this->assertTrue($degree_plan->bool_calculated_progess_hours);
     $this->assertSame(3.0, $degree_plan->gpa_calculations[0]["m"]["total_hours"]);
@@ -281,7 +281,7 @@ class DegreePlanTest extends FlightPathTestCase
     $degree_plan->track_title = "Cybersecurity";
 
     $this->assertSame("Computer Science", $degree_plan->get_title());
-    $this->assertSame("Computer Science with Cybersecurity", $degree_plan->get_title(true));
+    $this->assertSame("Computer Science with Cybersecurity", $degree_plan->get_title(TRUE));
   }
 
 
@@ -293,7 +293,7 @@ class DegreePlanTest extends FlightPathTestCase
     $degree_plan = new DegreePlan();
 
     $degree_plan->major_code = "COSC";
-    $degree_plan->is_combined_dynamic_degree_plan = false;
+    $degree_plan->is_combined_dynamic_degree_plan = FALSE;
 
     $this->assertSame("COSC", $degree_plan->get_major_code_csv());
   }
@@ -306,7 +306,7 @@ class DegreePlanTest extends FlightPathTestCase
   {
     $degree_plan = new DegreePlan();
 
-    $degree_plan->is_combined_dynamic_degree_plan = true;
+    $degree_plan->is_combined_dynamic_degree_plan = TRUE;
     $degree_plan->combined_degree_ids_array = [5450264, 742224];
 
     $this->assertSame("COSC,ENGL", $degree_plan->get_major_code_csv());
@@ -319,7 +319,7 @@ class DegreePlanTest extends FlightPathTestCase
   {
     $degree_plan = new DegreePlan();
 
-    $degree_plan->bool_loaded_descriptive_data = true;
+    $degree_plan->bool_loaded_descriptive_data = TRUE;
     $degree_plan->track_title = "";
 
     $this->assertFalse($degree_plan->get_track_title());
@@ -332,7 +332,7 @@ class DegreePlanTest extends FlightPathTestCase
   {
     $degree_plan = new DegreePlan();
 
-    $degree_plan->bool_loaded_descriptive_data = true;
+    $degree_plan->bool_loaded_descriptive_data = TRUE;
     $degree_plan->title = "Computer Science";
     $degree_plan->track_title = "";
     $degree_plan->degree_class = "";
@@ -350,14 +350,14 @@ class DegreePlanTest extends FlightPathTestCase
   {
     $degree_plan = new DegreePlan();
 
-    $degree_plan->bool_loaded_descriptive_data = true;
+    $degree_plan->bool_loaded_descriptive_data = TRUE;
     $degree_plan->title = "Computer Science";
     $degree_plan->track_title = "";
     $degree_plan->degree_class = "";
 
     $this->assertSame(
         "Computer Science",
-        $degree_plan->get_title2(false, false, false)
+        $degree_plan->get_title2(FALSE, FALSE, FALSE)
         );
   }
 
@@ -369,14 +369,14 @@ class DegreePlanTest extends FlightPathTestCase
   {
     $degree_plan = new DegreePlan();
 
-    $degree_plan->bool_loaded_descriptive_data = true;
+    $degree_plan->bool_loaded_descriptive_data = TRUE;
     $degree_plan->title = "Computer Science";
     $degree_plan->track_title = "Math Focus";
     $degree_plan->degree_class = "";
 
     $this->assertSame(
         "Computer ScienceMath Focus",
-        $degree_plan->get_title2(false, true, false)
+        $degree_plan->get_title2(FALSE, TRUE, FALSE)
         );
   }
 
@@ -387,14 +387,14 @@ class DegreePlanTest extends FlightPathTestCase
   {
     $degree_plan = new DegreePlan();
 
-    $degree_plan->bool_loaded_descriptive_data = true;
+    $degree_plan->bool_loaded_descriptive_data = TRUE;
     $degree_plan->title = "Computer Science";
     $degree_plan->track_title = "Math Focus";
     $degree_plan->degree_class = "";
 
     $this->assertSame(
         "<span class='deg-title'>Computer Science</span><span class='level-3-raquo'>&raquo;</span><span class='deg-track-title'>Math Focus</span>",
-        $degree_plan->get_title2(false, true, true)
+        $degree_plan->get_title2(FALSE, TRUE, TRUE)
         );
   }
 

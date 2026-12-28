@@ -8,19 +8,19 @@ function course_search_install() {
   
     $query = "
         CREATE TABLE `course_rotation_schedule` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `faculty_cwid` varchar(30) NOT NULL DEFAULT '',
-  `course_id` int(11) NOT NULL DEFAULT 0,
-  `term_code` varchar(20) NOT NULL DEFAULT '',
-  `entry_value` varchar(20) NOT NULL DEFAULT '',
-  `posted` int(10) unsigned NOT NULL DEFAULT 0,  
-  `capacity` int(11) DEFAULT NULL,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `faculty_cwid` varchar(30) NOT NULL DEFAULT '' COMMENT 'CWID of the user who saved the row.',
+  `course_id` int(11) NOT NULL DEFAULT 0 COMMENT 'The course (course_id in the courses table).',
+  `term_code` varchar(20) NOT NULL DEFAULT '' COMMENT 'Term the course is expected to be offered, such as 202140. NOTA means the course is not anticipated.',
+  `entry_value` varchar(20) NOT NULL DEFAULT '' COMMENT 'Subject and number of the course, such as ART~101.',
+  `posted` int(10) unsigned NOT NULL DEFAULT 0 COMMENT 'Unix timestamp of when the row was saved.',
+  `capacity` int(11) DEFAULT NULL COMMENT 'Number of seats, if known.',
   PRIMARY KEY (`id`),
   KEY `capacity` (`capacity`),
   KEY `course_id` (`course_id`),
   KEY `term_code` (`term_code`),
   KEY `posted` (`posted`)  
-); ";
+) COMMENT='The terms in which each course is expected to be offered.'; ";
   
     db_query($query);
   
@@ -29,15 +29,15 @@ function course_search_install() {
   
     $query = "
         CREATE TABLE `course_syllabi` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `course_id` int(11) NOT NULL DEFAULT 0,
-  `course_perm_id` varchar(20) NOT NULL DEFAULT '',
-  `filename` varchar(255) NOT NULL DEFAULT '',
-  `posted` int(10) unsigned NOT NULL DEFAULT 0,  
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `course_id` int(11) NOT NULL DEFAULT 0 COMMENT 'The course (course_id in the courses table).',
+  `course_perm_id` varchar(20) NOT NULL DEFAULT '' COMMENT 'Subject and number of the course when the file was uploaded, such as ART_101.',
+  `filename` varchar(255) NOT NULL DEFAULT '' COMMENT 'Name of the file, in custom/files/syllabi.',
+  `posted` int(10) unsigned NOT NULL DEFAULT 0 COMMENT 'Unix timestamp of the upload.',
   PRIMARY KEY (`id`),
   KEY `course_id` (`course_id`),
   KEY `perm` (`course_perm_id`)  
-);  ";
+) COMMENT='Syllabus files uploaded for courses.';  ";
           
     db_query($query);    
   

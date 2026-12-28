@@ -616,7 +616,7 @@ function advise_display_popup_change_track_non_dynamic_degree() {
 
   // From What If mode...
   if (@$GLOBALS["fp_advising"]["advising_what_if"] == "yes") {
-    $student_majors_array = @csv_to_array($_SESSION["what_if_major_code" . $student->student_cwid]);
+    $student_majors_array = csv_to_array($_SESSION["what_if_major_code" . $student->student_cwid] ?? '');
   }
   else {
     // Not in what if mode-- get the data from the normal student_majors table.
@@ -673,7 +673,7 @@ function advise_display_popup_change_track_non_dynamic_degree() {
   // which applies to all the tracks, and it should be displayed
   // at the top.
 
-  $bool_default_description = false;
+  $bool_default_description = FALSE;
   for ($t = 0; $t < count($tracks); $t++)
   {
     $temp = explode(" ~~ ", $tracks[$t]);
@@ -683,7 +683,7 @@ function advise_display_popup_change_track_non_dynamic_degree() {
 
     if (strstr($track_description, "DEFAULT:")) {
       // Yes!  We found a default message.
-      $bool_default_description = true;
+      $bool_default_description = TRUE;
       $track_description = filter_markup(trim(str_replace("DEFAULT:", "", $track_description)));
       $track_description = "<div style='padding-top: 10px;' class='tenpt'>$track_description</div>";
       $rtn = str_replace("<!--DEFAULT-->",$track_description, $rtn);
@@ -724,7 +724,7 @@ function advise_display_popup_change_track_non_dynamic_degree() {
     }
 
 
-    if ($bool_default_description == false)
+    if ($bool_default_description == FALSE)
     {
       $track_description = filter_markup(trim($temp[2]));
       if ($track_description != "")
@@ -820,7 +820,7 @@ function advise_display_popup_change_track() {
 
   // From What If mode...
   if (@$GLOBALS["fp_advising"]["advising_what_if"] == "yes") {
-    $student_majors_array = @csv_to_array($_SESSION["what_if_major_code" . $student->student_cwid]);
+    $student_majors_array = csv_to_array($_SESSION["what_if_major_code" . $student->student_cwid] ?? '');
   }
   else {
     // Not in what if mode-- get the data from the normal student_majors table.
@@ -880,7 +880,7 @@ function advise_display_popup_change_track() {
       // Check to see what we have in this degree's track_selection_config_array
       $min_tracks = @intval($t_degree_plan->track_selection_config_array[$machine_name]["min_tracks"]);
       $max_tracks = @intval($t_degree_plan->track_selection_config_array[$machine_name]["max_tracks"]);
-      $default_tracks = @trim($t_degree_plan->track_selection_config_array[$machine_name]["default_tracks"]);
+      $default_tracks = trim($t_degree_plan->track_selection_config_array[$machine_name]["default_tracks"] ?? '');
       $default_tracks_array = csv_to_array($default_tracks);
 
 
@@ -947,13 +947,13 @@ function advise_display_popup_change_track() {
       // If we find this, then this is the default description
       // which applies to all the tracks, and it should be displayed
       // at the top.
-      $bool_default_description = false;
+      $bool_default_description = FALSE;
       for ($t = 0; $t < count($tracks); $t++)
       {
         $temp = explode(" ~~ ", $tracks[$t]);
-        $track_code = fp_trim(@$temp[0]);
-        $track_title = fp_trim(@$temp[1]);
-        $track_description = fp_trim(@$temp[2]);
+        $track_code = trim($temp[0]);
+        $track_title = trim($temp[1] ?? '');
+        $track_description = trim($temp[2] ?? '');
 
         // if this track is NOT of the same classification as the current machine_code, we skip it.
         $track_machine_name = trim((string) @$temp[4]);
@@ -962,7 +962,7 @@ function advise_display_popup_change_track() {
 
         if (strstr($track_description, "DEFAULT:")) {
           // Yes!  We found a default message.
-          $bool_default_description = true;
+          $bool_default_description = TRUE;
           $track_description = filter_markup(trim(str_replace("DEFAULT:", "", $track_description)));
           $track_description = "<div style='padding-top: 10px;' class='tenpt advise-select-track-description'>$track_description</div>";
           $html = str_replace("<!--DEFAULT_$machine_name-->",$track_description, $rtn);
@@ -977,8 +977,8 @@ function advise_display_popup_change_track() {
       for ($t = 0; $t < count($tracks); $t++)
       {
         $temp = explode(" ~~ ", $tracks[$t]);
-        $track_code = fp_trim(@$temp[0]);
-        $track_title = fp_trim(@$temp[1]);
+        $track_code = trim($temp[0]);
+        $track_title = trim($temp[1] ?? '');
         $track_degree_id = intval(trim((string) @$temp[3]));
         $track_description = "";
 
@@ -1006,8 +1006,8 @@ function advise_display_popup_change_track() {
         }
 
 
-        if ($bool_default_description == false) {
-          $track_description = filter_markup(fp_trim(@$temp[2]));
+        if ($bool_default_description == FALSE) {
+          $track_description = filter_markup(trim($temp[2] ?? ''));
         }
 
         $temp_tc = $track_code;
@@ -1352,7 +1352,7 @@ function advise_display_popup_group_select() {
       $temp_course_list->reset_counter();
       while($temp_course_list->has_more()) {
         $temp_course = $temp_course_list->get_next();
-        $temp_course->bool_selected = true;
+        $temp_course->bool_selected = TRUE;
         //$temp_course->assigned_to_semester_num = $semester_num;
       }
     }
@@ -1367,7 +1367,7 @@ function advise_display_popup_group_select() {
     $tab_array[0]["title"] = "Description";
     $tab_array[0]["on_click"] = "popupDescribeSelected(\"$group_id\",\"$semester_num\",\"0\",\"\",\"req_by_degree_id=$req_by_degree_id&group_hours_remaining=$group_hours_remaining&blank_degree_id=$blank_degree_id\");";
     $tab_array[1]["title"] = "Select";
-    $tab_array[1]["active"] = true;
+    $tab_array[1]["active"] = TRUE;
 
     // If we are allowed to substitute....
     if (user_has_permission("can_substitute") && $group_id != DegreePlan::GROUP_ID_FOR_COURSES_ADDED && !$screen->bool_blank) {
@@ -1378,11 +1378,11 @@ function advise_display_popup_group_select() {
   }
 
   if ($perform_action2 == "describe_course") {
-    $rtn .= $screen->display_popup_course_description($course_id,null,$group, true);
+    $rtn .= $screen->display_popup_course_description($course_id,NULL,$group, TRUE);
     // Create the tabs for the page...
     $tab_array = array();
     $tab_array[0]["title"] = "Description";
-    $tab_array[0]["active"] = true;
+    $tab_array[0]["active"] = TRUE;
     $tab_array[1]["title"] = "Select";
     // This will be part of a URL.  Encoding it also makes it safe to use in Javascript.
     $subject = "";
@@ -1488,7 +1488,7 @@ function advise_display_popup_course_description() {
   // Create the tabs for the page...
   $tab_array = array();
   $tab_array[0]["title"] = "Description";
-  $tab_array[0]["active"] = true;
+  $tab_array[0]["active"] = TRUE;
 
   if (user_has_permission("can_substitute") && !$screen->bool_blank && intval($course->get_first_assigned_to_group_id()) != DegreePlan::GROUP_ID_FOR_COURSES_ADDED) {
     if ($course->get_bool_substitution() != TRUE && $course->grade == "") {
@@ -1884,7 +1884,7 @@ function advise_what_if_selection_form($bool_undergrad_only = TRUE) {
     "value" => $catalog_year,
   );
 
-  $bool_use_draft = FALSE;  // leave as false for now.  Because you can't select
+  $bool_use_draft = FALSE;  // leave as FALSE for now.  Because you can't select
                         // degree options, and if you click submit it really does
                         // save it.  Better to just use blank degrees.
 
@@ -1989,7 +1989,7 @@ function advise_what_if_selection_form($bool_undergrad_only = TRUE) {
 
           // Are there any special requirements or defaults for this degree_class selection?
           $tsca = $degree_plan->track_selection_config_array;
-          $default_tracks_array = @csv_to_array($tsca[$degree_class]["default_tracks"]);
+          $default_tracks_array = csv_to_array($tsca[$degree_class]["default_tracks"] ?? '');
 
           $min_tracks = @intval($tsca[$degree_class]["min_tracks"]);
           $max_tracks = @intval($tsca[$degree_class]["max_tracks"]);
@@ -2328,7 +2328,7 @@ function advise_init_advising_variables($bool_ignore_what_if_variables = FALSE) 
 
   $vars = array();
 
-  $student = null;
+  $student = NULL;
 
   // The current student's CWID is what we append to all session variables
   // dealing with the current student.  We do this so that we will
@@ -2568,7 +2568,7 @@ function advise_init_advising_variables($bool_ignore_what_if_variables = FALSE) 
   $_SESSION["advising_view$csid"] = $vars["advising_view"];
 
 
-  if ($bool_ignore_what_if_variables == true)
+  if ($bool_ignore_what_if_variables == TRUE)
   {
     $vars["advising_what_if"] = "";
     $vars["what_if_major_code"] = "";
@@ -2580,9 +2580,9 @@ function advise_init_advising_variables($bool_ignore_what_if_variables = FALSE) 
   // Are we in draft mode?
   if ($_SESSION["fp_draft_mode"] == "yes")
   {
-    $vars["bool_use_draft"] = true;
+    $vars["bool_use_draft"] = TRUE;
   } else {
-    $vars["bool_use_draft"] = false;
+    $vars["bool_use_draft"] = FALSE;
   }
 
 
@@ -2740,7 +2740,7 @@ function advise_init_screen() {
   // Insert our advising vars into the GLOBALS array for easy use later.
   //$GLOBALS["fp_advising"] = advise_load_advising_variables_from_db($current_student_cwid, $user->uid);
 
-  $bool_what_if = false;
+  $bool_what_if = FALSE;
 
   $csid = $current_student_cwid;
 
@@ -2749,16 +2749,16 @@ function advise_init_screen() {
   if (@$GLOBALS["fp_advising"]["advising_what_if"] == "yes") {
     $major_code = @$GLOBALS["fp_advising"]["what_if_major_code"];
     $track_code = @$GLOBALS["fp_advising"]["what_if_track_code"];
-    $bool_what_if = true;
+    $bool_what_if = TRUE;
     $cache = @$_SESSION["cache_what_if$csid"];
   }
 
-  $bool_draft = true;
+  $bool_draft = TRUE;
 
 
   if (@$GLOBALS["fp_advising"]["advising_load_active"] == "yes") {
     // If we are loading from Active, then rebuild the cache as well.
-    $bool_draft = false;
+    $bool_draft = FALSE;
     @$GLOBALS["fp_advising"]["load_from_cache"] = "no";
   }
 
@@ -2771,7 +2771,7 @@ function advise_init_screen() {
 
 
   // Attempt to load the course inventory cache...
-  if (isset($_SESSION["fp_cache_course_inventory"]) && fp_trim($_SESSION["fp_cache_course_inventory"]) != '') {
+  if (isset($_SESSION["fp_cache_course_inventory"]) && trim($_SESSION["fp_cache_course_inventory"]) != '') {
     if ($course_inventory = unserialize($_SESSION["fp_cache_course_inventory"])) {
       $GLOBALS["fp_course_inventory"] = $course_inventory;
       // What we have in memory is now the complete inventory (see system_save_course_inventory_to_session()).
@@ -2816,7 +2816,7 @@ function advise_init_screen() {
     }
 
     // Save, then reload the student.
-    $adv_id_array = $fp->save_advising_session_from_post(0,true);
+    $adv_id_array = $fp->save_advising_session_from_post(0,TRUE);
 
     $bool_draft = TRUE;  // load draft, since we just saved it (and changed something)
 
@@ -2830,7 +2830,7 @@ function advise_init_screen() {
     }
 
     // Save, then go to the history screen.
-    $adv_id_array = $fp->save_advising_session_from_post(0,false);
+    $adv_id_array = $fp->save_advising_session_from_post(0,FALSE);
 
     // Use an fp_goto command here to go to the History screen
     // Send the adv_id_array (term_code => advising_session_id) along as JSON.  (Never serialize() it: the
@@ -2862,7 +2862,7 @@ function advise_init_screen() {
 
 
 
-  if ($bool_what_if == true && @$GLOBALS["fp_advising"]["what_if_major_code"] == "")  {
+  if ($bool_what_if == TRUE && @$GLOBALS["fp_advising"]["what_if_major_code"] == "")  {
     // In other words, we are on the WhatIf tab, but we have not
     // selected a major.  So, just exit out.  We will give the user
     // a display_screen later.
@@ -2921,7 +2921,7 @@ function advise_init_screen() {
 
 
   if (@$GLOBALS["fp_advising"]["save_to_cache"] != "no" && $window_mode != "popup") {
-    if ($bool_what_if == false) {
+    if ($bool_what_if == FALSE) {
       // NOT in whatIf mode.  Normal.
 
       $_SESSION["cache_fp$csid"] = serialize($fp);

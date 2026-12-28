@@ -166,7 +166,7 @@ class AdvisingScreenTest extends FlightPathTestCase
   {
     $fp = $this->buildAdvisingFlightPath();
 
-    $course = $fp->student->list_courses_taken->find_specific_course(264383, 201040, false, true, null, 5450264);
+    $course = $fp->student->list_courses_taken->find_specific_course(264383, 201040, FALSE, TRUE, NULL, 5450264);
 
     $this->assertNotFalse($course);
     $this->assertNull($course->get_has_been_displayed(5450264));
@@ -408,7 +408,7 @@ class AdvisingScreenTest extends FlightPathTestCase
    */
   public function testJsSettingsCodeEncodesNamesAndValues()
   {
-    $screen = new AdvisingScreen("", null, "not_advising");
+    $screen = new AdvisingScreen("", NULL, "not_advising");
     $attack = "x'\"\\;</script><script>alert(1)</script><!-- &\n";
 
     $code = $screen->get_js_settings_code([
@@ -464,7 +464,7 @@ class AdvisingScreenTest extends FlightPathTestCase
       $_REQUEST = ["q" => "login"];
       fp_add_js(["currentStudentCwid" => $attack], "setting");
 
-      $screen = new AdvisingScreen("", null, "not_advising");
+      $screen = new AdvisingScreen("", NULL, "not_advising");
       $screen->page_scroll_top = "0);alert(2);(0";
 
       ob_start();
@@ -502,7 +502,7 @@ class AdvisingScreenTest extends FlightPathTestCase
 
     try {
       $current_student_cwid = "999999999";
-      $screen = new AdvisingScreen("", null, "not_advising");
+      $screen = new AdvisingScreen("", NULL, "not_advising");
       $screen->student = new Student("999999999");
 
       $html = $screen->draw_popup_group_subject_select([], $attack, $attack, $attack, $attack);

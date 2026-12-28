@@ -553,7 +553,7 @@ class AdviseTest extends FlightPathTestCase {
   }
 
   /**
-   * Confirms an unknown token returns false rather than an empty collection,
+   * Confirms an unknown token returns FALSE rather than an empty collection,
    * preserving the helper's documented missing-session contract.
    */
   public function testSessionsForUnknownTokenReturnFalse(): void {
@@ -1281,7 +1281,7 @@ class AdviseTest extends FlightPathTestCase {
   }
 
   /**
-   * Confirms direct lookup of an unknown advising-session ID returns false,
+   * Confirms direct lookup of an unknown advising-session ID returns FALSE,
    * allowing callers to distinguish a missing record from an empty session.
    */
   public function testSessionLookupReturnsFalseForUnknownId(): void {

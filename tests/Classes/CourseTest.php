@@ -19,7 +19,7 @@ class CourseTest extends FlightPathTestCase
     $this->assertSame(-1, $course->advised_hours); // no advising hours have been assigned
     $this->assertNull($course->bool_transfer); // transfer state is unset until explicitly assigned
     $this->assertFalse($course->bool_added_course); // course was not manually added
-    $this->assertNull($course->bool_ghost_hour); // should be unset (null) until explicitly assigned
+    $this->assertNull($course->bool_ghost_hour); // should be unset (NULL) until explicitly assigned
 
     $this->assertIsArray($course->assigned_to_group_ids_array); // group assignments are stored in an array
     $this->assertIsArray($course->assigned_to_degree_ids_array); // degree assignments are stored in an array
@@ -31,7 +31,7 @@ class CourseTest extends FlightPathTestCase
    */
   public function testBlankCourseStopsInitialization()
   {
-    $course = new Course("", false, null, true);
+    $course = new Course("", FALSE, NULL, TRUE);
 
     $this->assertSame(0, $course->course_id); // blank Course retains the default course_id
     $this->assertSame(0, $course->random_id); // blank Course does not receive a random ID
@@ -43,7 +43,7 @@ class CourseTest extends FlightPathTestCase
    */
   public function testCourseLoadsFromDatabase()
   {
-    $course = new Course(181405, false, null, false, 2020);
+    $course = new Course(181405, FALSE, NULL, FALSE, 2020);
 
     $this->assertSame(181405, (int) $course->course_id); // requested course ID should be loaded
     $this->assertSame("FINA", $course->subject_id); // subject should come from the database
@@ -89,12 +89,12 @@ class CourseTest extends FlightPathTestCase
   {
     $course = new Course();
 
-    $course->set_bool_substitution(101, true); // mark the course as a substitution for degree 101
-    $course->set_bool_substitution(202, false); // explicitly disable substitution for degree 202
+    $course->set_bool_substitution(101, TRUE); // mark the course as a substitution for degree 101
+    $course->set_bool_substitution(202, FALSE); // explicitly disable substitution for degree 202
 
-    $this->assertTrue($course->get_bool_substitution(101)); // degree 101 should return true
-    $this->assertFalse($course->get_bool_substitution(202)); // degree 202 should return false
-    $this->assertTrue($course->get_bool_substitution(-1)); // no specific degree should find the existing true value
+    $this->assertTrue($course->get_bool_substitution(101)); // degree 101 should return TRUE
+    $this->assertFalse($course->get_bool_substitution(202)); // degree 202 should return FALSE
+    $this->assertTrue($course->get_bool_substitution(-1)); // no specific degree should find the existing TRUE value
   }
 
   /**
@@ -104,11 +104,11 @@ class CourseTest extends FlightPathTestCase
   {
     $course = new Course();
 
-    $course->set_bool_exclude_repeat(101, true); // mark the course as excluded from repeats for degree 101
+    $course->set_bool_exclude_repeat(101, TRUE); // mark the course as excluded from repeats for degree 101
 
-    $this->assertTrue($course->get_bool_exclude_repeat(101)); // degree 101 should return true
+    $this->assertTrue($course->get_bool_exclude_repeat(101)); // degree 101 should return TRUE
     $this->assertNull($course->get_bool_exclude_repeat(202)); // non-existent degree ID has no stored value
-    $this->assertTrue($course->get_bool_exclude_repeat(-1)); // no specific degree should find the existing true value
+    $this->assertTrue($course->get_bool_exclude_repeat(-1)); // no specific degree should find the existing TRUE value
   }
 
   /**
@@ -134,7 +134,7 @@ class CourseTest extends FlightPathTestCase
   public function testDataStringRoundTripPreservesCourseState()
   {
     // Load a real course from the test database.
-    $course = new Course(181405, false, null, false, 2020);
+    $course = new Course(181405, FALSE, NULL, FALSE, 2020);
 
     $this->assertSame("FINA", $course->subject_id); // confirm the expected test course was loaded
     $this->assertSame("2003", $course->course_num); // confirm the expected course number was loaded
@@ -142,22 +142,22 @@ class CourseTest extends FlightPathTestCase
 
     // Add state that is stored by Course's serialization format.
     $course->assigned_to_semester_num = 2;
-    $course->bool_advised_to_take = true;
+    $course->bool_advised_to_take = TRUE;
     $course->specified_repeats = 2;
-    $course->bool_specified_repeat = true;
+    $course->bool_specified_repeat = TRUE;
     $course->grade = "A+";
     $course->set_hours_awarded(101, 3);
     $course->term_code = 202610;
     $course->advised_hours = 3;
-    $course->bool_added_course = true;
+    $course->bool_added_course = TRUE;
     $course->db_advised_courses_id = 555;
     $course->min_hours = 3;
     $course->max_hours = 4;
-    $course->set_bool_substitution(101, true);
-    $course->set_bool_substitution_new_from_split(101, true);
-    $course->set_bool_substitution_split(101, false);
+    $course->set_bool_substitution(101, TRUE);
+    $course->set_bool_substitution_new_from_split(101, TRUE);
+    $course->set_bool_substitution_split(101, FALSE);
     $course->display_status = "fulfilled";
-    $course->bool_ghost_hour = true;
+    $course->bool_ghost_hour = TRUE;
     $course->req_by_degree_id = 101;
     $course->disp_for_group_id = "GROUP1";
     $course->school_id = 7;
@@ -211,11 +211,11 @@ class CourseTest extends FlightPathTestCase
    */
   public function testForcedCatalogYearIsBoundAsQueryValue()
   {
-    $course = new Course("", false, null, true);
+    $course = new Course("", FALSE, NULL, TRUE);
     $course->course_id = 181405;
     $course->catalog_year = "2030' OR '1'='1";
 
-    $course->load_descriptive_data(false, true, false, true, true);
+    $course->load_descriptive_data(FALSE, TRUE, FALSE, TRUE, TRUE);
 
     $this->assertSame('', $course->subject_id); // no course row should have been found
     $this->assertSame('', $course->course_num); // no course row should have been found
@@ -227,11 +227,11 @@ class CourseTest extends FlightPathTestCase
    */
   public function testForcedCatalogYearStillLoadsMatchingCourse()
   {
-    $course = new Course("", false, null, true);
+    $course = new Course("", FALSE, NULL, TRUE);
     $course->course_id = 181405;
     $course->catalog_year = 2020;
 
-    $course->load_descriptive_data(false, true, false, true, true);
+    $course->load_descriptive_data(FALSE, TRUE, FALSE, TRUE, TRUE);
 
     $this->assertSame("Principles of Real Estate", $course->title);
     $this->assertSame("FINA", $course->subject_id);

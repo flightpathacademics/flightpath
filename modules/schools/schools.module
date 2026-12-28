@@ -53,7 +53,7 @@ function __schools_add_school_id_to_fp5_tables() {
     // Does this table already have school_id field?
     $res = db_query("show columns from `$table` WHERE `Field` = 'school_id'");
     $cur = db_fetch_array($res);
-    $test = @trim($cur['Field']);
+    $test = trim($cur['Field'] ?? '');
     if ($test == 'school_id') continue;
 
     // Otherwise, we need to add the column to the table, and a key!
@@ -505,7 +505,7 @@ function schools_check_access($op, $entity_code, $catalog_year) {
   if ($op == 'edit-course') {
     $entity_type = "course";
     // Clean this the same way as admin_edit_course_form(), so we check the course which will be edited.
-    $course_id = fp_clean_id(fp_trim($_REQUEST['course_id'] ?? ''));
+    $course_id = fp_clean_id(trim($_REQUEST['course_id'] ?? ''));
 
     if ($course_id == 'new') return TRUE;
     $school_id = intval(db_result(db_query("SELECT school_id FROM draft_courses WHERE course_id = ?", $course_id)));
@@ -537,7 +537,7 @@ function schools_check_access($op, $entity_code, $catalog_year) {
  * Return a list of schools in an array, for use in the "options" of
  * a select list in the Form API.
  *
- * If $bool_check_perm is true, then we will check permissions before adding it to the array.
+ * If $bool_check_perm is TRUE, then we will check permissions before adding it to the array.
  */
 function schools_get_schools_for_fapi($bool_include_default = TRUE, $bool_check_perm = FALSE, $check_perm_type = "degree", $bool_include_school_code = FALSE) {
 

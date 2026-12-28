@@ -185,10 +185,10 @@ function blank_degrees_display_blank_degree() {
 
   // Are we in draft mode?
   if ($_SESSION["fp_draft_mode"] == "yes") {
-    $GLOBALS["fp_advising"]["bool_use_draft"] = true;
+    $GLOBALS["fp_advising"]["bool_use_draft"] = TRUE;
   }
   else {
-    $GLOBALS["fp_advising"]["bool_use_draft"] = false;
+    $GLOBALS["fp_advising"]["bool_use_draft"] = FALSE;
   }
 
   fp_add_css(fp_get_module_path("advise") . "/css/advise.css");
@@ -274,8 +274,8 @@ function blank_degrees_display_blank_degree() {
                 " . t("This degree may be linked to directly using the following URLs:") . "
                 <ul>
                   <li>Internal ID for $blank_catalog_year: <a href='" . $GLOBALS["fp_system_settings"]["base_url"] . "/" . fp_url("blank-degrees/display", "blank_degree_id=$blank_degree_id&blank_catalog_year=$blank_catalog_year&school_id=$school_id", FALSE) . "'>Link</a></li>
-                  <li>Major-code " . fp_no_html_xss($blank_major_code) . " for $blank_catalog_year: <a href='" . $GLOBALS["fp_system_settings"]["base_url"] . "/" . fp_url("blank-degrees/display", "blank_degree_id=major_code_" . rawurlencode($blank_major_code) . "&blank_catalog_year=$blank_catalog_year&school_id=$school_id", FALSE) . "'>Link</a></li>
-                  <li>Major-code " . fp_no_html_xss($blank_major_code) . " always <b>current</b> catalog: <a href='" . $GLOBALS["fp_system_settings"]["base_url"] . "/" . fp_url("blank-degrees/display", "blank_degree_id=major_code_" . rawurlencode($blank_major_code) . "&blank_catalog_year=current&school_id=$school_id", FALSE) . "'>Link</a></li>
+                  <li>Major-code " . fp_no_html_xss($blank_major_code) . " for $blank_catalog_year: <a href='" . $GLOBALS["fp_system_settings"]["base_url"] . "/" . fp_url("blank-degrees/display", "blank_degree_id=major_code_" . rawurlencode($blank_major_code ?? '') . "&blank_catalog_year=$blank_catalog_year&school_id=$school_id", FALSE) . "'>Link</a></li>
+                  <li>Major-code " . fp_no_html_xss($blank_major_code) . " always <b>current</b> catalog: <a href='" . $GLOBALS["fp_system_settings"]["base_url"] . "/" . fp_url("blank-degrees/display", "blank_degree_id=major_code_" . rawurlencode($blank_major_code ?? '') . "&blank_catalog_year=current&school_id=$school_id", FALSE) . "'>Link</a></li>
                 </ul>
               </div>
              ", t("View URL Options"), TRUE, 'view-url-options-fs'),
@@ -367,10 +367,10 @@ function blank_degrees_select_degree_form($bool_show_change_catalog_year = TRUE)
 
   // Are we in draft mode?
   if ($_SESSION["fp_draft_mode"] == "yes") {
-    $GLOBALS["fp_advising"]["bool_use_draft"] = true;
+    $GLOBALS["fp_advising"]["bool_use_draft"] = TRUE;
   }
   else {
-    $GLOBALS["fp_advising"]["bool_use_draft"] = false;
+    $GLOBALS["fp_advising"]["bool_use_draft"] = FALSE;
   }
 
 

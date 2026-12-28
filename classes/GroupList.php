@@ -26,18 +26,18 @@ class GroupList extends ObjList
 
 	function contains_group_requirement_id($group_requirement_id)
 	{
-		// Returns true if any of the lists of courses in these groups
+		// Returns TRUE if any of the lists of courses in these groups
 		// contain the group requirement ID.
 		for ($t = 0; $t < count($this->array_list); $t++)
 		{
 			$group = $this->array_list[$t];
 			if ($group->list_courses->contains_group_requirement_id($group_requirement_id))
 			{
-				return true;
+				return TRUE;
 			}
 		}
 
-		return false;
+		return FALSE;
 
 	}
 
@@ -177,7 +177,7 @@ class GroupList extends ObjList
 	function get_advised_courses_list()
 	{
 		// Return a courseList object of courses in THIS
-		// group which have boolAdvisedToTake == true.
+		// group which have boolAdvisedToTake == TRUE.
 		$rtn_list = new CourseList();
 		for ($t = 0; $t < count($this->array_list); $t++)
 		{
@@ -426,7 +426,7 @@ class GroupList extends ObjList
    * grades, best-first.  Ex:  A, B, C, D, F
    *
    * We will use the student's best grade for a course, rather
-   * than the actual course's grade.  Generally, this can be left as set to null.   This is only for when we are
+   * than the actual course's grade.  Generally, this can be left as set to NULL.   This is only for when we are
    * trying to organize a list of courses into the grade order, based on what a student has taken.  For example, if we want
    * to order a Group's list of courses based on what the student has taken and the grades they made.
    *
@@ -496,7 +496,7 @@ class GroupList extends ObjList
 
 
 
-	function sort_alphabetical_order($bool_reverse_order = false)
+	function sort_alphabetical_order($bool_reverse_order = FALSE)
 	{
 
 		$tarray = array();
@@ -511,7 +511,7 @@ class GroupList extends ObjList
 			array_push($tarray,$str);
 		}
 
-		if ($bool_reverse_order == true)
+		if ($bool_reverse_order == TRUE)
 		{
 			rsort($tarray);
 		} else {

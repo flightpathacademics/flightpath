@@ -91,7 +91,7 @@ class GroupTest extends FlightPathTestCase
     $second->group_id = "12345_202";
 
     $this->assertFalse($first->equals($second));
-    $this->assertTrue($first->equals($second, true));
+    $this->assertTrue($first->equals($second, TRUE));
   }
 
   /**
@@ -252,9 +252,9 @@ class GroupTest extends FlightPathTestCase
 
     $this->assertSame(
         [
-          1001 => true,
-          1002 => true,
-          1003 => true,
+          1001 => TRUE,
+          1002 => TRUE,
+          1003 => TRUE,
         ],
         $result
         );
@@ -278,7 +278,7 @@ class GroupTest extends FlightPathTestCase
 
     $result = $group->get_course_id_array();
 
-    $this->assertSame([1001 => true], $result);
+    $this->assertSame([1001 => TRUE], $result);
   }
 
   /**
@@ -291,7 +291,7 @@ class GroupTest extends FlightPathTestCase
     $group->hours_required = 9;
 
     $course = new Course();
-    $course->bool_advised_to_take = true;
+    $course->bool_advised_to_take = TRUE;
     $course->min_hours = 3;
     $course->max_hours = 3;
 

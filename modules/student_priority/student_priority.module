@@ -263,14 +263,14 @@ function student_priority_get_academic_priority_value($student_cwid, $recalculat
  * Run all of the calculations for a student, and return back the results
  * in a formatted array.
  *
- * If bool_save_to_student is true, then we will write the results to the student_priority.
+ * If bool_save_to_student is TRUE, then we will write the results to the student_priority.
  *
  */
 function student_priority_get_calculations_for_student($student_cwid, $bool_save_to_student = FALSE) {
 
   global $current_student_cwid, $user, $student;
 
-  if (!isset($student) || $student == null || !is_object($student)) {
+  if (!isset($student) || $student == NULL || !is_object($student)) {
     $student = new Student($current_student_cwid);
   }
 

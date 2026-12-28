@@ -18,16 +18,16 @@ function content_install() {
   // Create our tables 
   $query = "    
        CREATE TABLE `content` (
-  `cid` int unsigned NOT NULL AUTO_INCREMENT,
-  `vid` int unsigned NOT NULL DEFAULT '0',
-  `uid` int NOT NULL DEFAULT '0',
-  `type` varchar(255) NOT NULL DEFAULT '',
-  `title` varchar(1000) NOT NULL DEFAULT '',
-  `posted` int unsigned NOT NULL DEFAULT '0',
-  `updated` int unsigned NOT NULL DEFAULT '0',
-  `published` tinyint DEFAULT NULL,
-  `delete_flag` tinyint DEFAULT '0',
-  `log` longtext DEFAULT NULL,
+  `cid` int unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique content ID.',
+  `vid` int unsigned NOT NULL DEFAULT '0' COMMENT 'Current version (content_versions table).',
+  `uid` int NOT NULL DEFAULT '0' COMMENT 'User who created the content (users table).',
+  `type` varchar(255) NOT NULL DEFAULT '' COMMENT 'Machine name of the content type, such as alert.',
+  `title` varchar(1000) NOT NULL DEFAULT '' COMMENT 'Title of the content.',
+  `posted` int unsigned NOT NULL DEFAULT '0' COMMENT 'Unix timestamp of when the content was created.',
+  `updated` int unsigned NOT NULL DEFAULT '0' COMMENT 'Unix timestamp of the last change.',
+  `published` tinyint DEFAULT NULL COMMENT '1 if the content is published, else 0.',
+  `delete_flag` tinyint DEFAULT '0' COMMENT '1 if marked as deleted, else 0.',
+  `log` longtext DEFAULT NULL COMMENT 'Optional text about the last change, set by code.',
   PRIMARY KEY (`cid`),
   KEY `posted` (`posted`),
   KEY `updated` (`updated`),
@@ -35,20 +35,20 @@ function content_install() {
   KEY `type` (`type`),
   KEY `vid` (`vid`),
   KEY `delete_flag` (`delete_flag`)
-);";
+) COMMENT='Every piece of content, such as alerts and appointments. The fields of each type are in a table named content__TYPE.';";
   
   db_query($query);
 
 
   $query = "    
        CREATE TABLE `content_versions` (
-  `vid` int unsigned NOT NULL AUTO_INCREMENT,
-  `cid` int unsigned NOT NULL,
-  `uid` int NOT NULL DEFAULT '0',  
+  `vid` int unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique version ID.',
+  `cid` int unsigned NOT NULL COMMENT 'Content ID (content table).',
+  `uid` int NOT NULL DEFAULT '0' COMMENT 'User the version belongs to (users table).',
   PRIMARY KEY (`vid`) ,
   KEY `cid` (`cid`),
   KEY `uid` (`uid`)
-);";
+) COMMENT='Every saved version of each piece of content.';";
   
   db_query($query);
 
@@ -57,24 +57,24 @@ function content_install() {
   
   $query = "    
   CREATE TABLE `content_last_access` (
-   `cid` int unsigned NOT NULL,
-   `uid` int NOT NULL,
-   `last_access` int unsigned DEFAULT NULL,
+   `cid` int unsigned NOT NULL COMMENT 'Content ID (content table).',
+   `uid` int NOT NULL COMMENT 'User who viewed the content (users table).',
+   `last_access` int unsigned DEFAULT NULL COMMENT 'Unix timestamp of the last view.',
   PRIMARY KEY (`cid`,`uid`)
-);";
+) COMMENT='When each user last viewed a piece of content. Used to find what a user has not read.';";
   
   db_query($query);
 
   $query = "    
 CREATE TABLE `content_files` (
-  `fid` int unsigned NOT NULL AUTO_INCREMENT,
-  `cid` int unsigned DEFAULT 0,
-  `original_filename` varchar(255) DEFAULT NULL,
-  `filename` varchar(255) DEFAULT NULL,
-  `mimetype` varchar(255)  DEFAULT NULL,
-  `is_encrypted` tinyint(4) DEFAULT 0,
-  `posted` int unsigned DEFAULT NULL,
-  `attributes` tinyint(4) unsigned DEFAULT 0,
+  `fid` int unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique file ID.',
+  `cid` int unsigned DEFAULT 0 COMMENT 'Content the file belongs to (content table). 0 if none.',
+  `original_filename` varchar(255) DEFAULT NULL COMMENT 'Name of the file when it was uploaded.',
+  `filename` varchar(255) DEFAULT NULL COMMENT 'Name of the file on the server.',
+  `mimetype` varchar(255)  DEFAULT NULL COMMENT 'Type of file, such as application/pdf.',
+  `is_encrypted` tinyint(4) DEFAULT 0 COMMENT '1 if the file is encrypted on the server, else 0.',
+  `posted` int unsigned DEFAULT NULL COMMENT 'Unix timestamp of the upload.',
+  `attributes` tinyint(4) unsigned DEFAULT 0 COMMENT '0 for a private file, or 1 for a public file, which anyone with its address may download.',
   PRIMARY KEY (`fid`),
   KEY `original_filename` (`original_filename`),
   KEY `filename` (`filename`),
@@ -83,7 +83,7 @@ CREATE TABLE `content_files` (
   KEY `is_encrypted` (`is_encrypted`),
   KEY `attributes` (`attributes`),
   KEY `posted` (`posted`) 
-);";
+) COMMENT='Files uploaded with content, or as public files.';";
    
   db_query($query);
   
@@ -91,13 +91,13 @@ CREATE TABLE `content_files` (
   
   $query = "
 CREATE TABLE `content__page` (
-  `cid` int(10) unsigned NOT NULL,
-  `vid` int(10) unsigned NOT NULL,
-  `field__body` text DEFAULT NULL,  
+  `cid` int(10) unsigned NOT NULL COMMENT 'Content ID (content table).',
+  `vid` int(10) unsigned NOT NULL COMMENT 'Version ID (content_versions table). Every edit saves a new row.',
+  `field__body` text DEFAULT NULL COMMENT 'Text of the page.',
   PRIMARY KEY (`vid`),
   KEY `cid` (`cid`),
   KEY `field__body` (`field__body`(768))  
-  );  
+  ) COMMENT='Fields of the page content type: simple web pages.';  
   ";
   
   db_query($query);

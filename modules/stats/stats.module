@@ -477,7 +477,7 @@ function stats_draw_catalog_year_pulldown($selected = "", $display_submit = FALS
   }
 
   $rtn .= "                </select> </td>";
-  if ($display_submit == true)
+  if ($display_submit == TRUE)
   {
     $rtn .= "<td valign='middle'><input type='submit' value='" . t("Select") . "'></td>";
   }
@@ -566,14 +566,14 @@ function stats_report_course_use_summary() {
                         order by `id`", $course_id);
       while ($cur = db_fetch_array($res)) {
         $group_id = $cur["group_id"];
-        $group = new Group($group_id, $db, -1, false, $use_draft);
+        $group = new Group($group_id, $db, -1, FALSE, $use_draft);
         if (!$group->title) {
           // This is possibly a child group.  Look for its parent.
           $res2 = db_query("SELECT * FROM {$draft}group_requirements WHERE child_group_id = ?", $group_id);
           $cur2 = db_fetch_array($res2);
           if ($cur2["group_id"] != "") {
             $group_id = $cur2["group_id"];
-            $group = new Group($group_id, $db, -1, false, $use_draft);
+            $group = new Group($group_id, $db, -1, FALSE, $use_draft);
           }
         }
         $rtn .= "<tr>
@@ -749,7 +749,7 @@ function stats_draw_majors_pulldown($smajor = "", $display_submit = FALSE, $bool
 
 
   $rtn .= "                </select> </td>";
-  if ($display_submit == true)
+  if ($display_submit == TRUE)
   {
     $rtn .= "<td valign='middle'><input type='submit' value='" . t("Select") . "'></td>";
   }
@@ -987,10 +987,10 @@ function stats_report_flightpath_use_summary() {
   // Okay, now we get our various counts....
 
   // Logins...
-  $u_student = stats_get_log_count("display_dashboard","",true,$start_date,$end_date,true);
-  $t_student = stats_get_log_count("display_dashboard","",false,$start_date,$end_date,true);
-  $u_staff = stats_get_log_count("display_dashboard","",true,$start_date,$end_date,false);
-  $t_staff = stats_get_log_count("display_dashboard","",false,$start_date,$end_date,false);
+  $u_student = stats_get_log_count("display_dashboard","",TRUE,$start_date,$end_date,TRUE);
+  $t_student = stats_get_log_count("display_dashboard","",FALSE,$start_date,$end_date,TRUE);
+  $u_staff = stats_get_log_count("display_dashboard","",TRUE,$start_date,$end_date,FALSE);
+  $t_staff = stats_get_log_count("display_dashboard","",FALSE,$start_date,$end_date,FALSE);
   $rtn .= "<b>System Logins / Access</b>
       <blockquote>
         Unique student logins: $u_student<br>
@@ -1003,8 +1003,8 @@ function stats_report_flightpath_use_summary() {
 
   // Advisings...
   /*  // This legacy code is not accurate.  Going to use the "advisor use report" to get this data". - RP 11/30/2023
-  $regular_advisings = stats_get_log_count("save_adv_active","",false,$start_date,$end_date,false);
-  $wi_advisings = stats_get_log_count("save_adv_active_whatif","",false,$start_date,$end_date,false);
+  $regular_advisings = stats_get_log_count("save_adv_active","",FALSE,$start_date,$end_date,FALSE);
+  $wi_advisings = stats_get_log_count("save_adv_active_whatif","",FALSE,$start_date,$end_date,FALSE);
   $total_advisings = $regular_advisings + $wi_advisings;
   $rtn .= "<b>Advisings</b>
       <blockquote>
@@ -1036,8 +1036,8 @@ function stats_report_flightpath_use_summary() {
 
 
   // Comments...
-  $total = stats_get_log_count("save_comment","",false,$start_date,$end_date,false);
-  $unique = stats_get_log_count("save_comment","",true,$start_date,$end_date,false);
+  $total = stats_get_log_count("save_comment","",FALSE,$start_date,$end_date,FALSE);
+  $unique = stats_get_log_count("save_comment","",TRUE,$start_date,$end_date,FALSE);
   $rtn .= "<b>Comments</b>
       <blockquote>
         Total comments saved: $total <br>
@@ -1047,11 +1047,11 @@ function stats_report_flightpath_use_summary() {
       ";
 
   // Course search...
-  $u_student = stats_get_log_count("course_search","",true,$start_date,$end_date,true);
-  $t_student = stats_get_log_count("course_search","",false,$start_date,$end_date,true);
+  $u_student = stats_get_log_count("course_search","",TRUE,$start_date,$end_date,TRUE);
+  $t_student = stats_get_log_count("course_search","",FALSE,$start_date,$end_date,TRUE);
 
-  $u_staff = stats_get_log_count("course_search","",true,$start_date,$end_date,false);
-  $t_staff = stats_get_log_count("course_search","",false,$start_date,$end_date,false);
+  $u_staff = stats_get_log_count("course_search","",TRUE,$start_date,$end_date,FALSE);
+  $t_staff = stats_get_log_count("course_search","",FALSE,$start_date,$end_date,FALSE);
   $rtn .= "<b>Course Search</b>
       <blockquote>
         Unique student users: $u_student    <br>
@@ -1064,10 +1064,10 @@ function stats_report_flightpath_use_summary() {
 
 
   // Degree search...
-  $u_student = stats_get_log_count("blank_degrees","",true,$start_date,$end_date,true);
-  $t_student = stats_get_log_count("blank_degrees","",false,$start_date,$end_date,true);
-  $u_staff = stats_get_log_count("blank_degrees","",true,$start_date,$end_date,false);
-  $t_staff = stats_get_log_count("blank_degrees","",false,$start_date,$end_date,false);
+  $u_student = stats_get_log_count("blank_degrees","",TRUE,$start_date,$end_date,TRUE);
+  $t_student = stats_get_log_count("blank_degrees","",FALSE,$start_date,$end_date,TRUE);
+  $u_staff = stats_get_log_count("blank_degrees","",TRUE,$start_date,$end_date,FALSE);
+  $t_staff = stats_get_log_count("blank_degrees","",FALSE,$start_date,$end_date,FALSE);
   $rtn .= "<b>Degree Search (blank degrees)</b>
       <blockquote>
         Unique student users: $u_student <br>
@@ -1080,16 +1080,16 @@ function stats_report_flightpath_use_summary() {
 
 
   // View preferences
-  $t_student_y = stats_get_log_count("view_by_year","",false,$start_date,$end_date,true);
-  $u_student_y = stats_get_log_count("view_by_year","",true,$start_date,$end_date,true);
+  $t_student_y = stats_get_log_count("view_by_year","",FALSE,$start_date,$end_date,TRUE);
+  $u_student_y = stats_get_log_count("view_by_year","",TRUE,$start_date,$end_date,TRUE);
 
-  $t_staff_y = stats_get_log_count("view_by_year","",false,$start_date,$end_date,false);
+  $t_staff_y = stats_get_log_count("view_by_year","",FALSE,$start_date,$end_date,FALSE);
 
-  $t_student_t = stats_get_log_count("view_by_type","",false,$start_date,$end_date,true);
-  $u_student_t = stats_get_log_count("view_by_type","",true,$start_date,$end_date,true);
+  $t_student_t = stats_get_log_count("view_by_type","",FALSE,$start_date,$end_date,TRUE);
+  $u_student_t = stats_get_log_count("view_by_type","",TRUE,$start_date,$end_date,TRUE);
 
 
-  $t_staff_t = stats_get_log_count("view_by_type","",false,$start_date,$end_date,false);
+  $t_staff_t = stats_get_log_count("view_by_type","",FALSE,$start_date,$end_date,FALSE);
   $rtn .= "<b>View Preferences</b>
       <blockquote>
         Unique student view-by-year: $u_student_y <br>
@@ -1103,8 +1103,8 @@ function stats_report_flightpath_use_summary() {
       ";
 
   // Substitutions
-  $t_staff = stats_get_log_count("save_substitution","",false,$start_date,$end_date,false);
-  $u_staff = stats_get_log_count("save_substitution","",true,$start_date,$end_date,false);
+  $t_staff = stats_get_log_count("save_substitution","",FALSE,$start_date,$end_date,FALSE);
+  $u_staff = stats_get_log_count("save_substitution","",TRUE,$start_date,$end_date,FALSE);
   $rtn .= "<b>Substitutions</b>
       <blockquote>
         Unique substitutors: $u_staff<br>
@@ -1135,7 +1135,7 @@ function stats_report_flightpath_use_summary() {
  * @param bool $bool_students
  * @return int
  */
-function stats_get_log_count($action = "", $action_array = NULL, $bool_distinct = FALSE, $start_date = '', $end_date = '', $bool_students = true)
+function stats_get_log_count($action = "", $action_array = NULL, $bool_distinct = FALSE, $start_date = '', $end_date = '', $bool_students = TRUE)
 {
 
   $action_line = " `type` = '$action' ";
@@ -1278,12 +1278,12 @@ function stats_report_advisor_use($bool_only_return_total_number = FALSE) {
   $start_date = $end_date = $report_type = $whatif = $report_type = "";
 
   if (isset($_REQUEST["start_date"])) {
-    $start_date = fp_trim(addslashes((string) @$_REQUEST["start_date"]));
-    $end_date = fp_trim(addslashes((string) @$_REQUEST["end_date"]));
-    $report_type = fp_trim(addslashes((string) @$_REQUEST["report_type"]));
+    $start_date = trim(addslashes((string) @$_REQUEST["start_date"]));
+    $end_date = trim(addslashes((string) @$_REQUEST["end_date"]));
+    $report_type = trim(addslashes((string) @$_REQUEST["report_type"]));
   }
   if (isset($_REQUEST['is_whatif'])) {
-    $whatif = fp_trim((string) @$_REQUEST['is_whatif']);
+    $whatif = trim((string) @$_REQUEST['is_whatif']);
   }
 
   $selall = $selunique = "";
@@ -1459,7 +1459,7 @@ function stats_report_advisor_use($bool_only_return_total_number = FALSE) {
 
     // loop through and add in the terms
     foreach ($terms as $term_code => $term_desc) {
-      $rtn .= "<td align='center'>" . fp_trim(@$s_array[$faculty_cwid][$term_code]) . "</td>";
+      $rtn .= "<td align='center'>" . trim($s_array[$faculty_cwid][$term_code] ?? '') . "</td>";
     }
 
 

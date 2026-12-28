@@ -19,7 +19,7 @@
  *          the one below it) on load.
  * $page_hide_report_error     if set to TRUE, the page will not display the link to report
  *              an error.
- * $page_banner_is_link   true or false.  If true, the banner at the top will load FP in a
+ * $page_banner_is_link   TRUE or FALSE.  If TRUE, the banner at the top will load FP in a
  *            new window.
  * $page_extra_js_settings    These are variable definitions set by other modules, using the fp_add_js() command.
  * $page_extra_css_files      These are extra CSS files which other modules wish to include, using fp_add_css().

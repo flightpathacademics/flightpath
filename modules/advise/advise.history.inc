@@ -339,7 +339,7 @@ function advise_display_history() {
   } // while cur group by advising session token
 
 
-   if ($is_empty == true) {
+   if ($is_empty == TRUE) {
     //$rtn .= "<div class=' '>No advising history available.</div>";
 
     $render_left["markup_no_adv_history"] = array(
@@ -381,8 +381,8 @@ function advise_display_history() {
 
   $old_term_code = "";
   $first_style = "first";
-  $is_empty = true;
-  $has_admin_category = false;
+  $is_empty = TRUE;
+  $has_admin_category = FALSE;
   $access_line = "";
 
   //if (!user_has_permission("view_faculty_comments")) {
@@ -433,11 +433,11 @@ function advise_display_history() {
           </div>
         </div>";
 
-    $is_empty = false;
+    $is_empty = FALSE;
     $first_style = "";
   }
 
-  if ($is_empty == true) {
+  if ($is_empty == TRUE) {
 
     $render_right["markup_no_comment_history"] = array(
       "value" => "<span class='no-comment-history-msg'>" . t("No comment history available.") . "</span>",
@@ -482,7 +482,7 @@ function advise_display_history() {
 /**
  * Displays the printable advising summary.
  *
- * If the advising_session_id is null, it gets that value from the REQUEST.  Otherwise, we expect it to be a csv of the
+ * If the advising_session_id is NULL, it gets that value from the REQUEST.  Otherwise, we expect it to be a csv of the
  * sessions we are interested in.
  *
  * If bool_html is set to FALSE, then we will return results in plain text, suitable for email.
@@ -497,7 +497,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
   $db = get_global_database_handler();
 
   if ($advising_session_id == NULL) {
-    $advising_session_id = rtrim(fp_trim(@$_REQUEST["advising_session_id"]), ",");
+    $advising_session_id = rtrim(trim($_REQUEST["advising_session_id"] ?? ''), ",");
   }
 
   if (@$_REQUEST['show_as_group'] === 'yes') {
@@ -539,7 +539,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
     if ($cur['degree_id'] != DegreePlan::DEGREE_ID_FOR_COMBINED_DEGREE) {
       $degree_plan->degree_id = $cur['degree_id'];
       $degree_plan->load_descriptive_data();
-      $degree_title_line = $degree_plan->get_title(true);
+      $degree_title_line = $degree_plan->get_title(TRUE);
     }
     else {
       // This is a set of combined degrees.  We need to load all of the
@@ -549,7 +549,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
       foreach ($temp as $major_code) {
         if ($major_code == "") continue;
         $dp = $db->get_degree_plan($major_code, $cur['catalog_year']);
-        if ($dp != null) {
+        if ($dp != NULL) {
           $degree_title_line .= $dp->get_title2(TRUE, TRUE) . ", ";
         }
       }
@@ -575,7 +575,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
         if ($major_code == "") continue;
 
         $dp = $db->get_degree_plan($major_code, $cur['catalog_year']);
-        if ($dp != null) {
+        if ($dp != NULL) {
           $c++;
           $official_degree_title .= $dp->get_title2(TRUE, TRUE) . ", ";
         }
@@ -596,7 +596,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
 
     if (!$bool_minimal_text) {
       $txt .= "\n-----  " . t("Advising Summary for") . " $term -----\n";
-      $txt .= t("Student:") . " " . $db->get_student_name($cur['student_cwid'], false) . " ({$cur['student_cwid']}) \n";
+      $txt .= t("Student:") . " " . $db->get_student_name($cur['student_cwid'], FALSE) . " ({$cur['student_cwid']}) \n";
       $txt .= t("Advisor:") . " " . fp_get_faculty_name($cur['faculty_cwid']) . "\n";
       $txt .= t("Term:") . " " . $term . "\n";
     }
@@ -614,7 +614,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
           </tr>
           <tr>
           <td valign='top' width='15%'>" . t("Student:") . "</td>
-          <td valign='top' width='40%'>" . $db->get_student_name($cur['student_cwid'], false) . " ({$cur['student_cwid']})</td>
+          <td valign='top' width='40%'>" . $db->get_student_name($cur['student_cwid'], FALSE) . " ({$cur['student_cwid']})</td>
           <td valign='top' rowspan='3'>
             <table width='100%' cellpadding='0' cellspacing='0'>
               <tr height='20'>
@@ -706,7 +706,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
     }
     $fp = new FlightPath($student,$degree_plan, $db);
 
-    $fp->load_advising_session_from_database("","",false,false,$cur['advising_session_id']);
+    $fp->load_advising_session_from_database("","",FALSE,FALSE,$cur['advising_session_id']);
 
     $rtn .= "<table border='0' cellpadding='3' class='summary-advised-courses'>
         <tr>
@@ -733,7 +733,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
       // set the catalogYear from the term_code.
       $course->term_code = $cur['term_code'];
       $course->set_catalog_year_from_term_code();
-      $course->load_descriptive_data(false);
+      $course->load_descriptive_data(FALSE);
 
       $rtn .= "<tr>
             <td class='  course-si-cn' valign='top'>

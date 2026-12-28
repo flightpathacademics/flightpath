@@ -14,15 +14,15 @@ function calendar_install() {
 
   $q = "
 CREATE TABLE `content__appointment` (
-  `cid` int(10) unsigned NOT NULL,
-  `vid` int(10) unsigned NOT NULL, 
-  `field__appointment_datetime` datetime DEFAULT NULL,
-  `field__appointment_duration_minutes` int(11) DEFAULT NULL,
-  `field__faculty_cwid` varchar(255) DEFAULT NULL,
-  `field__student_cwid` varchar(255) DEFAULT NULL,
-  `field__appointment_type` varchar(255) DEFAULT NULL,
-  `field__appointment_msg` longtext DEFAULT NULL,
-  `field__video_data` longtext DEFAULT NULL,
+  `cid` int(10) unsigned NOT NULL COMMENT 'Content ID (content table).',
+  `vid` int(10) unsigned NOT NULL COMMENT 'Version ID (content_versions table). Every edit saves a new row.',
+  `field__appointment_datetime` datetime DEFAULT NULL COMMENT 'Date and time the appointment starts, in UTC.',
+  `field__appointment_duration_minutes` int(11) DEFAULT NULL COMMENT 'Length of the appointment, in minutes.',
+  `field__faculty_cwid` varchar(255) DEFAULT NULL COMMENT 'CWID of the faculty or staff member.',
+  `field__student_cwid` varchar(255) DEFAULT NULL COMMENT 'CWID of the student.',
+  `field__appointment_type` varchar(255) DEFAULT NULL COMMENT 'Type of appointment: advising or other.',
+  `field__appointment_msg` longtext DEFAULT NULL COMMENT 'Optional message or comments.',
+  `field__video_data` longtext DEFAULT NULL COMMENT 'Details of the video meeting, such as Zoom or Microsoft Teams, as JSON.',
   PRIMARY KEY (`vid`),
   KEY `cid` (`cid`),
   KEY `field__appointment_datetime` (`field__appointment_datetime`),
@@ -30,23 +30,23 @@ CREATE TABLE `content__appointment` (
   KEY `faculty_cwid` (`field__faculty_cwid`),
   KEY `student_cwid` (`field__student_cwid`),
   KEY `appointment_type` (`field__appointment_type`)
-);  
+) COMMENT='Fields of the appointment content type: appointments between a student and an advisor.';  
   ";
   db_query($q);
   
 
   $q = "
 CREATE TABLE `content__schedule_event_type` (
-  `cid` int(10) unsigned NOT NULL,
-  `vid` int(10) unsigned NOT NULL,
-  `field__faculty_cwid` varchar(255) DEFAULT NULL,
-  `field__enabled` varchar(50) DEFAULT NULL,
-  `field__event_duration_minutes` int(11) DEFAULT NULL,
-  `field__event_buffer_minutes` int(11) DEFAULT NULL,
-  `field__prevent_less_than_hours` int(11) DEFAULT NULL,
-  `field__additional_email_msg` longtext DEFAULT NULL,
-  `field__description` longtext DEFAULT NULL,
-  `field__video_meeting` varchar(50) DEFAULT NULL,
+  `cid` int(10) unsigned NOT NULL COMMENT 'Content ID (content table).',
+  `vid` int(10) unsigned NOT NULL COMMENT 'Version ID (content_versions table). Every edit saves a new row.',
+  `field__faculty_cwid` varchar(255) DEFAULT NULL COMMENT 'CWID of the faculty or staff member who offers it.',
+  `field__enabled` varchar(50) DEFAULT NULL COMMENT 'enabled if students may schedule it, or disabled.',
+  `field__event_duration_minutes` int(11) DEFAULT NULL COMMENT 'Length of the appointment, in minutes.',
+  `field__event_buffer_minutes` int(11) DEFAULT NULL COMMENT 'Minutes to keep free between appointments.',
+  `field__prevent_less_than_hours` int(11) DEFAULT NULL COMMENT 'Students may not schedule an appointment which starts in less than this many hours.',
+  `field__additional_email_msg` longtext DEFAULT NULL COMMENT 'Extra text for the confirmation email sent to the student.',
+  `field__description` longtext DEFAULT NULL COMMENT 'Description shown to students.',
+  `field__video_meeting` varchar(50) DEFAULT NULL COMMENT 'Whether to create a video meeting: no, zoom or teams.',
   PRIMARY KEY (`vid`),
   KEY `cid` (`cid`),
   KEY `field__faculty_cwid` (`field__faculty_cwid`),
@@ -55,23 +55,23 @@ CREATE TABLE `content__schedule_event_type` (
   KEY `field__prevent_less_than_hours` (`field__prevent_less_than_hours`),
   KEY `field__enabled` (`field__enabled`),
   KEY `field__video_meeting` (`field__video_meeting`)
-);   
+) COMMENT='Fields of the schedule_event_type content type: kinds of appointment which students may schedule.';   
   ";
   db_query($q);
 
 
   $q = "
 CREATE TABLE `content__schedule_unavailable_time` (
-  `cid` int(10) unsigned NOT NULL,
-  `vid` int(10) unsigned NOT NULL,
-  `field__faculty_cwid` varchar(255) DEFAULT NULL,
-  `field__days` text DEFAULT NULL,
-  `field__time_selector` varchar(255) DEFAULT NULL,
-  `field__day_start_hour` varchar(255) DEFAULT NULL,
-  `field__day_stop_hour` varchar(255) DEFAULT NULL,
-  `field__start_time` varchar(255) DEFAULT NULL,
-  `field__end_time` varchar(255) DEFAULT NULL,
-  `field__ics_url` text DEFAULT NULL,
+  `cid` int(10) unsigned NOT NULL COMMENT 'Content ID (content table).',
+  `vid` int(10) unsigned NOT NULL COMMENT 'Version ID (content_versions table). Every edit saves a new row.',
+  `field__faculty_cwid` varchar(255) DEFAULT NULL COMMENT 'CWID of the faculty or staff member.',
+  `field__days` text DEFAULT NULL COMMENT 'Days of the week this applies to, from 0 (Sunday) to 6 (Saturday).',
+  `field__time_selector` varchar(255) DEFAULT NULL COMMENT 'How the times are described: blank for the start and stop hours, manual for the start and end times, or none for no appointments on those days.',
+  `field__day_start_hour` varchar(255) DEFAULT NULL COMMENT 'Hour, from 0 to 23, when appointments may begin.',
+  `field__day_stop_hour` varchar(255) DEFAULT NULL COMMENT 'Hour, from 0 to 23, when appointments must stop.',
+  `field__start_time` varchar(255) DEFAULT NULL COMMENT 'Start of the unavailable time in UTC, if entered manually.',
+  `field__end_time` varchar(255) DEFAULT NULL COMMENT 'End of the unavailable time in UTC, if entered manually.',
+  `field__ics_url` text DEFAULT NULL COMMENT 'Address of an outside calendar (.ics). If set, its events are the unavailable times, and the other fields are ignored.',
   PRIMARY KEY (`vid`),
   KEY `cid` (`cid`),
   KEY `field__start_time` (`field__start_time`),
@@ -81,7 +81,7 @@ CREATE TABLE `content__schedule_unavailable_time` (
   KEY `field__time_selector` (`field__time_selector`),
   KEY `field__day_start_hour` (`field__day_start_hour`),
   KEY `field__day_stop_hour` (`field__day_stop_hour`)
-);  
+) COMMENT='Fields of the schedule_unavailable_time content type: when faculty and staff cannot take appointments.';  
   ";
   db_query($q);
 

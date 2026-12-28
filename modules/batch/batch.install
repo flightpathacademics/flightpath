@@ -18,13 +18,13 @@ function batch_install() {
   
   db_query("    
             CREATE TABLE `batch_queue` (
-              `batch_id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+              `batch_id` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique ID of the batch.',
               `token` varchar(64) NOT NULL COMMENT 'A string token generated against the current users session id and the batch id, used to ensure that only the user who submitted the batch can effectively access it.',
               `created` int(11) unsigned NOT NULL COMMENT 'A Unix timestamp indicating when this batch was submitted for processing. Stale batches are purged at cron time.',
               `batch_data` longblob COMMENT 'A serialized array containing the processing data for the batch.',
               PRIMARY KEY (`batch_id`),
               KEY `token` (`token`)
-            )  
+            ) COMMENT='Long jobs which are being run a piece at a time.'  
   
   ");
 }

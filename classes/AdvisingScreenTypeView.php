@@ -69,13 +69,13 @@ class AdvisingScreenTypeView extends AdvisingScreen
 
 		if ($test_type == $req_type)
 		{
-			return true;
+			return TRUE;
 		}
 
 		// Does it match if there's a u in front?
 		if ($test_type == ("u" . $req_type))
 		{  // university captone type.
-			return true;
+			return TRUE;
 		}
 
   	if ($req_type == "e")
@@ -98,7 +98,7 @@ class AdvisingScreenTypeView extends AdvisingScreen
 
 		}
 
-		return false;
+		return FALSE;
 
 	}
 
@@ -116,7 +116,7 @@ class AdvisingScreenTypeView extends AdvisingScreen
    * @param bool $bool_display_hour_count
    * @return string|false
    */
-  function display_semester_list($list_semesters, $requirement_type, $title, $bool_display_hour_count = false)
+  function display_semester_list($list_semesters, $requirement_type, $title, $bool_display_hour_count = FALSE)
   {
 
     // TODO: convert to using render array.
@@ -152,7 +152,7 @@ class AdvisingScreenTypeView extends AdvisingScreen
         $semester->list_courses->sort_alphabetical_order();  // sort, including the degree title we're sorting for.
       }
       $semester->list_courses->reset_counter();
-      $sem_is_empty = true;
+      $sem_is_empty = TRUE;
       $html = array();
       $sem_rnd = rand(0,99999);
       $pC .= "<tr><td colspan='4' class='tenpt'>
@@ -200,7 +200,7 @@ class AdvisingScreenTypeView extends AdvisingScreen
 
 
 
-        $sem_is_empty = false;
+        $sem_is_empty = FALSE;
       } //while list_courses
 
 
@@ -228,14 +228,14 @@ class AdvisingScreenTypeView extends AdvisingScreen
         $html[$group->req_by_degree_id] .= $this->display_group($group);
         $count_hours_completed += $group->hours_fulfilled_for_credit;
         $html[$group->req_by_degree_id] .= "</td></tr>";
-        $sem_is_empty = false;
+        $sem_is_empty = FALSE;
         $is_empty = FALSE;
 
       } // while list_groups
 
 
 
-      if ($sem_is_empty == false)
+      if ($sem_is_empty == FALSE)
       {
         // There WAS something in this semester, put in the title.
 
@@ -363,7 +363,7 @@ class AdvisingScreenTypeView extends AdvisingScreen
 
 
     // Add hour count to the bottom...
-    if ($bool_display_hour_count == true && $count_hours_completed > 0)
+    if ($bool_display_hour_count == TRUE && $count_hours_completed > 0)
     {
       $pC .= "<tr><td colspan='8'>
         <div class='tenpt advise-completed-hours' style='text-align:right; margin-top: 10px;'>

@@ -46,7 +46,7 @@ function fp_utf8_encode(string $s) {
     $len = \strlen($s);
 
     for ($i = $len >> 1, $j = 0; $i < $len; ++$i, ++$j) {
-        switch (true) {
+        switch (TRUE) {
             case $s[$i] < "\x80": $s[$j] = $s[$i]; break;
             case $s[$i] < "\xC0": $s[$j] = "\xC2"; $s[++$j] = $s[$i]; break;
             default: $s[$j] = "\xC3"; $s[++$j] = \chr(\ord($s[$i]) - 64); break;
@@ -88,28 +88,6 @@ function fp_utf8_decode(string $string) {
     return substr($s, 0, $j);
 }
 
-
-
-
-
-// source: Laravel Framework
-// (helper functions if we are not running PHP 8.)
-// https://github.com/laravel/framework/blob/8.x/src/Illuminate/Support/Str.php
-if (!function_exists('str_starts_with')) {
-    function str_starts_with($haystack, $needle) {
-        return (string)$needle !== '' && strncmp($haystack, $needle, strlen($needle)) === 0;
-    }
-}
-if (!function_exists('str_ends_with')) {
-    function str_ends_with($haystack, $needle) {
-        return $needle !== '' && substr($haystack, -strlen($needle)) === (string)$needle;
-    }
-}
-if (!function_exists('str_contains')) {
-    function str_contains($haystack, $needle) {
-        return $needle !== '' && mb_strpos($haystack, $needle) !== false;
-    }
-}
 
 
 
@@ -320,16 +298,16 @@ function fp_re_array_files($file_post) {
 
 // From: https://www.php.net/manual/en/function.timezone-offset-get.php
 /**
-* Returns the offset from the origin timezone to the remote timezone, in seconds, or false if there is an error
+* Returns the offset from the origin timezone to the remote timezone, in seconds, or FALSE if there is an error
 *    @param $remote_tz
 *    @param $origin_tz
-*             If null the servers current timezone is used as the origin.
+*             If NULL the servers current timezone is used as the origin.
 *    @return int|false
 */
-function get_timezone_offset($remote_tz, $origin_tz = null) {
-  if($origin_tz === null) {
+function get_timezone_offset($remote_tz, $origin_tz = NULL) {
+  if($origin_tz === NULL) {
     if(!is_string($origin_tz = date_default_timezone_get())) {
-      return false; // A UTC timestamp was returned -- bail out!
+      return FALSE; // A UTC timestamp was returned -- bail out!
     }
   }
   $origin_dtz = new DateTimeZone($origin_tz);
@@ -358,9 +336,9 @@ function get_timezone_offset($remote_tz, $origin_tz = null) {
  */
 function is_serialized_string($string)
 {
-    if (!is_string($string)) return false;
+    if (!is_string($string)) return FALSE;
 
-    return ($string === 'b:0;' || @unserialize($string, array('allowed_classes' => FALSE)) !== false);
+    return ($string === 'b:0;' || @unserialize($string, array('allowed_classes' => FALSE)) !== FALSE);
 }
 
 
@@ -371,15 +349,15 @@ function is_serialized_string($string)
  * The point of this function is to convert between UTC (what we expect all times to start with.).  If we're coming
  * from the the database or a time() function, it's UTC.  The "end_timezone_string" should be the user's preferred timezone.
  *
- * if end_timezone_string == null, then we will use the user's selected timezone.  If that isn't set, we use they system's.
+ * if end_timezone_string == NULL, then we will use the user's selected timezone.  If that isn't set, we use they system's.
  *
  * As a convenenience, if the data_format we will get back a formatted date.  Otherwise we'll get back a timestamp.
  */
-function convert_time($time_to_convert = 0, $start_timezone_string = "UTC", $end_timezone_string = NULL, $date_format = null ) {
+function convert_time($time_to_convert = 0, $start_timezone_string = "UTC", $end_timezone_string = NULL, $date_format = NULL ) {
 
   // We require a start time
   if( empty( $time_to_convert ) ){
-    return false;
+    return FALSE;
   }
 
   if ($end_timezone_string == NULL) {
@@ -510,7 +488,7 @@ function _fp_error_handler($error_level, $message, $filename, $line, $context = 
 
   $PHP_8_0_SUPPRESSED_ERROR = E_ERROR | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR | E_PARSE;
   $er = error_reporting();
-  if ($er === 0 || $er === $PHP_8_0_SUPPRESSED_ERROR) { return false;} // suppressed with @-operator  (0 for pre-php8, the variable for 8.0)
+  if ($er === 0 || $er === $PHP_8_0_SUPPRESSED_ERROR) { return FALSE;} // suppressed with @-operator  (0 for pre-php8, the variable for 8.0)
 
 
 
@@ -1711,24 +1689,24 @@ function fp_get_frame_ancestors_header($allowed_sites = array()) {
 // From: https://gist.github.com/hubgit/1322324
 function repair_html($html){
   // hide DOM parsing errors
-  libxml_use_internal_errors(true);
+  libxml_use_internal_errors(TRUE);
   libxml_clear_errors();
 
   // load the possibly malformed HTML into a DOMDocument
   $dom = new DOMDocument();
-  $dom->recover = true;
+  $dom->recover = TRUE;
   $rnd = mt_rand(9, 9999) . time();  // just in case we have something else with ID "repair"
   $dom->loadHTML('<?xml encoding="UTF-8"><body id="repair' . $rnd . '">' . $html . '</body>'); // input UTF-8
 
   // copy the document content into a new document
   $doc = new DOMDocument();
   foreach ($dom->getElementById('repair' . $rnd)->childNodes as $child) {
-    $doc->appendChild($doc->importNode($child, true));
+    $doc->appendChild($doc->importNode($child, TRUE));
   }
 
   // output the new document as HTML
   $doc->encoding = 'UTF-8'; // output UTF-8
-  $doc->formatOutput = false;
+  $doc->formatOutput = FALSE;
   return trim($doc->saveHTML());
 }
 
@@ -2140,8 +2118,8 @@ function fp_get_degree_classifications() {
   $temp = explode("\n", variable_get("degree_classifications_level_2", "MINOR ~ Minor"));
   foreach ($temp as $line) {
     $temp2 = explode("~", $line);
-    $machine_name = fp_trim(@$temp2[0]);
-    $title = fp_trim(@$temp2[1]);
+    $machine_name = trim($temp2[0]);
+    $title = trim($temp2[1] ?? '');
     if ($machine_name != "") {
       $rtn["levels"][2][$machine_name] = $title;
       $rtn["machine_names"][$machine_name] = $title;
@@ -2154,8 +2132,8 @@ function fp_get_degree_classifications() {
   $temp = explode("\n", variable_get("degree_classifications_level_3", "CONC ~ Concentration"));
   foreach ($temp as $line) {
     $temp2 = explode("~", $line);
-    $machine_name = fp_trim(@$temp2[0]);
-    $title = fp_trim(@$temp2[1]);
+    $machine_name = trim($temp2[0]);
+    $title = trim($temp2[1] ?? '');
     if ($machine_name != "") {
       $rtn["levels"][3][$machine_name] = $title;
       $rtn["machine_names"][$machine_name] = $title;
@@ -2293,7 +2271,7 @@ function fp_get_requirement_types($school_id) {
  * This function provides a pass-thru to $d = new DegreePlan(args).
  * However, it allows for quick caching look-up, so it should be used when possible instead of $x = new DegreePlan.
  */
-function fp_load_degree($degree_id = "", ?DatabaseHandler $db = NULL, $bool_load_minimal = false, $array_significant_courses = false, $bool_use_draft = false) {
+function fp_load_degree($degree_id = "", ?DatabaseHandler $db = NULL, $bool_load_minimal = FALSE, $array_significant_courses = FALSE, $bool_use_draft = FALSE) {
 
   // Create a "cache key" based on the arguments, so we can look this degree up faster later.
   $cache_key = md5(serialize(func_get_args()));
@@ -2921,15 +2899,6 @@ function fp_add_message($msg, $type = "status", $bool_no_repeat = FALSE) {
 }
 
 
-/*
-  Does the string end with the provided needed?
-*/
-function fp_str_ends_with ($haystack, $needle) {
-    return substr_compare($haystack, $needle, -strlen($needle)) === 0;
-}
-
-
-
 /**
  * Add an extra CSS file to the page with this function.
  * Ex:    fp_add_css(fp_get_module_path("admin") . '/css/admin.css');
@@ -3086,9 +3055,9 @@ function fp_get_tmp_path() {
 /**
  * Simply returns TRUE or FALSE if the user is a student.  (has the is_student == 1
  *
- * If account is null, the global user will be used.
+ * If account is NULL, the global user will be used.
  */
-function fp_user_is_student($account = null) {
+function fp_user_is_student($account = NULL) {
   global $user;
   if ($account == NULL) {
     $account = $user;
@@ -3271,9 +3240,9 @@ function get_term_description($term_code, $bool_abbreviate = FALSE, $school_id =
 
       // Now, break up the structure to make it easier to work with.
       $tokens = explode(",", $structure);
-      $term_def = @trim($tokens[0]);
-      $full_description = @trim($tokens[2]);
-      $abbr_description = @trim($tokens[3]);
+      $term_def = trim($tokens[0]);
+      $full_description = trim($tokens[2] ?? '');
+      $abbr_description = trim($tokens[3] ?? '');
 
       // Does our term_code match the termDef?
       if ($term_def == $term_code) {
@@ -3546,35 +3515,6 @@ function fp_recalculate_alert_count_by_type($account = NULL) {
   $_SESSION['fp_alert_count_by_type_last_check'] = time();
 }
 
-
-
-/**
- * This is a simple function which attempts to trim a String.  However, if $val is NOT a string, it will
- * cast it to string.
- *
- * This is to prevent deprecated warnings in PHP 8+, and can be used as
- * a drop-in replacement in place of trim()
- */
-function fp_trim($val = NULL) {
-
-  if (is_string($val)) {
-    return trim($val);
-  }
-
-  if (is_numeric($val)) {
-    $val = "" . $val;
-    return trim($val);
-  }
-
-  if ($val === NULL || $val === FALSE) {
-    return '';
-  }
-
-
-  // if $val is an array or object, intentionally return the trim() so it will cause a warning.
-  return trim($val);
-
-}
 
 
 /**
@@ -3997,7 +3937,7 @@ function user_has_permission($permission = "", $account = NULL) {
   //fpm("checking permission $permission");
 
   if ($account == NULL) {
-    // The account is STILL null, so return FALSE.
+    // The account is STILL NULL, so return FALSE.
     // Most likely anonymous user.
     return FALSE;
   }
@@ -4239,7 +4179,7 @@ function fp_query_string_encode($query, $exclude = array(), $parent = '') {
  */
 function fp_debug_ct($debug_val = "", $var = "")
 { // Shortcut to the other function.
-  return fp_debug_current_time_millis($debug_val, false, $var);
+  return fp_debug_current_time_millis($debug_val, FALSE, $var);
 }
 
 
@@ -4266,7 +4206,7 @@ function fp_debug_ct($debug_val = "", $var = "")
  *          at the same time.
  * @return string
  */
-function fp_debug_current_time_millis($debug_val = "", $show_current_time = true, $var = "")
+function fp_debug_current_time_millis($debug_val = "", $show_current_time = TRUE, $var = "")
 {
   // Display the current time in milliseconds, and, if available,
   // show how many milliseconds its been since the last time
@@ -4278,12 +4218,12 @@ function fp_debug_current_time_millis($debug_val = "", $show_current_time = true
 
   $debug_string = $debug_val;
   if (is_array($debug_val) || is_object($debug_val)) {
-    $debug_string = "<pre>" . print_r($debug_val, true) . "</pre>";
+    $debug_string = "<pre>" . print_r($debug_val, TRUE) . "</pre>";
   }
 
   $last_time = @($GLOBALS["current_time_millis" . $var]) * 1;  //*1 forces numeric
 
-  $cur_time = microtime(true) * 1000;
+  $cur_time = microtime(TRUE) * 1000;
 
   $debug_string = "<span style='color:red;'>DEBUG:</span>
             <span style='color:green;'>$debug_string</span>";

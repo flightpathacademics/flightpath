@@ -17,16 +17,16 @@ class FlightPath extends stdClass
       $this->degree_plan = $degree_plan;
     }
 
-    if ($db != null)
+    if ($db != NULL)
     {
       $this->db = $db;
     } else {
       $this->db = get_global_database_handler();
     }
 
-    if ($bool_perform_full_init == true)
+    if ($bool_perform_full_init == TRUE)
     {
-      $this->init(true);
+      $this->init(TRUE);
     }
 
     $this->course_list_advised_courses = new CourseList();
@@ -34,7 +34,7 @@ class FlightPath extends stdClass
   }
 
 
-  function init($bool_init_advising_variables = false, $bool_ignore_what_if_advising_variables = false, $bool_load_full = true) {
+  function init($bool_init_advising_variables = FALSE, $bool_ignore_what_if_advising_variables = FALSE, $bool_load_full = TRUE) {
 
     global $current_student_cwid, $user, $student;
     // This will initialize this flightPath object
@@ -42,7 +42,7 @@ class FlightPath extends stdClass
     // Takes the place of what was going on at the beginning
     // of advise.php.
 
-    if ($bool_init_advising_variables == true)
+    if ($bool_init_advising_variables == TRUE)
     {
       //$temp_screen = new AdvisingScreen();
       //$temp_screen->init_advising_variables($bool_ignore_what_if_advising_variables);
@@ -62,7 +62,7 @@ class FlightPath extends stdClass
 
     // Keep in mind-- at this point, major_coe might be a CSV of major codes.
 
-    $this->bool_what_if = false;
+    $this->bool_what_if = FALSE;
 
     // Are we in WhatIf mode?
     if ($GLOBALS["fp_advising"]["advising_what_if"] == "yes")
@@ -71,11 +71,11 @@ class FlightPath extends stdClass
 
       $track_degree_ids = $GLOBALS["fp_advising"]["what_if_track_degree_ids"];
 
-      $this->bool_what_if = true;
+      $this->bool_what_if = TRUE;
 
     }
 
-    if ($bool_load_full == false)
+    if ($bool_load_full == FALSE)
     { // not trying to load anything, so return.
       return;
     }
@@ -83,7 +83,7 @@ class FlightPath extends stdClass
     $db = $this->db;
 
 
-    if ($bool_load_full == true)
+    if ($bool_load_full == TRUE)
     {
       $student = new Student($student_cwid);
     } else {
@@ -176,7 +176,7 @@ class FlightPath extends stdClass
       }
 
 
-      if ($bool_load_full == true)
+      if ($bool_load_full == TRUE)
       {
         $this->student = $student;
         $degree_plan = fp_load_degree($degree_id, $db, FALSE, $student->array_significant_courses);
@@ -220,7 +220,7 @@ class FlightPath extends stdClass
     $wi = "";
     if ($this->bool_what_if) $wi = "_what_if";
 
-    if (isset($this->degree_plan) && $this->degree_plan != null) {
+    if (isset($this->degree_plan) && $this->degree_plan != NULL) {
       // Add degree_plan to a simple cache to make our lives easier later on.
       $_SESSION["fp_simple_degree_plan_cache_for_student" . $wi] = array(
         "cwid" => $student_cwid,
@@ -292,7 +292,7 @@ class FlightPath extends stdClass
 
         // Should we rename the_semester's title (because the semester we are grabbing is overriding?)
         //$degree_plan->load_descriptive_data();   // Doesn't appear to be necessary at this stage.
-        $stitle = fp_trim(@$degree_plan->array_semester_titles[$sem->semester_num]);
+        $stitle = trim($degree_plan->array_semester_titles[$sem->semester_num] ?? '');
         if ($stitle != "") {
            // Meaning we should overwrite the semester title, because this degree isn't using the default title
            $the_semester->title = $stitle;
@@ -366,7 +366,7 @@ class FlightPath extends stdClass
     /////////////////////////////////////
     if ($_REQUEST["save_draft"] == "yes")
     {
-      $this->init(true, false, false);
+      $this->init(TRUE, FALSE, FALSE);
       // If we are coming from the WhatIf tab, we need to save
       // as WhatIf.  Else, save as normal.
       if ($_REQUEST["from_w_i"] == "yes")
@@ -375,15 +375,15 @@ class FlightPath extends stdClass
         // save under WhatIf.
 
         $GLOBALS["advising_what_if"] = "yes";
-        $this->init(false);
+        $this->init(FALSE);
 
       } else {
         // NOT coming from WhatIf mode.  Save as a normal draft.
         $GLOBALS["advising_what_if"] = "no";
-        $this->init(true, true);
+        $this->init(TRUE, TRUE);
 
       }
-      $this->save_advising_session_from_post(0,true);
+      $this->save_advising_session_from_post(0,TRUE);
     }
 
   }
@@ -429,20 +429,20 @@ class FlightPath extends stdClass
           $new_course = new Course();
           $new_course->course_id = $cA->course_id;
 
-          if ($cA->bool_transfer == true)
+          if ($cA->bool_transfer == TRUE)
           {
             if ($cA->course_id == 0 && is_object($cA->course_transfer))
             { // This is a transfer course which has been added.
               $new_course->course_id = $cA->course_transfer->course_id;
             }
-            $new_course->bool_transfer = true;
+            $new_course->bool_transfer = TRUE;
           }
 
           $new_course->assigned_to_semester_num = $g->assigned_to_semester_num;
           $new_course->requirement_type = $g->requirement_type;
           // Add this course as a requirement.
           //$new_course->load_descriptive_data();
-          $g->list_courses->add($new_course, true);
+          $g->list_courses->add($new_course, TRUE);
           // Later on, when we do assign_courses_to_list, it
           // will automatically find this course and apply the
           // substitution.
@@ -456,7 +456,7 @@ class FlightPath extends stdClass
       {
 
         // Yes, there are courses here.  So, assign them at this level.
-        $this->assign_courses_to_list($g->list_courses, $this->student, true, $g, true);
+        $this->assign_courses_to_list($g->list_courses, $this->student, TRUE, $g, TRUE);
         // Okay, if we have fulfilled our courses at this level.
 
         // then we can continue on to the next "top level" group.
@@ -605,9 +605,9 @@ class FlightPath extends stdClass
       else if ($bool_sub_valid && $required_group_id != 0 && $required_group_id != '' && $required_group_id != NULL) {
         // required_group_id != 0, meaning, NOT the bare degree plan.
         // So, does this degree plan have a group with this id (required_group_id)?
-        $bool_sub_valid = false;
+        $bool_sub_valid = FALSE;
         if ($g = $this->degree_plan->find_group($required_group_id)) {
-          $bool_sub_valid = true;
+          $bool_sub_valid = TRUE;
         }
         else {
           // Could not find the group in question.  Add an "outdated_note"
@@ -635,7 +635,7 @@ class FlightPath extends stdClass
         $substitution->outdated_note = $outdated_note;
         $substitution->course_list_substitutions->get_first()->bool_outdated_sub = TRUE;
         $substitution->course_list_substitutions->get_first()->set_bool_outdated_sub(0, TRUE);
-        //$substitution->course_list_substitutions->get_first()->bool_substitution = false;
+        //$substitution->course_list_substitutions->get_first()->bool_substitution = FALSE;
         $substitution->course_list_substitutions->get_first()->set_bool_substitution(0, FALSE);
         if ($substitution->course_list_substitutions->get_first()->temp_old_course_id > 0)
         { // Restore the course_id *if* it was set to 0 on purpose. (happens
@@ -687,7 +687,7 @@ class FlightPath extends stdClass
     $bool_mark_repeats_exclude = ($course_repeat_policy == "most_recent_exclude_previous" || $course_repeat_policy == "best_grade_exclude_others");
 
     $group_id = $group->group_id;
-    // If the group_id == 0 or blank or null, we may be talking about the bare degree plan.
+    // If the group_id == 0 or blank or NULL, we may be talking about the bare degree plan.
 
     $hours_required = $group->hours_required*1;
     $hours_assigned = $group->hours_assigned;
@@ -731,18 +731,18 @@ class FlightPath extends stdClass
         $req_by_degree_id = $group->req_by_degree_id;
       }
 
-      if ($bool_check_significant_courses == true)
+      if ($bool_check_significant_courses == TRUE)
       {
         // Only look for the course_requirement if it is in the student's
         // array_significant_courses array.
-        if (isset($student->array_significant_courses[$course_requirement->course_id]) && $student->array_significant_courses[$course_requirement->course_id] != true)
+        if (isset($student->array_significant_courses[$course_requirement->course_id]) && $student->array_significant_courses[$course_requirement->course_id] != TRUE)
         {// course was not in there, so skip!
           continue;
         }
       }
 
 
-      if ($course_requirement->bool_specified_repeat == true)
+      if ($course_requirement->bool_specified_repeat == TRUE)
       {
         // Since this requirement has specified repeats, we want
         // to make all of the student's taken courses (for this course)
@@ -753,7 +753,7 @@ class FlightPath extends stdClass
 
 
       // Does the student have any substitutions for this requirement?
-      if ($substitution = $student->list_substitutions->find_requirement($course_requirement, true, $group_id, $req_by_degree_id))
+      if ($substitution = $student->list_substitutions->find_requirement($course_requirement, TRUE, $group_id, $req_by_degree_id))
       {
 
         // Since the substitution was made, I don't really care about
@@ -778,7 +778,7 @@ class FlightPath extends stdClass
           // Make sure this isn't a group addition and we are *currently*
           // NOT looking at the group it is being added to.  This is to
           // correct a bug.
-          if ($substitution->bool_group_addition == true)
+          if ($substitution->bool_group_addition == TRUE)
           {
             if ($substitution->course_requirement->get_first_assigned_to_group_id() != $group_id)
             {
@@ -821,7 +821,7 @@ class FlightPath extends stdClass
             // set the old course requirement to say it WASN'T from a split.  This was causing a bug
             // where the pie charts got weird if you did more than 1 split.  Was counting total
             // hours as more, in CourseList->count_hours().
-            //$course_requirement->bool_substitution_new_from_split = false;
+            //$course_requirement->bool_substitution_new_from_split = FALSE;
 
 
 
@@ -840,7 +840,7 @@ class FlightPath extends stdClass
           $course_requirement->course_list_fulfilled_by = $substitution->course_list_substitutions;
 
           $substitution->course_list_substitutions->assign_group_id($group_id);
-          $substitution->course_list_substitutions->set_has_been_assigned(true);
+          $substitution->course_list_substitutions->set_has_been_assigned(TRUE);
           $substitution->course_list_substitutions->set_bool_substitution($req_by_degree_id, TRUE);
           $course_requirement->db_substitution_id_array[] = $substitution->db_substitution_id;
           $substitution->course_list_substitutions->set_course_substitution($course_requirement, $substitution->remarks, $req_by_degree_id);
@@ -1042,7 +1042,7 @@ class FlightPath extends stdClass
               $c->extra_attribs = $course_requirement->extra_attribs;
             }
 
-            // No longer using... using the assigned_to_degree_ids_array instead. // $c->bool_has_been_assigned = true;
+            // No longer using... using the assigned_to_degree_ids_array instead. // $c->bool_has_been_assigned = TRUE;
             //$c->requirement_type = $course_requirement->requirement_type;
             if ($c->requirement_type == "") {
               // No requirement type given?  Perhaps we are part of a group.  If so, use that.
@@ -1065,15 +1065,15 @@ class FlightPath extends stdClass
 
             // Should check for:
             // Can it be assigned, based on the number of allowed course repeats?
-            if ($course_requirement->bool_specified_repeat == true)
+            if ($course_requirement->bool_specified_repeat == TRUE)
             {
 
               // $c is what they actually took.
-              $c->bool_specified_repeat = true;
+              $c->bool_specified_repeat = TRUE;
               $c->specified_repeats = $course_requirement->specified_repeats;
               $list_requirements->dec_specified_repeats($c);
             }
-          } // bool_perform_assignment == true
+          } // bool_perform_assignment == TRUE
 
 
           $count++;
@@ -1137,7 +1137,7 @@ class FlightPath extends stdClass
 
 
 
-  function get_all_courses_in_catalog_year($catalog_year = "2006", $bool_load_descriptive_data = false, $limit_start = 0, $limit_size = 0, $school_id = 0, $bool_only_undergrad = TRUE, $bool_skip_excluded = FALSE)
+  function get_all_courses_in_catalog_year($catalog_year = "2006", $bool_load_descriptive_data = FALSE, $limit_start = 0, $limit_size = 0, $school_id = 0, $bool_only_undergrad = TRUE, $bool_skip_excluded = FALSE)
   {
     // Returns a CourseList object of all the
     // courses in the supplied catalog_year.
@@ -1189,7 +1189,7 @@ class FlightPath extends stdClass
       $course->min_hours = $cur["min_hours"];
       $course->max_hours = $cur["max_hours"];
 
-      if ($bool_load_descriptive_data == true)
+      if ($bool_load_descriptive_data == TRUE)
       {
         $course->load_descriptive_data();
       }
@@ -1244,13 +1244,13 @@ class FlightPath extends stdClass
     {
       $course_id = $cur["course_id"];
 
-      $this->db->load_course_descriptive_data(null, $course_id);
+      $this->db->load_course_descriptive_data(NULL, $course_id);
 
     }
 
     // Should we re-cache the course inventory?  If there have been any changes
     // to it, then we will see that in a GLOBALS variable...
-    if ($GLOBALS["cache_course_inventory"] == true)
+    if ($GLOBALS["cache_course_inventory"] == TRUE)
     {
       $_SESSION["fp_cache_course_inventory"] = serialize($GLOBALS["fp_course_inventory"]);
     }
@@ -1291,7 +1291,7 @@ class FlightPath extends stdClass
   }
 
 
-  function save_advising_session_from_post($faculty_cwid = 0, $bool_draft = true)
+  function save_advising_session_from_post($faculty_cwid = 0, $bool_draft = TRUE)
   {
     global $user;
 
@@ -1323,7 +1323,7 @@ class FlightPath extends stdClass
     $_SESSION["fp_previous_advising_post_md5"] = $post_md5;
 
 
-    $bool_found_update_match = false;
+    $bool_found_update_match = FALSE;
     $student_cwid = $this->student->student_cwid;
     $school_id = db_get_school_id_for_student_cwid($student_cwid);
     $degree_id = $this->degree_plan->degree_id;
@@ -1574,7 +1574,7 @@ class FlightPath extends stdClass
           $new_course = new Course($tcourse_id);
           $new_course->load_descriptive_data();
           $entry_value = "$new_course->subject_id~$new_course->course_num";
-          $bool_found_update_match = true;
+          $bool_found_update_match = TRUE;
         }
 
 
@@ -1609,7 +1609,7 @@ class FlightPath extends stdClass
     }
 
     // Did we have to perform an update-- but no course was found?
-    if (isset($_POST["updatecourse"]) && trim($_POST["updatecourse"]) != "" && $bool_found_update_match == false)
+    if (isset($_POST["updatecourse"]) && trim($_POST["updatecourse"]) != "" && $bool_found_update_match == FALSE)
     {
       // This means that the course was probably on the bare
       // degree program, and not already checked for advising.  So,
@@ -1703,7 +1703,7 @@ class FlightPath extends stdClass
       // This is to stop a bug from happening where sometimes, some people are able to substitute
       // a course for larger than the awarded hours.  I believe it is a javascript bug.
 
-      if ($test_c = $this->student->list_courses_taken->find_specific_course($sub_course_id, $sub_term_code, (bool) $sub_transfer_flag, true)) {
+      if ($test_c = $this->student->list_courses_taken->find_specific_course($sub_course_id, $sub_term_code, (bool) $sub_transfer_flag, TRUE)) {
         // Are the hours out of whack?
         if (floatval($sub_hours) > floatval($test_c->get_hours_awarded($req_by_degree_id))) {
           // Yes!  Set it to the value of the hours_awarded.
@@ -1875,7 +1875,7 @@ class FlightPath extends stdClass
 
 
 
-  function load_advising_session_from_database($faculty_cwid = 0, $term_code = "", $bool_what_if = false, $bool_draft = true, $advising_session_id = 0, $duplicate_for_faculty_cwid = 0)
+  function load_advising_session_from_database($faculty_cwid = 0, $term_code = "", $bool_what_if = FALSE, $bool_draft = TRUE, $advising_session_id = 0, $duplicate_for_faculty_cwid = 0)
   {
     global $user;
     // This method will load an advising session for a particular
@@ -1887,8 +1887,8 @@ class FlightPath extends stdClass
     $is_draft = "0";
 
 
-    if ($bool_what_if == true){$is_what_if = "1";}
-    if ($bool_draft == true){$is_draft = "1";}
+    if ($bool_what_if == TRUE){$is_what_if = "1";}
+    if ($bool_draft == TRUE){$is_draft = "1";}
 
     $degree_id = $this->degree_plan->degree_id;
     $student_cwid = $this->student->student_cwid;
@@ -2008,7 +2008,7 @@ class FlightPath extends stdClass
 
           // Let's start by looking at the first course.  Is it
           // supposed to be repeated?
-          if ($course->bool_specified_repeat==true
+          if ($course->bool_specified_repeat==TRUE
           && $course->specified_repeats >= 0 )
           {
             // This is a course which is supposed to be repeated.
@@ -2045,14 +2045,14 @@ class FlightPath extends stdClass
 
 
 
-              //if ($course->bool_advised_to_take != true && !is_object($course->courseFulfilledBy))
-              if ($course->bool_advised_to_take != true && $course->course_list_fulfilled_by->is_empty == true)
+              //if ($course->bool_advised_to_take != TRUE && !is_object($course->courseFulfilledBy))
+              if ($course->bool_advised_to_take != TRUE && $course->course_list_fulfilled_by->is_empty == TRUE)
               {
                 // Okay, this course is supposed to be taken/advised
                 // more than once.  So, I will mark this one as
                 // advised, and then break out of the loop, since
                 // I don't want to mark all occurances as advised.
-                $course->bool_advised_to_take = true;
+                $course->bool_advised_to_take = TRUE;
                 $course->assigned_to_semester_num = $semester_num;
                 //$course->assigned_to_group_id = $group_id;
                 $course->assigned_to_group_ids_array[$group_id] = $group_id;
@@ -2106,7 +2106,7 @@ class FlightPath extends stdClass
           // make sure it has not already been advised to take.
           // Would occur if the same course is specified more
           // than once in a semester.
-          if ($course->bool_advised_to_take == true)
+          if ($course->bool_advised_to_take == TRUE)
           {
             continue;
           }
@@ -2154,7 +2154,7 @@ class FlightPath extends stdClass
           }
 
 
-          $course->bool_advised_to_take = true;
+          $course->bool_advised_to_take = TRUE;
           $course->assigned_to_semester_num = $semester_num;
           //$course->assigned_to_group_id = $group_id;
           $course->assigned_to_group_ids_array[$group_id] = $group_id;
@@ -2267,8 +2267,8 @@ class FlightPath extends stdClass
     // Set the supplied course as "advised to take" in the degree plan's
     // special added courses group, which is number -88.
 
-    $course = new Course($course_id, false, $this->db);
-    $course->bool_advised_to_take = true;
+    $course = new Course($course_id, FALSE, $this->db);
+    $course->bool_advised_to_take = TRUE;
     $course->assigned_to_semester_num = DegreePlan::SEMESTER_NUM_FOR_COURSES_ADDED;
     //$course->assigned_to_group_id = -88;
     $course->assigned_to_group_ids_array[DegreePlan::GROUP_ID_FOR_COURSES_ADDED] = DegreePlan::GROUP_ID_FOR_COURSES_ADDED;

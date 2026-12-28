@@ -83,6 +83,10 @@ function system_enable() {
   variable_set("current_draft_catalog_year", date("Y"));
 
 
+  // Create custom/files/private, which the web server may not serve.  (This is not done in system_install(), since the
+  // installer has not loaded settings.php by then, so we would not know where FlightPath's files are.)
+  system_create_private_files_directory();
+
   // Do we have "clean URLs" enabled?
   $test = system_check_clean_urls();
   variable_set("clean_urls", $test);
@@ -109,15 +113,15 @@ function system_install() {
 
   $q = "
 CREATE TABLE `advised_courses` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `advising_session_id` int(11) DEFAULT '0',
-  `course_id` int(11) DEFAULT '0',
-  `entry_value` varchar(20) DEFAULT '',
-  `semester_num` int(11) DEFAULT '0',
-  `group_id` varchar(50) DEFAULT '',
-  `var_hours` decimal(8,4) DEFAULT '0.0000',
-  `term_code` varchar(20) DEFAULT '',
-  `degree_id` int(11) DEFAULT '0',
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `advising_session_id` int(11) DEFAULT '0' COMMENT 'Advising session this row belongs to (advising_sessions table).',
+  `course_id` int(11) DEFAULT '0' COMMENT 'The advised course (course_id in the courses table).',
+  `entry_value` varchar(20) DEFAULT '' COMMENT 'Subject and number of the course, such as ART~101. Identifies the course if its course_id changes.',
+  `semester_num` int(11) DEFAULT '0' COMMENT 'Semester block of the degree plan, starting from 0. Negative numbers are special areas, such as courses added by the advisor.',
+  `group_id` varchar(50) DEFAULT '' COMMENT 'Group the course was selected from, such as 5187361_5450264 (group ID and degree ID). Blank or 0 if none.',
+  `var_hours` decimal(8,4) DEFAULT '0.0000' COMMENT 'Hours selected, for a course with variable hours.',
+  `term_code` varchar(20) DEFAULT '' COMMENT 'Term the course was advised for, such as 202140.',
+  `degree_id` int(11) DEFAULT '0' COMMENT 'Degree the course was advised for (degree_id in the degrees table).',
   PRIMARY KEY (`id`),
   KEY `advid` (`advising_session_id`),
   KEY `course_id` (`course_id`),
@@ -125,7 +129,7 @@ CREATE TABLE `advised_courses` (
   KEY `degree_id` (`degree_id`),
   KEY `term_code` (`term_code`),
   KEY `semester_num` (`semester_num`)
-);   ";
+) COMMENT='Courses which students were advised to take. One row for each course in an advising session.';   ";
 
 
   db_query($q);
@@ -133,14 +137,14 @@ CREATE TABLE `advised_courses` (
   $q = "
 
 CREATE TABLE `advising_comments` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_cwid` varchar(30) DEFAULT '0',
-  `faculty_cwid` varchar(30) DEFAULT '0',
-  `term_code` varchar(20) DEFAULT '',
-  `comment` longtext DEFAULT NULL,
-  `posted` int(10) unsigned DEFAULT 0,
-  `access_type` varchar(20) DEFAULT '',
-  `delete_flag` tinyint(4) DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `student_cwid` varchar(30) DEFAULT '0' COMMENT 'CWID of the student.',
+  `faculty_cwid` varchar(30) DEFAULT '0' COMMENT 'CWID of the user who wrote the comment.',
+  `term_code` varchar(20) DEFAULT '' COMMENT 'Advising term when the comment was written, such as 202140.',
+  `comment` longtext DEFAULT NULL COMMENT 'Text of the comment.',
+  `posted` int(10) unsigned DEFAULT 0 COMMENT 'Unix timestamp of when the comment was written.',
+  `access_type` varchar(20) DEFAULT '' COMMENT 'Who may see the comment: public (includes the student), faculty, or audit private (saved by the Audit module).',
+  `delete_flag` tinyint(4) DEFAULT 0 COMMENT '1 if marked as deleted, else 0.',
   PRIMARY KEY (`id`),
   KEY `student_cwid` (`student_cwid`),
   KEY `faculty_cwid` (`faculty_cwid`),
@@ -148,27 +152,27 @@ CREATE TABLE `advising_comments` (
   KEY `term_code` (`term_code`),
   KEY `delete_flag` (`delete_flag`),
   KEY `access_type` (`access_type`)
-);
+) COMMENT='Comments which advisors and other staff have written about students.';
   ";
 
   db_query($q);
 
 $q = "
 CREATE TABLE `advising_sessions` (
-  `advising_session_id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_cwid` varchar(30) DEFAULT '0',
-  `faculty_cwid` varchar(30) DEFAULT '0',
-  `term_code` varchar(20) DEFAULT '',
-  `degree_id` int(11) DEFAULT 0,
-  `major_code_csv` varchar(255) DEFAULT '',
-  `catalog_year` int(11) DEFAULT 0,
-  `posted` int(10) unsigned DEFAULT 0,
-  `is_whatif` tinyint(4) DEFAULT 0,
-  `is_draft` tinyint(4) DEFAULT 0,
-  `is_empty` tinyint(4) DEFAULT 0,
-  `advising_session_token` varchar(255) DEFAULT NULL,
-  `delete_flag` tinyint(4) DEFAULT 0,
-  `most_recent_session` tinyint(4) DEFAULT 0,
+  `advising_session_id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique ID of the advising session.',
+  `student_cwid` varchar(30) DEFAULT '0' COMMENT 'CWID of the student.',
+  `faculty_cwid` varchar(30) DEFAULT '0' COMMENT 'CWID of the user who saved the session.',
+  `term_code` varchar(20) DEFAULT '' COMMENT 'Term being advised, such as 202140.',
+  `degree_id` int(11) DEFAULT 0 COMMENT 'Degree plan the session was saved from (degree_id in the degrees table).',
+  `major_code_csv` varchar(255) DEFAULT '' COMMENT 'Major codes of the degree plan, separated by commas.',
+  `catalog_year` int(11) DEFAULT 0 COMMENT 'Catalog year of the degree plan.',
+  `posted` int(10) unsigned DEFAULT 0 COMMENT 'Unix timestamp of when the session was saved.',
+  `is_whatif` tinyint(4) DEFAULT 0 COMMENT '1 if saved in What If mode, else 0.',
+  `is_draft` tinyint(4) DEFAULT 0 COMMENT '1 for a draft, 0 for an active session.',
+  `is_empty` tinyint(4) DEFAULT 0 COMMENT '1 if an active session has no courses for this term, else 0.',
+  `advising_session_token` varchar(255) DEFAULT NULL COMMENT 'Random text shared by all the rows of one save. It ties the terms together.',
+  `delete_flag` tinyint(4) DEFAULT 0 COMMENT '1 if marked as deleted, else 0.',
+  `most_recent_session` tinyint(4) DEFAULT 0 COMMENT '1 until a newer active session is saved for the student, then 0.',
   PRIMARY KEY (`advising_session_id`),
   KEY `sid` (`student_cwid`),
   KEY `term_code` (`term_code`),
@@ -181,7 +185,7 @@ CREATE TABLE `advising_sessions` (
   KEY `delete_flag` (`delete_flag`),
   KEY `most_recent_session` (`most_recent_session`),
   KEY `advising_session_token` (`advising_session_token`)
-);   ";
+) COMMENT='Advising sessions saved for students. Each save adds a row for every term which is open for advising.';   ";
 db_query($q);
 
 
@@ -191,10 +195,10 @@ db_query($q);
 $q = "
 
 CREATE TABLE `advisor_student` (
-  `faculty_cwid` varchar(30) NOT NULL DEFAULT '0',
-  `student_cwid` varchar(30) NOT NULL DEFAULT '0',
+  `faculty_cwid` varchar(30) NOT NULL DEFAULT '0' COMMENT 'CWID of the advisor.',
+  `student_cwid` varchar(30) NOT NULL DEFAULT '0' COMMENT 'CWID of the student.',
   PRIMARY KEY (`faculty_cwid`,`student_cwid`)
-);  ";
+) COMMENT='Which students are assigned to which advisors.';  ";
 
 db_query($q);
 
@@ -202,20 +206,20 @@ db_query($q);
 
 $q = "
 CREATE TABLE `courses` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `course_id` int(11) DEFAULT 0,
-  `subject_id` varchar(10)  DEFAULT '',
-  `course_num` varchar(10)  DEFAULT '',
-  `catalog_year` int(11) DEFAULT 0,
-  `title` longtext  DEFAULT NULL,
-  `description` longtext  DEFAULT NULL,
-  `min_hours` decimal(8,4) DEFAULT 0.0000,
-  `max_hours` decimal(8,4) DEFAULT 0.0000,
-  `repeat_hours` decimal(8,4) DEFAULT 0.0000,
-  `exclude` tinyint(4) DEFAULT 0,
-  `data_entry_comment` longtext  DEFAULT NULL,
-  `delete_flag` tinyint(4) DEFAULT 0,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID. Not the same as course_id.',
+  `course_id` int(11) DEFAULT 0 COMMENT 'ID of the course. Every catalog year and name of the same course has the same course_id.',
+  `subject_id` varchar(10)  DEFAULT '' COMMENT 'Subject code, such as ART.',
+  `course_num` varchar(10)  DEFAULT '' COMMENT 'Course number, such as 101.',
+  `catalog_year` int(11) DEFAULT 0 COMMENT 'Catalog year this row applies to, such as 2026.',
+  `title` longtext  DEFAULT NULL COMMENT 'Title of the course.',
+  `description` longtext  DEFAULT NULL COMMENT 'Description from the course catalog.',
+  `min_hours` decimal(8,4) DEFAULT 0.0000 COMMENT 'Fewest credit hours the course can be taken for.',
+  `max_hours` decimal(8,4) DEFAULT 0.0000 COMMENT 'Most credit hours the course can be taken for. Greater than min_hours if the course has variable hours.',
+  `repeat_hours` decimal(8,4) DEFAULT 0.0000 COMMENT 'Total credit hours a student may earn by repeating the course.',
+  `exclude` tinyint(4) DEFAULT 0 COMMENT '1 to leave the course out of course lists and searches, else 0.',
+  `data_entry_comment` longtext  DEFAULT NULL COMMENT 'Note for FlightPath administrators. Other users do not see it.',
+  `delete_flag` tinyint(4) DEFAULT 0 COMMENT '1 if marked as deleted, else 0.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`) ,
   KEY `course_id` (`course_id`) ,
   KEY `subject_id` (`subject_id`) ,
@@ -227,85 +231,85 @@ CREATE TABLE `courses` (
   KEY `catalog_year_2` (`catalog_year`,`exclude`,`school_id`,`delete_flag`),
   KEY `course_num_2` (`course_num`,`catalog_year`,`exclude`,`delete_flag`,`school_id`),
   KEY `catalog_year_3` (`catalog_year`,`exclude`,`delete_flag`)
-);  ";
+) COMMENT='The course catalog. A course has a row for each catalog year.';  ";
 db_query($q);
 
 
 db_query("CREATE TABLE `colleges` (
-  `college_code` varchar(10) NOT NULL,
-  `title` varchar(255) DEFAULT '',
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `college_code` varchar(10) NOT NULL COMMENT 'Code of the college.',
+  `title` varchar(255) DEFAULT '' COMMENT 'Name of the college.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`college_code`,`school_id`),
   KEY `school_id` (`school_id`)
-);  ");
+) COMMENT='Colleges within the school, such as the College of Business.';  ");
 
 db_query("CREATE TABLE `degree_college` (
-  `major_code` varchar(100) NOT NULL DEFAULT '',
-  `college_code` varchar(10) DEFAULT '',
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `major_code` varchar(100) NOT NULL DEFAULT '' COMMENT 'Major code (degrees table).',
+  `college_code` varchar(10) DEFAULT '' COMMENT 'Code of the college (colleges table).',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`major_code`,`school_id`),
   KEY `college_code` (`college_code`),
   KEY `school_id` (`school_id`)
-);  ");
+) COMMENT='Which college each major belongs to.';  ");
 
 
 $q = "
 CREATE TABLE `degree_requirements` (
-  `id` int(11)   AUTO_INCREMENT,
-  `degree_id` int(11)   DEFAULT '0',
-  `semester_num` int(11)   DEFAULT '0',
-  `group_id` int(11)   DEFAULT '0',
-  `group_requirement_type` varchar(10)   DEFAULT '',
-  `group_min_hours_allowed` decimal(8,4)   DEFAULT '0.0000',
-  `group_hours_required` decimal(8,4)   DEFAULT '0.0000',
-  `group_min_grade` varchar(10)   DEFAULT '',
-  `course_id` int(11)   DEFAULT '0',
-  `course_min_grade` varchar(10)   DEFAULT '',
-  `course_requirement_type` varchar(10)   DEFAULT '',
-  `data_entry_value` varchar(50)   DEFAULT '',
+  `id` int(11)   AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `degree_id` int(11)   DEFAULT '0' COMMENT 'Degree this requirement belongs to (degree_id in the degrees table).',
+  `semester_num` int(11)   DEFAULT '0' COMMENT 'Semester block the requirement is in, starting from 0.',
+  `group_id` int(11)   DEFAULT '0' COMMENT 'The required group (group_id in the groups table). 0 if the requirement is a course.',
+  `group_requirement_type` varchar(10)   DEFAULT '' COMMENT 'Requirement type of the group, such as m for major or e for elective.',
+  `group_min_hours_allowed` decimal(8,4)   DEFAULT '0.0000' COMMENT 'Fewest hours the student may take from the group, if there is a minimum.',
+  `group_hours_required` decimal(8,4)   DEFAULT '0.0000' COMMENT 'Hours the student must take from the group.',
+  `group_min_grade` varchar(10)   DEFAULT '' COMMENT 'Lowest acceptable grade for courses in the group.',
+  `course_id` int(11)   DEFAULT '0' COMMENT 'The required course (course_id in the courses table). 0 if the requirement is a group.',
+  `course_min_grade` varchar(10)   DEFAULT '' COMMENT 'Lowest acceptable grade for the course.',
+  `course_requirement_type` varchar(10)   DEFAULT '' COMMENT 'Requirement type of the course, such as m for major or e for elective.',
+  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject and number of the required course, such as ART~101. Identifies the course if its course_id changes.',
   PRIMARY KEY (`id`),
   KEY `degree_id` (`degree_id`),
   KEY `group_id` (`group_id`),
   KEY `dev` (`data_entry_value`)
-); ";
+) COMMENT='The courses and groups which each degree requires, by semester.'; ";
 db_query($q);
 
 $q = "
 CREATE TABLE `degree_tracks` (
-  `track_id` int(11) NOT NULL AUTO_INCREMENT,
-  `catalog_year` int(11) DEFAULT 2006,
-  `major_code` varchar(100) DEFAULT '',
-  `track_code` varchar(20) DEFAULT '',
-  `track_title` varchar(100) DEFAULT '',
-  `track_short_title` varchar(50) DEFAULT '',
-  `track_description` longtext DEFAULT NULL,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `track_id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique ID of the track.',
+  `catalog_year` int(11) DEFAULT 2006 COMMENT 'Catalog year this row applies to, such as 2026.',
+  `major_code` varchar(100) DEFAULT '' COMMENT 'Major code the track belongs to.',
+  `track_code` varchar(20) DEFAULT '' COMMENT 'Code of the track.',
+  `track_title` varchar(100) DEFAULT '' COMMENT 'Title of the track.',
+  `track_short_title` varchar(50) DEFAULT '' COMMENT 'Short version of the title.',
+  `track_description` longtext DEFAULT NULL COMMENT 'Description shown to users when they choose a track.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`track_id`) ,
   KEY `school_id` (`school_id`)
-);  ";
+) COMMENT='Tracks (degree options) which students may choose within a major.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `degrees` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `degree_id` int(11) DEFAULT 0,
-  `major_code` varchar(100)  DEFAULT '',
-  `degree_type` varchar(20)  DEFAULT '',
-  `degree_level` varchar(5)  DEFAULT '',
-  `degree_class` varchar(40)  DEFAULT 'MAJOR',
-  `title` varchar(200)  DEFAULT '',
-  `public_note` longtext  DEFAULT NULL,
-  `semester_titles_csv` longtext  DEFAULT NULL,
-  `catalog_year` int(11) DEFAULT 2006,
-  `exclude` int(11) DEFAULT 0,
-  `allow_dynamic` int(11) DEFAULT 0,
-  `advising_weight` int(11) DEFAULT 0,
-  `override_degree_hours` varchar(20)  DEFAULT '',
-  `min_tracks` int(11) DEFAULT 0,
-  `max_tracks` int(11) DEFAULT 0,
-  `default_tracks` varchar(255)  DEFAULT '',
-  `track_selection_config` longtext  DEFAULT NULL,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID. Not the same as degree_id.',
+  `degree_id` int(11) DEFAULT 0 COMMENT 'ID of the degree plan, used by the other tables.',
+  `major_code` varchar(100)  DEFAULT '' COMMENT 'Major code. A concentration or track follows a vertical bar, such as ART|_PAINT.',
+  `degree_type` varchar(20)  DEFAULT '' COMMENT 'Type of degree, such as BS or BA.',
+  `degree_level` varchar(5)  DEFAULT '' COMMENT 'Level of student the degree is for: UG (undergraduate) or GR (graduate).',
+  `degree_class` varchar(40)  DEFAULT 'MAJOR' COMMENT 'Machine name of the degree classification, such as MAJOR or MINOR.',
+  `title` varchar(200)  DEFAULT '' COMMENT 'Title of the degree.',
+  `public_note` longtext  DEFAULT NULL COMMENT 'Note shown to users who view the degree plan.',
+  `semester_titles_csv` longtext  DEFAULT NULL COMMENT 'Titles of the semester blocks, separated by commas.',
+  `catalog_year` int(11) DEFAULT 2006 COMMENT 'Catalog year this row applies to, such as 2026.',
+  `exclude` int(11) DEFAULT 0 COMMENT '1 to gray out the degree in the list of degrees, and to leave it out of What If mode. Normally 0.',
+  `allow_dynamic` int(11) DEFAULT 0 COMMENT '1 if the degree may be combined with other degrees, else 0.',
+  `advising_weight` int(11) DEFAULT 0 COMMENT 'Order in which combined degrees are displayed. Lower numbers come first.',
+  `override_degree_hours` varchar(20)  DEFAULT '' COMMENT 'Total hours of the degree, if FlightPath should not calculate them.',
+  `min_tracks` int(11) DEFAULT 0 COMMENT 'Not used. See track_selection_config.',
+  `max_tracks` int(11) DEFAULT 0 COMMENT 'Not used. See track_selection_config.',
+  `default_tracks` varchar(255)  DEFAULT '' COMMENT 'Not used. See track_selection_config.',
+  `track_selection_config` longtext  DEFAULT NULL COMMENT 'How many tracks a student may choose. One line for each classification: CLASS ~ MIN ~ MAX ~ DEFAULT_CSV.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`) ,
   KEY `degree_id` (`degree_id`) ,
   KEY `major_code` (`major_code`) ,
@@ -315,25 +319,25 @@ CREATE TABLE `degrees` (
   KEY `advising_weight` (`advising_weight`) ,
   KEY `catalog_year` (`catalog_year`) ,
   KEY `school_id` (`school_id`)
-);  ";
+) COMMENT='The degree plans. A degree has a row for each catalog year.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `draft_courses` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `course_id` int(11) DEFAULT 0,
-  `subject_id` varchar(10)  DEFAULT '',
-  `course_num` varchar(10)  DEFAULT '',
-  `catalog_year` int(11) DEFAULT 2006,
-  `title` longtext  DEFAULT NULL,
-  `description` longtext  DEFAULT NULL,
-  `min_hours` decimal(8,4) DEFAULT 0.0000,
-  `max_hours` decimal(8,4) DEFAULT 0.0000,
-  `repeat_hours` decimal(8,4) DEFAULT 0.0000,
-  `exclude` tinyint(4) DEFAULT 0,
-  `data_entry_comment` longtext  DEFAULT NULL,
-  `delete_flag` tinyint(4) DEFAULT 0,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID. Not the same as course_id.',
+  `course_id` int(11) DEFAULT 0 COMMENT 'ID of the course. Every catalog year and name of the same course has the same course_id.',
+  `subject_id` varchar(10)  DEFAULT '' COMMENT 'Subject code, such as ART.',
+  `course_num` varchar(10)  DEFAULT '' COMMENT 'Course number, such as 101.',
+  `catalog_year` int(11) DEFAULT 2006 COMMENT 'Catalog year this row applies to, such as 2026.',
+  `title` longtext  DEFAULT NULL COMMENT 'Title of the course.',
+  `description` longtext  DEFAULT NULL COMMENT 'Description from the course catalog.',
+  `min_hours` decimal(8,4) DEFAULT 0.0000 COMMENT 'Fewest credit hours the course can be taken for.',
+  `max_hours` decimal(8,4) DEFAULT 0.0000 COMMENT 'Most credit hours the course can be taken for. Greater than min_hours if the course has variable hours.',
+  `repeat_hours` decimal(8,4) DEFAULT 0.0000 COMMENT 'Total credit hours a student may earn by repeating the course.',
+  `exclude` tinyint(4) DEFAULT 0 COMMENT '1 to leave the course out of course lists and searches, else 0.',
+  `data_entry_comment` longtext  DEFAULT NULL COMMENT 'Note for FlightPath administrators. Other users do not see it.',
+  `delete_flag` tinyint(4) DEFAULT 0 COMMENT '1 if marked as deleted, else 0.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`) ,
   KEY `course_id` (`course_id`) ,
   KEY `subject_id` (`subject_id`) ,
@@ -345,66 +349,66 @@ CREATE TABLE `draft_courses` (
   KEY `catalog_year_2` (`catalog_year`,`exclude`,`school_id`,`delete_flag`),
   KEY `course_num_2` (`course_num`,`catalog_year`,`exclude`,`delete_flag`,`school_id`),
   KEY `catalog_year_3` (`catalog_year`,`exclude`,`delete_flag`)
-);  ";
+) COMMENT='Draft copy of the courses table, which administrators edit. It replaces that table when draft changes are applied.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `draft_degree_requirements` (
-  `id` int(11)   AUTO_INCREMENT,
-  `degree_id` int(11)   DEFAULT '0',
-  `semester_num` int(11)   DEFAULT '0',
-  `group_id` int(11)   DEFAULT '0',
-  `group_requirement_type` varchar(10)   DEFAULT '',
-  `group_min_hours_allowed` decimal(8,4)   DEFAULT '0.0000',
-  `group_hours_required` decimal(8,4)   DEFAULT '0.0000',
-  `group_min_grade` varchar(10)   DEFAULT '',
-  `course_id` int(11)   DEFAULT '0',
-  `course_min_grade` varchar(10)   DEFAULT '',
-  `course_requirement_type` varchar(10)   DEFAULT '',
-  `data_entry_value` varchar(50)   DEFAULT '',
+  `id` int(11)   AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `degree_id` int(11)   DEFAULT '0' COMMENT 'Degree this requirement belongs to (degree_id in the degrees table).',
+  `semester_num` int(11)   DEFAULT '0' COMMENT 'Semester block the requirement is in, starting from 0.',
+  `group_id` int(11)   DEFAULT '0' COMMENT 'The required group (group_id in the groups table). 0 if the requirement is a course.',
+  `group_requirement_type` varchar(10)   DEFAULT '' COMMENT 'Requirement type of the group, such as m for major or e for elective.',
+  `group_min_hours_allowed` decimal(8,4)   DEFAULT '0.0000' COMMENT 'Fewest hours the student may take from the group, if there is a minimum.',
+  `group_hours_required` decimal(8,4)   DEFAULT '0.0000' COMMENT 'Hours the student must take from the group.',
+  `group_min_grade` varchar(10)   DEFAULT '' COMMENT 'Lowest acceptable grade for courses in the group.',
+  `course_id` int(11)   DEFAULT '0' COMMENT 'The required course (course_id in the courses table). 0 if the requirement is a group.',
+  `course_min_grade` varchar(10)   DEFAULT '' COMMENT 'Lowest acceptable grade for the course.',
+  `course_requirement_type` varchar(10)   DEFAULT '' COMMENT 'Requirement type of the course, such as m for major or e for elective.',
+  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject and number of the required course, such as ART~101. Identifies the course if its course_id changes.',
   PRIMARY KEY (`id`),
   KEY `degree_id` (`degree_id`),
   KEY `group_id` (`group_id`),
   KEY `dev` (`data_entry_value`)
-);";
+) COMMENT='Draft copy of the degree_requirements table, which administrators edit. It replaces that table when draft changes are applied.';";
 db_query($q);
 
 $q = "
 CREATE TABLE `draft_degree_tracks` (
-  `track_id` int(11) NOT NULL AUTO_INCREMENT,
-  `catalog_year` int(11) DEFAULT 2006,
-  `major_code` varchar(100) DEFAULT '',
-  `track_code` varchar(20) DEFAULT '',
-  `track_title` varchar(100) DEFAULT '',
-  `track_short_title` varchar(50) DEFAULT '',
-  `track_description` longtext DEFAULT NULL,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `track_id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique ID of the track.',
+  `catalog_year` int(11) DEFAULT 2006 COMMENT 'Catalog year this row applies to, such as 2026.',
+  `major_code` varchar(100) DEFAULT '' COMMENT 'Major code the track belongs to.',
+  `track_code` varchar(20) DEFAULT '' COMMENT 'Code of the track.',
+  `track_title` varchar(100) DEFAULT '' COMMENT 'Title of the track.',
+  `track_short_title` varchar(50) DEFAULT '' COMMENT 'Short version of the title.',
+  `track_description` longtext DEFAULT NULL COMMENT 'Description shown to users when they choose a track.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`track_id`) ,
   KEY `school_id` (`school_id`)
-); ";
+) COMMENT='Draft copy of the degree_tracks table, which administrators edit. It replaces that table when draft changes are applied.'; ";
 db_query($q);
 
 $q = "
 CREATE TABLE `draft_degrees` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `degree_id` int(11) DEFAULT 0,
-  `major_code` varchar(100)  DEFAULT '',
-  `degree_type` varchar(20)  DEFAULT '',
-  `degree_level` varchar(5)  DEFAULT '',
-  `degree_class` varchar(40)  DEFAULT 'MAJOR',
-  `title` varchar(200)  DEFAULT '',
-  `public_note` longtext  DEFAULT NULL,
-  `semester_titles_csv` longtext  DEFAULT NULL,
-  `catalog_year` int(11) DEFAULT 2006,
-  `exclude` int(11) DEFAULT 0,
-  `allow_dynamic` int(11) DEFAULT 0,
-  `advising_weight` int(11) DEFAULT 0,
-  `override_degree_hours` varchar(20)  DEFAULT '',
-  `min_tracks` int(11) DEFAULT 0,
-  `max_tracks` int(11) DEFAULT 0,
-  `default_tracks` varchar(255)  DEFAULT '',
-  `track_selection_config` longtext  DEFAULT NULL,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID. Not the same as degree_id.',
+  `degree_id` int(11) DEFAULT 0 COMMENT 'ID of the degree plan, used by the other tables.',
+  `major_code` varchar(100)  DEFAULT '' COMMENT 'Major code. A concentration or track follows a vertical bar, such as ART|_PAINT.',
+  `degree_type` varchar(20)  DEFAULT '' COMMENT 'Type of degree, such as BS or BA.',
+  `degree_level` varchar(5)  DEFAULT '' COMMENT 'Level of student the degree is for: UG (undergraduate) or GR (graduate).',
+  `degree_class` varchar(40)  DEFAULT 'MAJOR' COMMENT 'Machine name of the degree classification, such as MAJOR or MINOR.',
+  `title` varchar(200)  DEFAULT '' COMMENT 'Title of the degree.',
+  `public_note` longtext  DEFAULT NULL COMMENT 'Note shown to users who view the degree plan.',
+  `semester_titles_csv` longtext  DEFAULT NULL COMMENT 'Titles of the semester blocks, separated by commas.',
+  `catalog_year` int(11) DEFAULT 2006 COMMENT 'Catalog year this row applies to, such as 2026.',
+  `exclude` int(11) DEFAULT 0 COMMENT '1 to gray out the degree in the list of degrees, and to leave it out of What If mode. Normally 0.',
+  `allow_dynamic` int(11) DEFAULT 0 COMMENT '1 if the degree may be combined with other degrees, else 0.',
+  `advising_weight` int(11) DEFAULT 0 COMMENT 'Order in which combined degrees are displayed. Lower numbers come first.',
+  `override_degree_hours` varchar(20)  DEFAULT '' COMMENT 'Total hours of the degree, if FlightPath should not calculate them.',
+  `min_tracks` int(11) DEFAULT 0 COMMENT 'Not used. See track_selection_config.',
+  `max_tracks` int(11) DEFAULT 0 COMMENT 'Not used. See track_selection_config.',
+  `default_tracks` varchar(255)  DEFAULT '' COMMENT 'Not used. See track_selection_config.',
+  `track_selection_config` longtext  DEFAULT NULL COMMENT 'How many tracks a student may choose. One line for each classification: CLASS ~ MIN ~ MAX ~ DEFAULT_CSV.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`) ,
   KEY `degree_id` (`degree_id`) ,
   KEY `major_code` (`major_code`) ,
@@ -415,23 +419,23 @@ CREATE TABLE `draft_degrees` (
   KEY `degree_class` (`degree_class`) ,
   KEY `catalog_year` (`catalog_year`) ,
   KEY `school_id` (`school_id`)
-); ";
+) COMMENT='Draft copy of the degrees table, which administrators edit. It replaces that table when draft changes are applied.'; ";
 db_query($q);
 
 $q = "
 CREATE TABLE `draft_group_requirements` (
-  `id` int(11)   AUTO_INCREMENT,
-  `group_id` int(11)   DEFAULT '0',
-  `course_id` int(11)   DEFAULT '0',
-  `course_min_grade` varchar(10)   DEFAULT '',
-  `course_repeats` int(11)   DEFAULT '0',
-  `attributes` varchar(255) DEFAULT '',
-  `child_group_id` int(11)   DEFAULT '0',
-  `data_entry_value` varchar(50)   DEFAULT '',
+  `id` int(11)   AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `group_id` int(11)   DEFAULT '0' COMMENT 'Group this row belongs to (group_id in the groups table).',
+  `course_id` int(11)   DEFAULT '0' COMMENT 'A course in the group (course_id in the courses table). 0 if the row is a child group.',
+  `course_min_grade` varchar(10)   DEFAULT '' COMMENT 'Lowest acceptable grade for the course.',
+  `course_repeats` int(11)   DEFAULT '0' COMMENT 'How many more times the course may be used in this group, after the first.',
+  `attributes` varchar(255) DEFAULT '' COMMENT 'How the course is listed: a minus sign hides it, and an asterisk recommends it.',
+  `child_group_id` int(11)   DEFAULT '0' COMMENT 'A group inside this group, also called a branch. 0 if the row is a course.',
+  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject and number of the course, such as ART~101. Identifies the course if its course_id changes.',
   PRIMARY KEY (`id`),
   KEY `group_id` (`group_id`),
   KEY `dev` (`data_entry_value`)
-); ";
+) COMMENT='Draft copy of the group_requirements table, which administrators edit. It replaces that table when draft changes are applied.'; ";
 db_query($q);
 
 
@@ -439,19 +443,19 @@ db_query($q);
 $q = "
 
 CREATE TABLE `draft_groups` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `group_id` int(11) DEFAULT 0,
-  `group_name` varchar(200) DEFAULT '',
-  `title` varchar(255) DEFAULT '',
-  `public_note` longtext DEFAULT NULL,
-  `definition` longtext DEFAULT NULL,
-  `icon_filename` longtext DEFAULT NULL,
-  `catalog_year` int(11) DEFAULT 2006,
-  `priority` int(11) DEFAULT 50,
-  `delete_flag` tinyint(4) DEFAULT 0,
-  `data_entry_comment` longtext DEFAULT NULL,
-  `catalog_repeat` tinyint(4) DEFAULT 0,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID. Not the same as group_id.',
+  `group_id` int(11) DEFAULT 0 COMMENT 'ID of the group, used by the other tables.',
+  `group_name` varchar(200) DEFAULT '' COMMENT 'Internal name of the group, seen by administrators.',
+  `title` varchar(255) DEFAULT '' COMMENT 'Title of the group, shown to users.',
+  `public_note` longtext DEFAULT NULL COMMENT 'Note shown to users who view the group.',
+  `definition` longtext DEFAULT NULL COMMENT 'Rules which build the list of courses in the group, if the courses are not entered one by one.',
+  `icon_filename` longtext DEFAULT NULL COMMENT 'File name of the icon shown beside the group.',
+  `catalog_year` int(11) DEFAULT 2006 COMMENT 'Catalog year this row applies to, such as 2026.',
+  `priority` int(11) DEFAULT 50 COMMENT 'Order in which groups are filled with courses. Higher numbers are filled first.',
+  `delete_flag` tinyint(4) DEFAULT 0 COMMENT '1 if marked as deleted, else 0.',
+  `data_entry_comment` longtext DEFAULT NULL COMMENT 'Note for FlightPath administrators. Other users do not see it.',
+  `catalog_repeat` tinyint(4) DEFAULT 0 COMMENT '1 to take the number of repeats for each course from the course catalog, else 0.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`) ,
   KEY `group_id` (`group_id`) ,
   KEY `group_name` (`group_name`) ,
@@ -461,63 +465,63 @@ CREATE TABLE `draft_groups` (
   KEY `catalog_repeat` (`catalog_repeat`) ,
   KEY `priority` (`priority`) ,
   KEY `school_id` (`school_id`)
-);     ";
+) COMMENT='Draft copy of the groups table, which administrators edit. It replaces that table when draft changes are applied.';     ";
 db_query($q);
 
 $q = "
 CREATE TABLE `draft_instructions` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `instruction` longtext DEFAULT NULL,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `instruction` longtext DEFAULT NULL COMMENT 'Name of the change and its values, separated by commas, such as update_course_id,100,200,0.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`) ,
   KEY `school_id` (`school_id`)
-); ";
+) COMMENT='Changes to other tables which must be made when draft changes are applied. Emptied afterwards.'; ";
 db_query($q);
 
 $q = "
 CREATE TABLE `faculty` (
-  `cwid` varchar(30) NOT NULL,
-  `college` varchar(255) DEFAULT '',
-  `department_code` varchar(255) DEFAULT '',
-  `major_code_csv` varchar(255) DEFAULT '',
+  `cwid` varchar(30) NOT NULL COMMENT 'CWID of the user (users table).',
+  `college` varchar(255) DEFAULT '' COMMENT 'Code of the college the user belongs to.',
+  `department_code` varchar(255) DEFAULT '' COMMENT 'Code of the department the user belongs to. Departments are listed in the school settings.',
+  `major_code_csv` varchar(255) DEFAULT '' COMMENT 'Major codes the user is responsible for, separated by commas.',
   PRIMARY KEY (`cwid`),
   KEY `major_code_csv` (`major_code_csv`),
   KEY `department_code` (`department_code`),
   KEY `college` (`college`)
-);  ";
+) COMMENT='Extra details about users who are faculty or staff.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `group_requirements` (
-  `id` int(11)   AUTO_INCREMENT,
-  `group_id` int(11)   DEFAULT '0',
-  `course_id` int(11)   DEFAULT '0',
-  `course_min_grade` varchar(10)   DEFAULT '',
-  `course_repeats` int(11)   DEFAULT '0',
-  `attributes` varchar(255) DEFAULT '',
-  `child_group_id` int(11)   DEFAULT '0',
-  `data_entry_value` varchar(50)   DEFAULT '',
+  `id` int(11)   AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `group_id` int(11)   DEFAULT '0' COMMENT 'Group this row belongs to (group_id in the groups table).',
+  `course_id` int(11)   DEFAULT '0' COMMENT 'A course in the group (course_id in the courses table). 0 if the row is a child group.',
+  `course_min_grade` varchar(10)   DEFAULT '' COMMENT 'Lowest acceptable grade for the course.',
+  `course_repeats` int(11)   DEFAULT '0' COMMENT 'How many more times the course may be used in this group, after the first.',
+  `attributes` varchar(255) DEFAULT '' COMMENT 'How the course is listed: a minus sign hides it, and an asterisk recommends it.',
+  `child_group_id` int(11)   DEFAULT '0' COMMENT 'A group inside this group, also called a branch. 0 if the row is a course.',
+  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject and number of the course, such as ART~101. Identifies the course if its course_id changes.',
   PRIMARY KEY (`id`),
   KEY `group_id` (`group_id`),
   KEY `dev` (`data_entry_value`)
-); ";
+) COMMENT='The courses, and groups of courses, which are inside each group.'; ";
 db_query($q);
 
 $q = "
 CREATE TABLE `groups` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `group_id` int(11) DEFAULT 0,
-  `group_name` varchar(200) DEFAULT '',
-  `title` varchar(255) DEFAULT '',
-  `public_note` longtext DEFAULT NULL,
-  `definition` longtext DEFAULT NULL,
-  `icon_filename` longtext DEFAULT NULL,
-  `catalog_year` int(11) DEFAULT 2006,
-  `priority` int(11) DEFAULT 50,
-  `delete_flag` tinyint(4) DEFAULT 0,
-  `data_entry_comment` longtext DEFAULT NULL,
-  `catalog_repeat` tinyint(4) DEFAULT 0,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID. Not the same as group_id.',
+  `group_id` int(11) DEFAULT 0 COMMENT 'ID of the group, used by the other tables.',
+  `group_name` varchar(200) DEFAULT '' COMMENT 'Internal name of the group, seen by administrators.',
+  `title` varchar(255) DEFAULT '' COMMENT 'Title of the group, shown to users.',
+  `public_note` longtext DEFAULT NULL COMMENT 'Note shown to users who view the group.',
+  `definition` longtext DEFAULT NULL COMMENT 'Rules which build the list of courses in the group, if the courses are not entered one by one.',
+  `icon_filename` longtext DEFAULT NULL COMMENT 'File name of the icon shown beside the group.',
+  `catalog_year` int(11) DEFAULT 2006 COMMENT 'Catalog year this row applies to, such as 2026.',
+  `priority` int(11) DEFAULT 50 COMMENT 'Order in which groups are filled with courses. Higher numbers are filled first.',
+  `delete_flag` tinyint(4) DEFAULT 0 COMMENT '1 if marked as deleted, else 0.',
+  `data_entry_comment` longtext DEFAULT NULL COMMENT 'Note for FlightPath administrators. Other users do not see it.',
+  `catalog_repeat` tinyint(4) DEFAULT 0 COMMENT '1 to take the number of repeats for each course from the course catalog, else 0.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`) ,
   KEY `group_id` (`group_id`) ,
   KEY `group_name` (`group_name`) ,
@@ -527,183 +531,183 @@ CREATE TABLE `groups` (
   KEY `catalog_repeat` (`catalog_repeat`) ,
   KEY `priority` (`priority`) ,
   KEY `school_id` (`school_id`)
-);  ";
+) COMMENT='Groups of courses, from which students choose to fill a degree requirement.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `menu_router` (
-  `path` varchar(255)  ,
-  `access_callback` varchar(255) DEFAULT '',
-  `access_arguments` longtext,
-  `page_callback` varchar(255) DEFAULT '',
-  `page_arguments` longtext,
-  `title` varchar(255) DEFAULT '',
-  `description` longtext,
-  `type` tinyint(3) unsigned DEFAULT '0',
-  `tab_family` varchar(255) DEFAULT '',
-  `tab_parent` varchar(255) DEFAULT '',
-  `weight` int(11) DEFAULT '0',
-  `icon` varchar(255) DEFAULT '',
-  `page_settings` longtext,
-  `file` varchar(255) DEFAULT '',
+  `path` varchar(255) COMMENT 'Path of the page, such as admin/degrees. A percent sign is a wildcard.',
+  `access_callback` varchar(255) DEFAULT '' COMMENT 'Function which decides who may visit the page. Blank means user_has_permission(), and 1 means everyone.',
+  `access_arguments` longtext COMMENT 'Serialized arguments for the access callback, such as the name of a permission.',
+  `page_callback` varchar(255) DEFAULT '' COMMENT 'Function which builds the page.',
+  `page_arguments` longtext COMMENT 'Serialized arguments for the page callback.',
+  `title` varchar(255) DEFAULT '' COMMENT 'Title of the page or menu item.',
+  `description` longtext COMMENT 'Description of the page, shown in some menus.',
+  `type` tinyint(3) unsigned DEFAULT '0' COMMENT 'Type of menu item: 1 normal, 2 callback, 3 tab, 4 sub-tab, 5 default tab.',
+  `tab_family` varchar(255) DEFAULT '' COMMENT 'Machine name which groups tabs. Tabs with the same family are shown together.',
+  `tab_parent` varchar(255) DEFAULT '' COMMENT 'Path of the parent tab.',
+  `weight` int(11) DEFAULT '0' COMMENT 'Order of the item in its menu. Lower numbers come first.',
+  `icon` varchar(255) DEFAULT '' COMMENT 'Not used. See menu_icon in page_settings.',
+  `page_settings` longtext COMMENT 'Serialized options for the page, such as menu_icon and token_required.',
+  `file` varchar(255) DEFAULT '' COMMENT 'File which contains the callbacks, if it is not the .module file.',
   PRIMARY KEY (`path`),
   KEY `type` (`type`),
   KEY `tab_family` (`tab_family`)
-); ";
+) COMMENT='Every page (route) of the site. Rebuilt from hook_menu() when the menu cache is cleared.'; ";
 db_query($q);
 
 $q = "
 CREATE TABLE `modules` (
-  `path` varchar(255)  ,
-  `name` varchar(100)   DEFAULT '',
-  `version` varchar(20)   DEFAULT '',
-  `requires` longtext,
-  `enabled` int(11)   DEFAULT '0',
-  `weight` int(11)   DEFAULT '0',
-  `type` varchar(20)   DEFAULT '',
-  `schema` int(11)   DEFAULT '0',
-  `info` longtext,
+  `path` varchar(255) COMMENT 'Folder of the module, such as modules/calendar.',
+  `name` varchar(100)   DEFAULT '' COMMENT 'Machine name of the module.',
+  `version` varchar(20)   DEFAULT '' COMMENT 'Version of the module, or the word core.',
+  `requires` longtext COMMENT 'Other modules which this module needs, if any were given when it was installed.',
+  `enabled` int(11)   DEFAULT '0' COMMENT '1 if the module is enabled, else 0.',
+  `weight` int(11)   DEFAULT '0' COMMENT 'Order in which the modules run their hooks. Lower numbers run first.',
+  `type` varchar(20)   DEFAULT '' COMMENT 'Always the word module.',
+  `schema` int(11)   DEFAULT '0' COMMENT 'Version of the database tables of the module. DB updates run when the .info file has a different number.',
+  `info` longtext COMMENT 'Serialized details from the .info file.',
   PRIMARY KEY (`path`)
-); ";
+) COMMENT='The modules which are installed on this site.'; ";
 db_query($q);
 
 $q = "
 CREATE TABLE `role_permissions` (
-  `pid` int(10) unsigned   AUTO_INCREMENT,
-  `rid` int(10) unsigned   DEFAULT '0',
-  `perm` varchar(255)   DEFAULT '',
+  `pid` int(10) unsigned   AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `rid` int(10) unsigned   DEFAULT '0' COMMENT 'Role ID (roles table).',
+  `perm` varchar(255)   DEFAULT '' COMMENT 'Machine name of the permission.',
   PRIMARY KEY (`pid`),
   KEY `perm` (`perm`),
   KEY `rid` (`rid`)
-); ";
+) COMMENT='The permissions which each role has.'; ";
 db_query($q);
 
 $q = "
 CREATE TABLE `roles` (
-  `rid` int(11)   AUTO_INCREMENT,
-  `name` varchar(255)   DEFAULT '',
+  `rid` int(11)   AUTO_INCREMENT COMMENT 'Unique role ID. 1 is the anonymous user, and 2 is every user who is logged in.',
+  `name` varchar(255)   DEFAULT '' COMMENT 'Name of the role.',
   PRIMARY KEY (`rid`)
-); ";
+) COMMENT='Roles which can be given to users.'; ";
 db_query($q);
 
 $q = "
 CREATE TABLE `standardized_tests` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `test_id` varchar(20) DEFAULT '',
-  `category_id` varchar(20) DEFAULT '',
-  `position` int(11) DEFAULT 0,
-  `test_description` varchar(200) DEFAULT '',
-  `category_description` varchar(200) DEFAULT '',
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `test_id` varchar(20) DEFAULT '' COMMENT 'Code of the test.',
+  `category_id` varchar(20) DEFAULT '' COMMENT 'Code of the category (section) of the test.',
+  `position` int(11) DEFAULT 0 COMMENT 'Order of the category within the test.',
+  `test_description` varchar(200) DEFAULT '' COMMENT 'Name of the test.',
+  `category_description` varchar(200) DEFAULT '' COMMENT 'Name of the category.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`) ,
   KEY `school_id` (`school_id`)
-);  ";
+) COMMENT='Names of the standardized tests, and of the categories in each test.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `student_courses` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_cwid` varchar(30) DEFAULT '',
-  `subject_id` varchar(10) DEFAULT '',
-  `course_num` varchar(10) DEFAULT '',
-  `hours_awarded` decimal(8,4) DEFAULT 0.0000,
-  `grade` varchar(5) DEFAULT '',
-  `term_code` varchar(20) DEFAULT '',
-  `level_code` varchar(10) DEFAULT '',
-  `course_id` int(11) DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `student_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the student.',
+  `subject_id` varchar(10) DEFAULT '' COMMENT 'Subject code when the student took the course, such as ART.',
+  `course_num` varchar(10) DEFAULT '' COMMENT 'Course number when the student took the course, such as 101.',
+  `hours_awarded` decimal(8,4) DEFAULT 0.0000 COMMENT 'Credit hours earned.',
+  `grade` varchar(5) DEFAULT '' COMMENT 'Grade earned, or a code which means the course is in progress.',
+  `term_code` varchar(20) DEFAULT '' COMMENT 'Term the course was taken, such as 202140.',
+  `level_code` varchar(10) DEFAULT '' COMMENT 'Level the course was taken at, such as GR for graduate.',
+  `course_id` int(11) DEFAULT 0 COMMENT 'The course (course_id in the courses table).',
   PRIMARY KEY (`id`) ,
   KEY `student_cwid` (`student_cwid`) ,
   KEY `course_id` (`course_id`) ,
   KEY `level_code` (`level_code`)
-);  ";
+) COMMENT='Courses which students have taken here, or are taking now. Transfer credit is in student_transfer_courses.';  ";
 db_query($q);
 
 
 
 $q = "
 CREATE TABLE `student_degrees` (
-  `student_cwid` varchar(30) NOT NULL DEFAULT '',
-  `major_code` varchar(100) NOT NULL DEFAULT '',
-  `is_editable` tinyint DEFAULT '0',
-  `delete_flag` tinyint DEFAULT '0',
-  `extra_data` varchar(255) DEFAULT NULL,
+  `student_cwid` varchar(30) NOT NULL DEFAULT '' COMMENT 'CWID of the student.',
+  `major_code` varchar(100) NOT NULL DEFAULT '' COMMENT 'Major code of the degree or track (degrees table).',
+  `is_editable` tinyint DEFAULT '0' COMMENT '1 if it was selected in FlightPath and may be changed there, 0 if it came from the school records.',
+  `delete_flag` tinyint DEFAULT '0' COMMENT '1 if marked as deleted, else 0.',
+  `extra_data` varchar(255) DEFAULT NULL COMMENT 'Extra details saved by an import routine, such as where the degree came from.',
   PRIMARY KEY (`student_cwid`,`major_code`),
   KEY `extra_data` (`extra_data`(250)),
   KEY `major_code` (`major_code`),
   KEY `delete_flag` (`delete_flag`)
-);   ";
+) COMMENT='The degrees of each student, including minors, concentrations and tracks.';   ";
 db_query($q);
 
 
 $q = "
 CREATE TABLE `student_developmentals` (
-  `student_cwid` varchar(30) NOT NULL,
-  `requirement` varchar(15) NOT NULL DEFAULT '',
+  `student_cwid` varchar(30) NOT NULL COMMENT 'CWID of the student.',
+  `requirement` varchar(15) NOT NULL DEFAULT '' COMMENT 'Subject and number of the required course, such as MATH~090.',
   PRIMARY KEY (`student_cwid`,`requirement`),
   KEY `requirement` (`requirement`)
-); ";
+) COMMENT='Developmental courses which each student is required to take.'; ";
 db_query($q);
 
 
 $q = "
 CREATE TABLE `student_settings` (
-  `student_cwid` varchar(30) NOT NULL,
-  `settings` longtext DEFAULT NULL,
-  `posted` int(10) unsigned DEFAULT 0,
+  `student_cwid` varchar(30) NOT NULL COMMENT 'CWID of the student.',
+  `settings` longtext DEFAULT NULL COMMENT 'Serialized array of settings.',
+  `posted` int(10) unsigned DEFAULT 0 COMMENT 'Unix timestamp of when the settings were saved.',
   PRIMARY KEY (`student_cwid`)
-) ;  ";
+) COMMENT='Advising settings saved for each student, such as the selected degree tracks.' ;  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `student_substitutions` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_cwid` varchar(30) DEFAULT '',
-  `faculty_cwid` varchar(30) DEFAULT '',
-  `required_course_id` int(11) DEFAULT 0,
-  `required_entry_value` varchar(20) DEFAULT '',
-  `required_group_id` varchar(50) DEFAULT '',
-  `required_degree_id` int(11) unsigned DEFAULT 0,
-  `required_semester_num` int(11) DEFAULT 0,
-  `sub_course_id` int(11) DEFAULT 0,
-  `sub_entry_value` varchar(20) DEFAULT '',
-  `sub_term_code` varchar(20) DEFAULT '',
-  `sub_transfer_flag` tinyint(4) DEFAULT 0,
-  `sub_hours` decimal(8,4) DEFAULT 0.0000,
-  `sub_remarks` longtext DEFAULT NULL,
-  `posted` int(10) unsigned DEFAULT 0,
-  `delete_flag` tinyint(4) DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `student_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the student.',
+  `faculty_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the user who made the substitution.',
+  `required_course_id` int(11) DEFAULT 0 COMMENT 'The course being replaced (course_id in the courses table). 0 if a course was added to a group instead.',
+  `required_entry_value` varchar(20) DEFAULT '' COMMENT 'Subject and number of the course being replaced, such as ART~101. Identifies the course if its course_id changes.',
+  `required_group_id` varchar(50) DEFAULT '' COMMENT 'Group the substitution applies to, such as 5187361_5450264 (group ID and degree ID). Blank or 0 if none.',
+  `required_degree_id` int(11) unsigned DEFAULT 0 COMMENT 'Degree the substitution applies to (degree_id in the degrees table).',
+  `required_semester_num` int(11) DEFAULT 0 COMMENT 'Semester block the substitution applies to.',
+  `sub_course_id` int(11) DEFAULT 0 COMMENT 'The substitute course (course_id in the courses table), or its transfer_course_id if sub_transfer_flag is 1.',
+  `sub_entry_value` varchar(20) DEFAULT '' COMMENT 'Subject and number of the substitute course, such as ART~101. Blank for transfer credit.',
+  `sub_term_code` varchar(20) DEFAULT '' COMMENT 'Term the substitute course was taken, such as 202140.',
+  `sub_transfer_flag` tinyint(4) DEFAULT 0 COMMENT '1 if the substitute course is transfer credit, else 0.',
+  `sub_hours` decimal(8,4) DEFAULT 0.0000 COMMENT 'Hours of the substitute course which are used.',
+  `sub_remarks` longtext DEFAULT NULL COMMENT 'Remarks entered by the user who made the substitution.',
+  `posted` int(10) unsigned DEFAULT 0 COMMENT 'Unix timestamp of when the substitution was made.',
+  `delete_flag` tinyint(4) DEFAULT 0 COMMENT '1 if marked as deleted, else 0.',
   PRIMARY KEY (`id`),
   KEY `student_cwid` (`student_cwid`),
   KEY `rev` (`required_entry_value`),
   KEY `sev` (`sub_entry_value`)
-);  ";
+) COMMENT='Course substitutions which advisors have made for students.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `student_tests` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_cwid` varchar(30) DEFAULT '',
-  `test_id` varchar(20) DEFAULT '',
-  `category_id` varchar(20) DEFAULT '',
-  `score` varchar(10) DEFAULT '',
-  `date_taken` datetime DEFAULT '1970-01-01 00:00:01',
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `student_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the student.',
+  `test_id` varchar(20) DEFAULT '' COMMENT 'Code of the test (standardized_tests table).',
+  `category_id` varchar(20) DEFAULT '' COMMENT 'Code of the category (standardized_tests table).',
+  `score` varchar(10) DEFAULT '' COMMENT 'Score earned.',
+  `date_taken` datetime DEFAULT '1970-01-01 00:00:01' COMMENT 'Date the test was taken.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`),
   KEY `student_cwid` (`student_cwid`),
   KEY `school_id` (`school_id`)
-); ";
+) COMMENT='Scores which students have earned on standardized tests.'; ";
 db_query($q);
 
 $q = "
 CREATE TABLE `student_transfer_courses` (
-  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
-  `student_cwid` varchar(30) DEFAULT '',
-  `transfer_course_id` int(11) DEFAULT 0,
-  `student_specific_course_title` varchar(255) DEFAULT '',
-  `term_code` varchar(20) DEFAULT '',
-  `grade` varchar(5) DEFAULT '',
-  `hours_awarded` decimal(8,4) DEFAULT 0.0000,
-  `level_code` varchar(10) DEFAULT '',
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `student_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the student.',
+  `transfer_course_id` int(11) DEFAULT 0 COMMENT 'The course at the other school (transfer_courses table).',
+  `student_specific_course_title` varchar(255) DEFAULT '' COMMENT 'Title of the course for this student, if it is not the one in the transfer_courses table.',
+  `term_code` varchar(20) DEFAULT '' COMMENT 'Term the credit belongs to, such as 202140.',
+  `grade` varchar(5) DEFAULT '' COMMENT 'Grade earned.',
+  `hours_awarded` decimal(8,4) DEFAULT 0.0000 COMMENT 'Credit hours awarded.',
+  `level_code` varchar(10) DEFAULT '' COMMENT 'Level the course was taken at, such as GR for graduate.',
   PRIMARY KEY (`id`) ,
   KEY `student_cwid` (`student_cwid`) ,
   KEY `transfer_id` (`transfer_course_id`) ,
@@ -711,141 +715,141 @@ CREATE TABLE `student_transfer_courses` (
   KEY `grade` (`grade`) ,
   KEY `level_code` (`level_code`) ,
   KEY `hrs` (`hours_awarded`)
-);  ";
+) COMMENT='Transfer credit which each student has earned.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `student_unassign_group` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_cwid` varchar(30) DEFAULT '',
-  `faculty_cwid` varchar(30) DEFAULT '',
-  `course_id` int(11) DEFAULT 0,
-  `term_code` varchar(20) DEFAULT '',
-  `transfer_flag` tinyint(4) DEFAULT 0,
-  `group_id` varchar(50) DEFAULT '',
-  `degree_id` int(11) DEFAULT 0,
-  `delete_flag` tinyint(4) DEFAULT 0,
-  `posted` int(10) unsigned DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `student_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the student.',
+  `faculty_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the user who removed the course.',
+  `course_id` int(11) DEFAULT 0 COMMENT 'The course (course_id in the courses table), or its transfer_course_id if transfer_flag is 1.',
+  `term_code` varchar(20) DEFAULT '' COMMENT 'Term the course was taken, such as 202140.',
+  `transfer_flag` tinyint(4) DEFAULT 0 COMMENT '1 if the course is transfer credit, else 0.',
+  `group_id` varchar(50) DEFAULT '' COMMENT 'Group the course was removed from, such as 5187361_5450264 (group ID and degree ID).',
+  `degree_id` int(11) DEFAULT 0 COMMENT 'Degree the group is in (degree_id in the degrees table).',
+  `delete_flag` tinyint(4) DEFAULT 0 COMMENT '1 if marked as deleted, else 0.',
+  `posted` int(10) unsigned DEFAULT 0 COMMENT 'Unix timestamp of when the course was removed.',
   PRIMARY KEY (`id`),
   KEY `student_cwid` (`student_cwid`),
   KEY `faculty_cwid` (`faculty_cwid`),
   KEY `delete_flag` (`delete_flag`)
-);  ";
+) COMMENT='Courses which an advisor has removed from a group, for one student.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `student_unassign_transfer_eqv` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_cwid` varchar(30) DEFAULT '',
-  `faculty_cwid` varchar(30) DEFAULT '',
-  `transfer_course_id` int(11) DEFAULT 0,
-  `delete_flag` tinyint(4) DEFAULT 0,
-  `posted` int(10) unsigned DEFAULT 0,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `student_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the student.',
+  `faculty_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the user who removed the equivalency.',
+  `transfer_course_id` int(11) DEFAULT 0 COMMENT 'The course at the other school (transfer_courses table).',
+  `delete_flag` tinyint(4) DEFAULT 0 COMMENT '1 if marked as deleted, else 0.',
+  `posted` int(10) unsigned DEFAULT 0 COMMENT 'Unix timestamp of when the equivalency was removed.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`),
   KEY `student_cwid` (`student_cwid`),
   KEY `faculty_cwid` (`faculty_cwid`),
   KEY `transfer_course_id` (`transfer_course_id`),
   KEY `delete_flag` (`delete_flag`),
   KEY `school_id` (`school_id`)
-);  ";
+) COMMENT='Transfer equivalencies which an advisor has removed, for one student.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `students` (
-  `cwid` varchar(30) NOT NULL DEFAULT '',
-  `cumulative_hours` varchar(8) DEFAULT '',
-  `gpa` varchar(5) DEFAULT '',
-  `rank_code` varchar(5) DEFAULT '',
-  `catalog_year` int(11) DEFAULT 2006,
-  `is_active` tinyint(11) DEFAULT 0,
+  `cwid` varchar(30) NOT NULL DEFAULT '' COMMENT 'CWID of the student (users table).',
+  `cumulative_hours` varchar(8) DEFAULT '' COMMENT 'Total credit hours earned.',
+  `gpa` varchar(5) DEFAULT '' COMMENT 'Cumulative grade point average.',
+  `rank_code` varchar(5) DEFAULT '' COMMENT 'Classification of the student, such as FR (freshman) or SO (sophomore).',
+  `catalog_year` int(11) DEFAULT 2006 COMMENT 'Catalog year whose degree requirements the student follows.',
+  `is_active` tinyint(11) DEFAULT 0 COMMENT '1 if the student is active (enrolled), else 0.',
   PRIMARY KEY (`cwid`),
   KEY `rank_code` (`rank_code`),
   KEY `is_active` (`is_active`)
-);  ";
+) COMMENT='Academic details of each student. Names and email addresses are in the users table.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `subjects` (
-  `subject_id` varchar(10) NOT NULL,
-  `college` varchar(10)  DEFAULT NULL,
-  `title` varchar(255)  DEFAULT NULL,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `subject_id` varchar(10) NOT NULL COMMENT 'Subject code, such as ART.',
+  `college` varchar(10)  DEFAULT NULL COMMENT 'Code of the college which offers the subject (colleges table).',
+  `title` varchar(255)  DEFAULT NULL COMMENT 'Name of the subject.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`subject_id`,`school_id`),
   KEY `school_id` (`school_id`)
-);  ";
+) COMMENT='Course subjects.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `transfer_courses` (
-  `transfer_course_id` int(11) NOT NULL AUTO_INCREMENT,
-  `institution_id` varchar(100) DEFAULT '',
-  `subject_id` varchar(10) DEFAULT '',
-  `course_num` varchar(10) DEFAULT '',
-  `title` varchar(100) DEFAULT '',
-  `description` longtext DEFAULT NULL,
-  `min_hours` decimal(8,4) DEFAULT 0.0000,
-  `max_hours` decimal(8,4) DEFAULT 0.0000,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `transfer_course_id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique ID of the transfer course.',
+  `institution_id` varchar(100) DEFAULT '' COMMENT 'The other school (transfer_institutions table).',
+  `subject_id` varchar(10) DEFAULT '' COMMENT 'Subject code used by the other school.',
+  `course_num` varchar(10) DEFAULT '' COMMENT 'Course number used by the other school.',
+  `title` varchar(100) DEFAULT '' COMMENT 'Title of the course.',
+  `description` longtext DEFAULT NULL COMMENT 'Description of the course.',
+  `min_hours` decimal(8,4) DEFAULT 0.0000 COMMENT 'Fewest credit hours the course can be taken for.',
+  `max_hours` decimal(8,4) DEFAULT 0.0000 COMMENT 'Most credit hours the course can be taken for.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`transfer_course_id`) ,
   KEY `ic` (`institution_id`) ,
   KEY `si` (`subject_id`) ,
   KEY `cn` (`course_num`) ,
   KEY `school_id` (`school_id`)
-);  ";
+) COMMENT='Courses at other schools, for which students have received transfer credit.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `transfer_eqv_per_student` (
-  `id` int(11) NOT NULL AUTO_INCREMENT,
-  `student_cwid` varchar(30) DEFAULT '',
-  `transfer_course_id` int(11) DEFAULT 0,
-  `local_course_id` int(11) DEFAULT 0,
-  `valid_term_code` varchar(20) DEFAULT '',
-  `broken_code` tinyint(4) DEFAULT 0,
+  `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
+  `student_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the student.',
+  `transfer_course_id` int(11) DEFAULT 0 COMMENT 'The course at the other school (transfer_courses table).',
+  `local_course_id` int(11) DEFAULT 0 COMMENT 'The course it counts as here (course_id in the courses table).',
+  `valid_term_code` varchar(20) DEFAULT '' COMMENT 'Term in which the equivalency took effect, such as 202140.',
+  `broken_code` tinyint(4) DEFAULT 0 COMMENT '0 for a one-to-one equivalency, which is the only kind FlightPath applies. 1 if the transfer course has more hours than the local course, or -1 if it has fewer.',
   PRIMARY KEY (`id`) ,
   KEY `student_cwid` (`student_cwid`) ,
   KEY `transfer_course_id` (`transfer_course_id`) ,
   KEY `local_course_id` (`local_course_id`) ,
   KEY `broken_code` (`broken_code`)
-);  ";
+) COMMENT='Which course here each transfer course counts as, for each student.';  ";
 db_query($q);
 
 $q = "
 CREATE TABLE `transfer_institutions` (
-  `institution_id` varchar(100) NOT NULL DEFAULT '',
-  `name` varchar(200) DEFAULT '',
-  `state` varchar(10) DEFAULT '',
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `institution_id` varchar(100) NOT NULL DEFAULT '' COMMENT 'Code of the other school.',
+  `name` varchar(200) DEFAULT '' COMMENT 'Name of the other school.',
+  `state` varchar(10) DEFAULT '' COMMENT 'State the other school is in.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`institution_id`) ,
   KEY `state` (`state`) ,
   KEY `name` (`name`) ,
   KEY `school_id` (`school_id`)
-); ";
+) COMMENT='Other schools from which students have transferred credit.'; ";
 db_query($q);
 
 $q = "
 CREATE TABLE `user_roles` (
-  `uid` int(11)  ,
-  `rid` int(11)   DEFAULT '0',
+  `uid` int(11) COMMENT 'User ID (users table).',
+  `rid` int(11)   DEFAULT '0' COMMENT 'Role ID (roles table).',
   PRIMARY KEY (`uid`,`rid`),
   KEY (`rid`)
-); ";
+) COMMENT='The roles given to each user.'; ";
 db_query($q);
 
 
 $q = "
 CREATE TABLE `user_settings` (
-  `uid` int(11) NOT NULL,
-  `name` varchar(255) NOT NULL,
-  `value` longtext DEFAULT NULL,
-  `updated` int(10) unsigned DEFAULT NULL,
+  `uid` int(11) NOT NULL COMMENT 'User ID (users table).',
+  `name` varchar(255) NOT NULL COMMENT 'Machine name of the setting.',
+  `value` longtext DEFAULT NULL COMMENT 'Value of the setting.',
+  `updated` int(10) unsigned DEFAULT NULL COMMENT 'Unix timestamp of the last change.',
   PRIMARY KEY (`uid`,`name`),
   KEY `value` (`value`(768)),
   KEY `uid` (`uid`),
   KEY `name` (`name`),
   KEY `updated` (`updated`)
-);";
+) COMMENT='Settings which users choose for themselves, such as how they are notified.';";
 db_query($q);
 
 
@@ -853,18 +857,18 @@ db_query($q);
 
 $q = "
 CREATE TABLE `users` (
-  `uid` int(11) NOT NULL AUTO_INCREMENT,
-  `user_name` varchar(50) DEFAULT '',
-  `password` varchar(255) DEFAULT '',
-  `is_student` tinyint(4) DEFAULT 0,
-  `is_faculty` tinyint(4) DEFAULT 0,
-  `email` varchar(255) DEFAULT '',
-  `cwid` varchar(30) DEFAULT '',
-  `f_name` varchar(100) DEFAULT '',
-  `l_name` varchar(100) DEFAULT '',
-  `is_disabled` tinyint(4) DEFAULT 0,
-  `last_login` int(10) unsigned DEFAULT 0,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `uid` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique user ID. 0 is the anonymous user, and 1 is the administrator.',
+  `user_name` varchar(50) DEFAULT '' COMMENT 'Name the user logs in with.',
+  `password` varchar(255) DEFAULT '' COMMENT 'Hash of the password.',
+  `is_student` tinyint(4) DEFAULT 0 COMMENT '1 if the user is a student, else 0.',
+  `is_faculty` tinyint(4) DEFAULT 0 COMMENT '1 if the user is faculty or staff, else 0.',
+  `email` varchar(255) DEFAULT '' COMMENT 'Email address.',
+  `cwid` varchar(30) DEFAULT '' COMMENT 'Campus-wide ID of the user. Other tables use it to identify students and faculty.',
+  `f_name` varchar(100) DEFAULT '' COMMENT 'First name.',
+  `l_name` varchar(100) DEFAULT '' COMMENT 'Last name.',
+  `is_disabled` tinyint(4) DEFAULT 0 COMMENT '1 if the user may not log in and is left out of searches, else 0.',
+  `last_login` int(10) unsigned DEFAULT 0 COMMENT 'Unix timestamp of the last login. 0 if the user has never logged in.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`uid`) ,
   KEY `cwid` (`cwid`) ,
   KEY `user_name` (`user_name`) ,
@@ -873,46 +877,46 @@ CREATE TABLE `users` (
   KEY `is_student` (`is_student`) ,
   KEY `email` (`email`) ,
   KEY `school_id` (`school_id`)
-);  ";
+) COMMENT='Everyone who can log in: students, faculty and staff.';  ";
 db_query($q);
 
 
 
 $q = "
 CREATE TABLE `variables` (
-  `name` varchar(255)  ,
-  `value` longtext,
+  `name` varchar(255) COMMENT 'Machine name of the setting. The setting of one school ends in ~~school_ and the school ID.',
+  `value` longtext COMMENT 'Serialized value of the setting.',
   PRIMARY KEY (`name`)
-); ";
+) COMMENT='Settings of the site. Read them with variable_get(), and save them with variable_set().'; ";
 db_query($q);
 
 
 $q = "
 CREATE TABLE `student_priority` (
-  `student_cwid` varchar(30) NOT NULL,
-  `priority_value` decimal(8,4) DEFAULT NULL,
-  `results` longtext DEFAULT NULL,
-  `updated` int(10) unsigned DEFAULT NULL,
+  `student_cwid` varchar(30) NOT NULL COMMENT 'CWID of the student.',
+  `priority_value` decimal(8,4) DEFAULT NULL COMMENT 'Points earned, as a percentage of the points possible.',
+  `results` longtext DEFAULT NULL COMMENT 'Serialized details of the calculation.',
+  `updated` int(10) unsigned DEFAULT NULL COMMENT 'Unix timestamp of the calculation.',
   PRIMARY KEY (`student_cwid`) ,
   KEY `priority_value` (`priority_value`),
   KEY `updated` (`updated`)
-);  ";
+) COMMENT='The academic priority calculated for each student by the Student Priority module.';  ";
 db_query($q);
 
 
 
 $q = "
 CREATE TABLE `user_attributes` (
-  `uid` int(11) NOT NULL,
-  `name` varchar(255) NOT NULL,
-  `value` longtext DEFAULT NULL,
-  `updated` int(10) unsigned DEFAULT NULL,
+  `uid` int(11) NOT NULL COMMENT 'User ID (users table).',
+  `name` varchar(255) NOT NULL COMMENT 'Machine name of the attribute, such as mobile_phone.',
+  `value` longtext DEFAULT NULL COMMENT 'Value of the attribute.',
+  `updated` int(10) unsigned DEFAULT NULL COMMENT 'Unix timestamp of the last change.',
   PRIMARY KEY (`uid`,`name`),
   KEY `value` (`value`(768)),
   KEY `uid` (`uid`),
   KEY `name` (`name`),
   KEY `updated` (`updated`)
-);  ";
+) COMMENT='Extra details about users, such as a mobile phone number, which modules can add.';  ";
 db_query($q);
 
 
@@ -921,37 +925,37 @@ db_query($q);
 // of each token is stored.
 $q = "
 CREATE TABLE `user_tokens` (
-  `token_hash` char(64) NOT NULL,
-  `uid` int(11) NOT NULL,
-  `type` varchar(32) NOT NULL,
-  `created` int(10) unsigned NOT NULL,
-  `expires` int(10) unsigned NOT NULL,
-  `data` text DEFAULT NULL,
+  `token_hash` char(64) NOT NULL COMMENT 'Keyed hash of the token. The token itself is not stored.',
+  `uid` int(11) NOT NULL COMMENT 'User the token belongs to (users table).',
+  `type` varchar(32) NOT NULL COMMENT 'What the token is for, such as mfa_device.',
+  `created` int(10) unsigned NOT NULL COMMENT 'Unix timestamp of when the token was created.',
+  `expires` int(10) unsigned NOT NULL COMMENT 'Unix timestamp of when the token expires.',
+  `data` text DEFAULT NULL COMMENT 'Other values kept with the token, as JSON.',
   PRIMARY KEY (`token_hash`),
   KEY `user_type` (`uid`,`type`),
   KEY `expires` (`expires`)
-);  ";
+) COMMENT='Hashed security tokens which expire, such as for password resets and devices remembered for MFA.';  ";
 db_query($q);
 
 
 
 $q = "
 CREATE TABLE `watchdog` (
-  `wid` int(11) unsigned NOT NULL AUTO_INCREMENT,
-  `uid` int(11) unsigned DEFAULT 0,
-  `user_name` varchar(50) DEFAULT '',
-  `cwid` varchar(30) DEFAULT '',
-  `type` varchar(100) DEFAULT '',
-  `message` longtext DEFAULT NULL,
-  `variables` longtext DEFAULT NULL,
-  `severity` tinyint(3) unsigned DEFAULT 0,
-  `location` longtext DEFAULT NULL,
-  `referer` longtext DEFAULT NULL,
-  `ip` varchar(64) DEFAULT '',
-  `is_student` tinyint(4) DEFAULT 0,
-  `is_faculty` tinyint(4) DEFAULT 0,
-  `timestamp` int(11) unsigned DEFAULT 0,
-  `school_id` int(11) NOT NULL DEFAULT 0,
+  `wid` int(11) unsigned NOT NULL AUTO_INCREMENT COMMENT 'Unique ID of the log entry.',
+  `uid` int(11) unsigned DEFAULT 0 COMMENT 'User who was logged in (users table). 0 if nobody was.',
+  `user_name` varchar(50) DEFAULT '' COMMENT 'Login name of the user at the time.',
+  `cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the user at the time.',
+  `type` varchar(100) DEFAULT '' COMMENT 'Category of the entry. Usually the name of a module.',
+  `message` longtext DEFAULT NULL COMMENT 'Text of the entry. May contain placeholders, such as @user.',
+  `variables` longtext DEFAULT NULL COMMENT 'Serialized values for the placeholders in the message.',
+  `severity` tinyint(3) unsigned DEFAULT 0 COMMENT 'Severity of the entry: 1 alert, 3 error, 5 notice, 7 debug.',
+  `location` longtext DEFAULT NULL COMMENT 'Address of the page which was requested.',
+  `referer` longtext DEFAULT NULL COMMENT 'Address of the page the user came from.',
+  `ip` varchar(64) DEFAULT '' COMMENT 'IP address of the user.',
+  `is_student` tinyint(4) DEFAULT 0 COMMENT '1 if the user is a student, else 0.',
+  `is_faculty` tinyint(4) DEFAULT 0 COMMENT '1 if the user is faculty or staff, else 0.',
+  `timestamp` int(11) unsigned DEFAULT 0 COMMENT 'Unix timestamp of the entry.',
+  `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School of the user (schools table). 0 is the default school.',
   PRIMARY KEY (`wid`) USING BTREE,
   KEY `type` (`type`) USING BTREE,
   KEY `uid` (`uid`) USING BTREE,
@@ -964,7 +968,7 @@ CREATE TABLE `watchdog` (
   KEY `is_faculty` (`is_faculty`) USING BTREE,
   KEY `idx_combo1` (`uid`,`ip`,`type`,`timestamp`) USING BTREE,
   KEY `idx_combo2` (`timestamp`,`type`,`severity`,`wid`) USING BTREE
-);
+) COMMENT='The log of events and errors.';
 
 ";
 

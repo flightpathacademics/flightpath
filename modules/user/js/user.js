@@ -22,3 +22,15 @@ function userDeleteFaculty() {
     $("#fp-form-user_edit_user_form").submit();
   }
 }
+
+
+/**
+ * Called when a user chooses a picture to upload.  If the file is larger than the server accepts, tell them now, since
+ * the server would otherwise throw away the whole form.
+ */
+function userCheckImageSize(input) {
+  if (input.files && input.files[0] && input.files[0].size > Number(input.dataset.maxBytes)) {
+    fp_alert(input.dataset.maxMessage);
+    input.value = "";
+  }
+}

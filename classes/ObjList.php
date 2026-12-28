@@ -10,16 +10,16 @@ class ObjList
 		$this->array_list = array();
 		$this->i = 0;
 		$this->count = 0;
-		$this->is_empty = true;
+		$this->is_empty = TRUE;
 	}
 
 
-	function add($c, $bool_add_to_top = false)
+	function add($c, $bool_add_to_top = FALSE)
 	{
 		// Adds courses to the list.  Remember to perform
 		// reset_counter before using this list, or the count
 		// variable will be off!
-		if ($bool_add_to_top == false)
+		if ($bool_add_to_top == FALSE)
 		{
 			$this->array_list[] = $c;
 			//adminDebug(".....adding course");
@@ -34,7 +34,7 @@ class ObjList
 			// adminDebug("adding to top...");
 		}
 		
-			$this->is_empty = false;
+			$this->is_empty = FALSE;
 			$this->count = count($this->array_list);
 		
 		
@@ -61,7 +61,7 @@ class ObjList
 	{
 		if (count($this->array_list) > 0)
 		{
-			$this->is_empty = false;
+			$this->is_empty = FALSE;
 		}
 	}
 
@@ -96,7 +96,7 @@ class ObjList
 		{
 			return $this->get_element(0);
 		} else {
-			return false;
+			return FALSE;
 		}
 	}
 
@@ -118,7 +118,7 @@ class ObjList
 		{
 			return $this->get_element($c);
 		} else {
-			return false;
+			return FALSE;
 		}
 	}
 
@@ -149,21 +149,21 @@ class ObjList
 		// This will find all the matches of objC in the
 		// array, and return an ObjList of matches.
 		$rtn = new ObjList();
-		$bool_no_matches = true;
+		$bool_no_matches = TRUE;
 		for ($t = 0; $t < $this->count; $t++)
 		{
 			if ($this->array_list[$t]->equals($obj_c))
 			{
 				$rtn->add($this->array_list[$t]);
-				$bool_no_matches = false;
+				$bool_no_matches = FALSE;
 			}
 		}
 
-		if ($bool_no_matches == false)
+		if ($bool_no_matches == FALSE)
 		{
 			return $rtn;
 		} else {
-			return false;
+			return FALSE;
 		}
 
 	}
@@ -210,9 +210,9 @@ class ObjList
 		//adminDebug("here " . count($this->array_list));
 		if ($this->i < $this->count)
 		{
-			return true;
+			return TRUE;
 		} else {
-			return false;
+			return FALSE;
 		}
 	}
 
