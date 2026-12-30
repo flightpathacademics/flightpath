@@ -1418,7 +1418,7 @@ function admin_apply_draft_changes_perform_batch_operation(&$batch, $ops) {
       $temp = explode(",",$instruction);
 
       if (trim($temp[0]) == "update_course_id") {
-        $db->update_course_id(trim($temp[1]), trim($temp[2]), trim($temp[3]));
+        $db->update_course_id(trim($temp[1]), trim($temp[2]));
       }
 
       if (trim($temp[0]) == "update_course_requirement_from_name") {

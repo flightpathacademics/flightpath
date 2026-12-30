@@ -2,6 +2,12 @@ FlightPath 7.x Changelog
 ========================
 
 2026-12-27
+  On sites with more than one school, applying draft changes no longer loses saved
+  advising when a course is given a new ID, such as when it is made an equivalent of
+  another course.  Before, for schools other than the default, the advised course was
+  no longer checked, and courses moved out of a group went back in.  Records which
+  already lost their course are not repaired.
+
   A PHP warning no longer slows down or freezes the page, which mostly happened on
   the advising screen.  Log entries for warnings now show shorter details.
 
