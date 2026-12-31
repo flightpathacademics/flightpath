@@ -268,14 +268,14 @@ function course_search_download_syllabus() {
   $course_id = $cur["course_id"];
   $school_id = $db->get_school_id_for_course_id($course_id);
 
-  // Get the latest subject_id and course_num for this course!
+  // Get the latest subject_code and course_num for this course!
   $new_course = new Course();
   $new_course->course_id = $course_id;
   $new_course->school_id = $school_id;
   $new_course->catalog_year = variable_get_for_school("current_catalog_year", 2006, $school_id);
   $new_course->load_descriptive_data(FALSE, FALSE, TRUE);
 
-  $subject_id = $new_course->subject_id;
+  $subject_code = $new_course->subject_code;
   $course_num = $new_course->course_num;
 
   $files_path = $GLOBALS["fp_system_settings"]["file_system_path"];
@@ -285,7 +285,7 @@ function course_search_download_syllabus() {
     // Display a message, letting the user know it does not
     // exist.
     watchdog("syllabus", "fail,$course_id", array(), WATCHDOG_ERROR);
-    fp_add_message(t("Sorry, the syllabus for @course could not be found.", array("@course" => "$subject_id $course_num")));
+    fp_add_message(t("Sorry, the syllabus for @course could not be found.", array("@course" => "$subject_code $course_num")));
     // Just so admins can see:
     fpm("Admin: file path attempted: $files_path/custom/files/syllabi/$filename");
     return;
@@ -309,7 +309,7 @@ function course_search_download_syllabus() {
 
 
 
-  $fn = urlencode($subject_id . "_" . $course_num . "_SAMPLE_SYLLABUS") .".$ext";  // make it a safe filename.
+  $fn = urlencode($subject_code . "_" . $course_num . "_SAMPLE_SYLLABUS") .".$ext";  // make it a safe filename.
   $fn = str_replace("+"," ",$fn); // restore spaces from + symbols...
 
   // Give it to the browser!
@@ -345,14 +345,14 @@ function course_search_display_courses() {
 
   // catalog_year is always just whatever the current year is.
   $catalog_year = $current_catalog_year;
-  $subject_id = trim($_REQUEST["subject_id"] ?? '');
+  $subject_code = trim($_REQUEST["subject_code"] ?? '');
 
 
 
 
   $render["#catalog_year"] = $catalog_year;
   $render["#school_id"] = $school_id;
-  $render["#subject_id"] = $subject_id;
+  $render["#subject_code"] = $subject_code;
 
 
 
@@ -364,13 +364,13 @@ function course_search_display_courses() {
   // in our subjects table.
   $title = "";
   $res = db_query("SELECT * FROM subjects
-                   WHERE subject_id =?
-                   AND school_id = ? ", $subject_id, $school_id);
+                   WHERE subject_code =?
+                   AND school_id = ? ", $subject_code, $school_id);
   $cur = db_fetch_array($res);
   if ($cur) {
     $title = $cur["title"];
   }
-  if ($title == "") $title = strip_tags($subject_id);
+  if ($title == "") $title = strip_tags($subject_code);
 
 
   //$rtn .= t("Current catalog year:") . " <b>$catalog_year-" . ($catalog_year +1) . "</b>
@@ -394,12 +394,12 @@ function course_search_display_courses() {
   );
 
   // Draw the term selector.
-  $h_subject_id = htmlentities($subject_id, ENT_QUOTES);
+  $h_subject_code = htmlentities($subject_code, ENT_QUOTES);
   $html = "";
   $only_term = htmlentities(strip_tags($_REQUEST["only_term"] ?? ''), ENT_QUOTES);
   $html .= "<form id='term_form' action='" . fp_url("tools/course-search/courses") . "' method='GET'>
-           <input type='hidden' name='mode' value='$h_subject_id'>
-           <input type='hidden' name='subject_id' value='$h_subject_id'>
+           <input type='hidden' name='mode' value='$h_subject_code'>
+           <input type='hidden' name='subject_code' value='$h_subject_code'>
            <input type='hidden' name='school_id' value='$school_id'>
            ";
 
@@ -472,16 +472,16 @@ function course_search_display_courses() {
 
   $result = db_query("SELECT * FROM courses
               WHERE catalog_year = ?
-              AND subject_id = ?
+              AND subject_code = ?
               AND exclude = 0
               AND delete_flag = 0
               AND school_id = ?
-              ORDER BY course_num ", $catalog_year, $subject_id, $school_id);
+              ORDER BY course_num ", $catalog_year, $subject_code, $school_id);
   if ($result)
   {
     while ($cur = db_fetch_array($result))
     {
-      $n_subject_id = trim($cur["subject_id"]);
+      $n_subject_code = trim($cur["subject_code"]);
       $n_course_num = trim($cur["course_num"]);
       $n_course_id = $cur["course_id"];
       $n_school_id = $cur['school_id'];
@@ -680,7 +680,7 @@ function course_search_display_courses() {
                  <div class='course-search-course-title-row'
                       $on_click>
                        <!-- COURSE-NAME -->
-                       <span class='course-search-course-name'>$n_subject_id $n_course_num</span>
+                       <span class='course-search-course-name'>$n_subject_code $n_course_num</span>
                         $hyp1
                         <!-- END-COURSE-NAME ->
                         <!-- COURSE-TITLE -->
@@ -717,7 +717,7 @@ function course_search_display_courses() {
   }
 
 
-  watchdog("course_search", "User viewed courses in subject: @subject", array("@subject" => $subject_id));
+  watchdog("course_search", "User viewed courses in subject: @subject", array("@subject" => $subject_code));
 
 
   //$pC .= $screen->get_java_script_code();
@@ -1047,19 +1047,19 @@ function course_search_display_search() {
 
   $html .= "
     <div id='element-inner-wrapper-course-search-subject' class='form-element element-type-select '>
-      <select class='course-search-subject' name='subject_id'>
+      <select class='course-search-subject' name='subject_code'>
     ";
 
 
 
   // We want to make a pull-down list of all available subjects.
   // Keep in mind with this join-- we may have courses who have
-  // a subject_id, for which we don't have that subject in the subjects
+  // a subject_code, for which we don't have that subject in the subjects
   // table.
 
 
-  $query = "SELECT DISTINCT b.subject_id, a.title FROM courses b LEFT JOIN subjects a
-            ON (a.subject_id = b.subject_id)
+  $query = "SELECT DISTINCT b.subject_code, a.title FROM courses b LEFT JOIN subjects a
+            ON (a.subject_code = b.subject_code)
             WHERE exclude = 0
             AND catalog_year = ?
             AND a.school_id = b.school_id
@@ -1072,20 +1072,20 @@ function course_search_display_search() {
   {
     //fpm($cur);
     $title = trim($cur["title"]);
-    $subject_id = trim($cur["subject_id"]);
+    $subject_code = trim($cur["subject_code"]);
 
     if ($title == "") {
-      $title = $subject_id;
+      $title = $subject_code;
     }
 
-    $subjects[$subject_id] = $title;
+    $subjects[$subject_code] = $title;
   }
 
   asort($subjects);
 
-  foreach ($subjects as $subject_id => $title) {
+  foreach ($subjects as $subject_code => $title) {
 
-    $html .= "<option value='$subject_id'>$title ($subject_id)</option>";
+    $html .= "<option value='$subject_code'>$title ($subject_code)</option>";
 
 
 

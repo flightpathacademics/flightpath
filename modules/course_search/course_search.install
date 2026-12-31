@@ -12,7 +12,7 @@ function course_search_install() {
   `faculty_cwid` varchar(30) NOT NULL DEFAULT '' COMMENT 'CWID of the user who saved the row.',
   `course_id` int(11) NOT NULL DEFAULT 0 COMMENT 'The course (course_id in the courses table).',
   `term_code` varchar(20) NOT NULL DEFAULT '' COMMENT 'Term the course is expected to be offered, such as 202140. NOTA means the course is not anticipated.',
-  `entry_value` varchar(20) NOT NULL DEFAULT '' COMMENT 'Subject and number of the course, such as ART~101.',
+  `entry_value` varchar(20) NOT NULL DEFAULT '' COMMENT 'Subject code and number of the course, such as ART~101.',
   `posted` int(10) unsigned NOT NULL DEFAULT 0 COMMENT 'Unix timestamp of when the row was saved.',
   `capacity` int(11) DEFAULT NULL COMMENT 'Number of seats, if known.',
   PRIMARY KEY (`id`),
@@ -31,7 +31,7 @@ function course_search_install() {
         CREATE TABLE `course_syllabi` (
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
   `course_id` int(11) NOT NULL DEFAULT 0 COMMENT 'The course (course_id in the courses table).',
-  `course_perm_id` varchar(20) NOT NULL DEFAULT '' COMMENT 'Subject and number of the course when the file was uploaded, such as ART_101.',
+  `course_perm_id` varchar(20) NOT NULL DEFAULT '' COMMENT 'Subject code and number of the course when the file was uploaded, such as ART_101.',
   `filename` varchar(255) NOT NULL DEFAULT '' COMMENT 'Name of the file, in custom/files/syllabi.',
   `posted` int(10) unsigned NOT NULL DEFAULT 0 COMMENT 'Unix timestamp of the upload.',
   PRIMARY KEY (`id`),

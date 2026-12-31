@@ -502,10 +502,10 @@ function stats_report_course_use_summary() {
 
   $school_id = 0;  // TODO: school is selectable / based on user's school?
 
-  $subject_id = $course_num = $draft_check = "";
+  $subject_code = $course_num = $draft_check = "";
 
-  if (isset($_GET["subject_id"])) {
-    $subject_id = htmlentities(trim($_GET["subject_id"] ?? ''), ENT_QUOTES);
+  if (isset($_GET["subject_code"])) {
+    $subject_code = htmlentities(trim($_GET["subject_code"] ?? ''), ENT_QUOTES);
     $course_num = htmlentities(trim($_GET["course_num"] ?? ''), ENT_QUOTES);
     // $school_id = intval($_GET["school_id"]);  // TODO: not supported yet.
     if (isset($_GET['draft'])) {
@@ -519,7 +519,7 @@ function stats_report_course_use_summary() {
   }
 
   $rtn .= "<form action='" . fp_url("stats/reports/course-use-summary") . "' method='GET' >";
-  $rtn .= "Please enter a course's subject ID and course number to search:<br>";
+  $rtn .= "Please enter a course's subject code and course number to search:<br>";
 
   if (module_enabled("schools")) {
     $options = schools_get_schools_for_fapi();
@@ -534,7 +534,7 @@ function stats_report_course_use_summary() {
 
 
   $rtn .= "
-            <input type='text' name='subject_id' placeholder='Subject ID' size='10' value='$subject_id'> &nbsp;
+            <input type='text' name='subject_code' placeholder='Subject Code' size='10' value='$subject_code'> &nbsp;
             <input type='text' name='course_num' placeholder='Course Num' size='10' value='$course_num'> &nbsp;
             <input type='checkbox' name='draft' value='checked' $draft_check>Check draft tables? &nbsp;
             <input type='submit' value='Search'>
@@ -542,15 +542,15 @@ function stats_report_course_use_summary() {
 
   $rtn .= "</form>";
 
-  if ($subject_id && $course_num) {
+  if ($subject_code && $course_num) {
     $rtn .= "<hr>";
 
     // First, look up this course's ID.
     $db = get_global_database_handler();
-    $course_id = $db->get_course_id($subject_id, $course_num, '', $use_draft, $school_id);
+    $course_id = $db->get_course_id($subject_code, $course_num, '', $use_draft, $school_id);
 
     if ($course_id) {
-      $rtn .= "<h2>Course $subject_id $course_num (id is $course_id)</h2>";
+      $rtn .= "<h2>Course $subject_code $course_num (id is $course_id)</h2>";
 
       // Groups
       $rtn .= "<div><b>Groups:</b></div>
@@ -626,7 +626,7 @@ function stats_report_course_use_summary() {
   }
 
 
-  watchdog('stats', "report_course_use_summary subject_id:$subject_id, course_num:$course_num, school_id:$school_id, draft_check:$draft_check", array());
+  watchdog('stats', "report_course_use_summary subject_code:$subject_code, course_num:$course_num, school_id:$school_id, draft_check:$draft_check", array());
 
 
   return $rtn;
@@ -1375,7 +1375,7 @@ function stats_report_advisor_use($bool_only_return_total_number = FALSE) {
       $f_array[$faculty_cwid]++;
 
       $s_array[$faculty_cwid]["dept_name"] = $dept_name;
-      $s_array[$faculty_cwid]["college_name"] = ucwords(strtolower(trim($cur["college"])));
+      $s_array[$faculty_cwid]["college_name"] = ucwords(strtolower(trim($cur["college_code"])));
 
       $s_array[$faculty_cwid]["school_id"] = $school_id;
       $s_array[$faculty_cwid]["name"] = ucwords(strtolower(trim($cur["f_name"]) . " " . trim($cur["l_name"]))) . " ($faculty_cwid)";
@@ -1697,7 +1697,7 @@ function stats_report_student_course_list() {
   while($student->list_courses_taken->has_more()) {
     $course = $student->list_courses_taken->get_next();
 
-    $subjectID = $course->subject_id;
+    $subject_code = $course->subject_code;
     $courseNum = $course->course_num;
     $grade = $course->grade;
     $hours = $course->get_hours_awarded();
@@ -1705,7 +1705,7 @@ function stats_report_student_course_list() {
     $rnd = mt_rand(0,9999);
 
     if (is_object($course->course_transfer)) {
-      $subjectID = $course->course_transfer->subject_id;
+      $subject_code = $course->course_transfer->subject_code;
       $courseNum = $course->course_transfer->course_num;
       $grade = $course->course_transfer->grade;
       $hours = $course->course_transfer->get_hours_awarded();
@@ -1719,7 +1719,7 @@ function stats_report_student_course_list() {
     }
 
     $html_line = "
-              <td>$subjectID</td>
+              <td>$subject_code</td>
               <td>$courseNum</td>
               <td>$grade</td>
               <td>$hours</td>
@@ -1729,11 +1729,11 @@ function stats_report_student_course_list() {
 
     if ($course->bool_transfer) {
       // The $rnd makes sure this is unique, in case a course is showing as repeated in the same term.
-      $transfer_array["$course->term_code~$subjectID~$courseNum~$rnd"] = $html_line;
+      $transfer_array["$course->term_code~$subject_code~$courseNum~$rnd"] = $html_line;
     }
     else {
       // The $rnd makes sure this is unique, in case a course is showing as repeated in the same term.
-      $local_array["$course->term_code~$subjectID~$courseNum~$rnd"] = $html_line;
+      $local_array["$course->term_code~$subject_code~$courseNum~$rnd"] = $html_line;
     }
 
 

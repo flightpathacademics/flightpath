@@ -596,7 +596,7 @@ class FlightPath extends stdClass
             $scr->load_descriptive_data();
             $outdated_note = t("This substitution is for the course %info on the
                       bare degree plan, but the student's current degree does
-                      not specify this course.", array("%info" => "$scr->subject_id $scr->course_num (id: $scr->course_id)"));
+                      not specify this course.", array("%info" => "$scr->subject_code $scr->course_num (id: $scr->course_id)"));
           }
         }
 
@@ -1112,20 +1112,20 @@ class FlightPath extends stdClass
 
   /**
    * Get the plain English title of a subject, from
-   * subject_id.  Ex: COSC = Computer Science.
+   * subject_code.  Ex: COSC = Computer Science.
    *
-   * @param string $subject_id
+   * @param string $subject_code
    * @return string
    */
-  function get_subject_title($subject_id, $school_id = 0)
+  function get_subject_title($subject_code, $school_id = 0)
   {
-    // From the subject_id, get the title.
+    // From the subject_code, get the title.
     // Example: COSC = Computer Science.
 
     $res = $this->db->db_query("SELECT title FROM subjects
-              WHERE subject_id = ?
+              WHERE subject_code = ?
               AND school_id = ?
-              LIMIT 1 ", $subject_id, $school_id);
+              LIMIT 1 ", $subject_code, $school_id);
     $cur = $this->db->db_fetch_array($res);
     if ($cur) {
       return trim($cur["title"]);
@@ -1174,7 +1174,7 @@ class FlightPath extends stdClass
                 AND school_id = :school_id
                 AND delete_flag = 0
                 $exclude_line
-              ORDER BY subject_id, course_num
+              ORDER BY subject_code, course_num
               $lim_line
               ", $params);
 
@@ -1184,7 +1184,7 @@ class FlightPath extends stdClass
 
       $course = new Course();
       $course->course_id = $cur["course_id"];
-      $course->subject_id = $cur["subject_id"];
+      $course->subject_code = $cur["subject_code"];
       $course->course_num = $cur["course_num"];
       $course->min_hours = $cur["min_hours"];
       $course->max_hours = $cur["max_hours"];
@@ -1546,7 +1546,7 @@ class FlightPath extends stdClass
 
       $new_course = new Course($course_id);
       $new_course->load_descriptive_data();
-      $entry_value = "$new_course->subject_id~$new_course->course_num";
+      $entry_value = "$new_course->subject_code~$new_course->course_num";
 
 
 
@@ -1573,7 +1573,7 @@ class FlightPath extends stdClass
           $degree_id = $tdegree_id;
           $new_course = new Course($tcourse_id);
           $new_course->load_descriptive_data();
-          $entry_value = "$new_course->subject_id~$new_course->course_num";
+          $entry_value = "$new_course->subject_code~$new_course->course_num";
           $bool_found_update_match = TRUE;
         }
 
@@ -1625,7 +1625,7 @@ class FlightPath extends stdClass
 
       $new_course = new Course($course_id);
       $new_course->load_descriptive_data();
-      $entry_value = "$new_course->subject_id~$new_course->course_num";
+      $entry_value = "$new_course->subject_code~$new_course->course_num";
 
       $advising_session_id = $advising_session_id_array[$advised_term_code];
 
@@ -1682,14 +1682,14 @@ class FlightPath extends stdClass
       {
         $new_course = new Course($course_id);
         $new_course->load_descriptive_data();
-        $required_entry_value = "$new_course->subject_id~$new_course->course_num";
+        $required_entry_value = "$new_course->subject_code~$new_course->course_num";
       }
 
       if ($sub_transfer_flag != 1)
       {
         $new_course = new Course($sub_course_id);
         $new_course->load_descriptive_data();
-        $sub_entry_value = "$new_course->subject_id~$new_course->course_num";
+        $sub_entry_value = "$new_course->subject_code~$new_course->course_num";
 
       }
 

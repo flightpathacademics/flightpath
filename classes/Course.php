@@ -23,7 +23,7 @@ class Course extends stdClass
   public $extra_attribs = '';
 
   // Course catalog data related:
-  public $subject_id = '', $course_num = '', $course_id = 0, $requirement_type = '', $catalog_year = '';
+  public $subject_code = '', $course_num = '', $course_id = 0, $requirement_type = '', $catalog_year = '';
   public $min_hours = 0, $max_hours = 0, $list_prereqs = '', $repeat_hours = 0;
   public $array_valid_names, $school_id = 0;
 
@@ -894,18 +894,18 @@ class Course extends stdClass
     $res = $this->db->db_query("SELECT * FROM $table_name
             WHERE course_id = ?
             AND delete_flag = '0'
-            ORDER BY subject_id, course_num ", $this->course_id);
+            ORDER BY subject_code, course_num ", $this->course_id);
     while($cur = $this->db->db_fetch_array($res))
     {
 
-      if (in_array($cur["subject_id"] . "~" . $cur["course_num"], $used_array))
+      if (in_array($cur["subject_code"] . "~" . $cur["course_num"], $used_array))
       { // skip ones we have already seen.
         continue;
       }
 
-      $used_array[] = $cur["subject_id"] . "~" . $cur["course_num"];
+      $used_array[] = $cur["subject_code"] . "~" . $cur["course_num"];
 
-      $rtn .= $cur["subject_id"] . " " . $cur["course_num"];
+      $rtn .= $cur["subject_code"] . " " . $cur["course_num"];
 
       if ($cur["exclude"] != '0' && $bool_add_exclude == TRUE)
       {
@@ -1269,14 +1269,14 @@ class Course extends stdClass
 
 
   /**
-   * This function is used for comparing a course name to the subject_id
+   * This function is used for comparing a course name to the subject_code
    * and course_num of $this.
-   * We expect a space between the subject_id and CourseNum in $str.
+   * We expect a space between the subject_code and CourseNum in $str.
    *
    * For example: MATH 1010
    *
-   * You may also ONLY specify a subject, ex: BIOL.  If you do that,
-   * then only the subject will be compared.
+   * You may also ONLY specify a subject code, ex: BIOL.  If you do that,
+   * then only the subject code will be compared.
    *
    * Example of use:  if ($c->name_equals("ART 101")) then do this etc.
    *
@@ -1286,12 +1286,12 @@ class Course extends stdClass
   function name_equals($str)
   {
     // We expect the str to be given to us
-    // with a space b/t the subject_id and course_num.
+    // with a space b/t the subject_code and course_num.
     // ex:  MATH 111
-    // may also ONLY specify the subject. ex:  BIOL
+    // may also ONLY specify the subject code. ex:  BIOL
 
-    // If our $subject_id is not populated, then call load_descriptive_data()
-    if ($this->subject_id == "") {
+    // If our $subject_code is not populated, then call load_descriptive_data()
+    if ($this->subject_code == "") {
       $this->load_descriptive_data();
     }
 
@@ -1299,7 +1299,7 @@ class Course extends stdClass
 
 
     $temp = explode(" ",$str);
-    if ($this->subject_id == $temp[0] && ($this->course_num == $temp[1] || trim($temp[1]) == ""))
+    if ($this->subject_code == $temp[0] && ($this->course_num == $temp[1] || trim($temp[1]) == ""))
     {
       return TRUE;
     }
@@ -1371,7 +1371,7 @@ class Course extends stdClass
                      AND a.institution_id = b.institution_id ", array($course_id));
       $cur = $this->db->db_fetch_array($res);
       if ($cur) {
-        $this->subject_id = $cur["subject_id"];
+        $this->subject_code = $cur["subject_code"];
         $this->course_num = $cur["course_num"];
         $this->course_id = $course_id;
         $this->school_id = $cur['school_id'];
@@ -1615,9 +1615,9 @@ class Course extends stdClass
     // First-- is this course in our GLOBALS cache for courses?
     // If it is, then load from that.
     if ($bool_load_from_global_cache == TRUE && $this->course_id != 0 &&
-        @$GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["subject_id"] != "")
+        @$GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["subject_code"] != "")
     {
-      $this->subject_id = $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["subject_id"];
+      $this->subject_code = $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["subject_code"];
       $this->course_num = $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["course_num"];
       $this->title = $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["title"];
       $this->description = $GLOBALS["fp_course_inventory"][$this->course_id][$cache_catalog_year]["description"];
@@ -1680,7 +1680,7 @@ class Course extends stdClass
         if ($this->bool_use_draft) {$table_name = "draft_$table_name";}
         $res2 = $db->db_query("SELECT * FROM $table_name
               WHERE course_id = ?
-              AND subject_id != ''
+              AND subject_code != ''
               AND delete_flag = 0
               $exclude_line
               AND catalog_year <= ?
@@ -1699,7 +1699,7 @@ class Course extends stdClass
           if ($this->bool_use_draft) {$table_name = "draft_$table_name";}
           $res3 = $db->db_query("SELECT * FROM $table_name
               WHERE course_id = ?
-              AND subject_id != ''
+              AND subject_code != ''
               AND delete_flag = 0
               AND catalog_year <= ?
               $cat_line
@@ -1715,7 +1715,7 @@ class Course extends stdClass
 
         $this->title = $this->fix_title($cur["title"]);
         $this->description = trim($cur["description"]);
-        $this->subject_id = trim(strtoupper($cur["subject_id"]));
+        $this->subject_code = trim(strtoupper($cur["subject_code"]));
         $this->course_num = trim(strtoupper($cur["course_num"]));
         $this->school_id = intval($cur["school_id"]);
 
@@ -1769,7 +1769,7 @@ class Course extends stdClass
                     AND exclude = 0 ", $this->course_id);
       while($cur = $this->db->db_fetch_array($res))
       {
-        $si = $cur["subject_id"];
+        $si = $cur["subject_code"];
         $cn = $cur["course_num"];
         if (in_array("$si~$cn", $this->array_valid_names))
         {
@@ -1782,13 +1782,13 @@ class Course extends stdClass
     } else if ($this->bool_transfer == TRUE)
     {
       // This is a transfer credit which did not have a local
-      // course eqv.  At the moment, the subject_id and
+      // course eqv.  At the moment, the subject_code and
       // course_num are empty.  So, let's fill them in with the
       // transfer credit's information.
       if ($this->course_transfer != NULL)
       {
 
-        $this->subject_id = $this->course_transfer->subject_id;
+        $this->subject_code = $this->course_transfer->subject_code;
         $this->course_num = $this->course_transfer->course_num;
         if ($this->course_transfer->get_hours_awarded() > 0)
         {
@@ -1807,7 +1807,7 @@ class Course extends stdClass
 
     if ($this->title == "")
     {
-      $this->title = "$this->subject_id $this->course_num";
+      $this->title = "$this->subject_code $this->course_num";
     }
 
 
@@ -1834,7 +1834,7 @@ class Course extends stdClass
 
     // Using NULL as an array key is deprecated as of PHP 8.5.  It has always meant the same as a blank key.
     $cache_course_id = $this->course_id ?? '';
-    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["subject_id"] = $this->subject_id;
+    $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["subject_code"] = $this->subject_code;
     $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["course_num"] = $this->course_num;
     $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["title"] = $this->title;
     $GLOBALS["fp_course_inventory"][$cache_course_id][$cache_catalog_year]["description"] = $this->description;
@@ -1880,7 +1880,7 @@ class Course extends stdClass
                                WHERE transfer_course_id = ? ", $this->course_id);
     $cur = $this->db->db_fetch_array($res);
 
-    $this->subject_id = $cur["subject_id"];
+    $this->subject_code = $cur["subject_code"];
     $this->course_num = $cur['course_num'];
     $this->title = $this->fix_title($cur['title']);
     $this->min_hours = $cur["min_hours"] * 1;
@@ -1948,7 +1948,7 @@ class Course extends stdClass
 
           if (!in_array($cur2["local_course_id"], $already)) {
             $c = new Course($cur2["local_course_id"]);
-            $this->transfer_eqv_text .= "$c->subject_id $c->course_num
+            $this->transfer_eqv_text .= "$c->subject_code $c->course_num
                   (" . $c->get_catalog_hours() . " " . t("hrs") . ") ";
             $already[] = $cur2["local_course_id"];
           }
@@ -2036,7 +2036,7 @@ class Course extends stdClass
 
     // Okay, now we go through and test for particular attributes
     // to be equal.
-    if ($this->subject_id == $course_c->subject_id
+    if ($this->subject_code == $course_c->subject_code
     && $this->course_num == $course_c->course_num
     && $this->institution == $course_c->institution)
     {
@@ -2069,13 +2069,13 @@ class Course extends stdClass
   {
     $rtn = "";
 
-    if ($this->subject_id == "") {
+    if ($this->subject_code == "") {
       $this->load_descriptive_data();
     }
     $x = '';
     if ($bool_show_random) {$x = "rnd:$this->random_id -";}
 
-    $rtn = $pad . "$this->course_id $x- $this->subject_id $this->course_num (" . $this->get_hours_awarded() . ") $this->grade $this->term_code";
+    $rtn = $pad . "$this->course_id $x- $this->subject_code $this->course_num (" . $this->get_hours_awarded() . ") $this->grade $this->term_code";
 
     if ($this->course_list_fulfilled_by->is_empty != TRUE) {
       // In other words, if this is a requirement, and it is
@@ -2225,7 +2225,7 @@ class Course extends stdClass
     "db_exclude", "array_index", "db_group_requirement_id", "db_degree_requirement_id", "array_valid_names",
     "data_entry_value", "db_group_attributes", "appears_in_semester_nums", "extra_attribs",
 
-    "subject_id", "course_num", "course_id", "requirement_type", "catalog_year",
+    "subject_code", "course_num", "course_id", "requirement_type", "catalog_year",
     "min_hours", "max_hours", "repeat_hours", "bool_outdated_sub",
 
     "bool_taken", "term_code", "section_number", "grade", "db_grade", "quality_points",

@@ -234,7 +234,7 @@ function prereqs_form_alter(&$form, $form_id) {
                           to prereqs will be instantly live.
                           <br>
 
-                          Enter data in this format:  SUBJECT_ID  COURSE_NUM  (MIN_GRADE)  -- you may leave off the min grade if any passing grade is acceptable.
+                          Enter data in this format:  SUBJECT_CODE  COURSE_NUM  (MIN_GRADE)  -- you may leave off the min grade if any passing grade is acceptable.
                           <br><br>Each row means 'AND this course'.  To have and option of more than one course required, enter on a single line, separated by the word 'or'.  <b>Remember to leave
                           spaces between courses, grades, or's, etc.</b><br>For more details, <a href='https://docs.flightpathacademics.com/degree-data/advanced/prerequisites/' target='_blank'>please refer to the documentation page</a>.
                           <br>
@@ -289,14 +289,14 @@ function prereqs_edit_course_form_validate($form, &$form_state) {
     foreach ($reqs as $details) {
 
       if (!$details["course_id"] || $details["course_id"] == 0) {
-        form_error("prereqs_prereqs", t("Prereqs: Could not find course %course in any catalog year.  Check spelling and try again.", array("%course" => $details["subject_id"] . " " . $details["course_num"])));
+        form_error("prereqs_prereqs", t("Prereqs: Could not find course %course in any catalog year.  Check spelling and try again.", array("%course" => $details["subject_code"] . " " . $details["course_num"])));
         continue;
       }
 
       // also make sure they didn't enter the same course as its own prereq...
       if (intval($details["course_id"]) == intval($form_state["values"]["course_id"])) {
         form_error("prereqs_prereqs", t("Prereqs: You entered %course for a prereq but that is the course you are currently editing.  A course cannot be its own prereq.
-                                          Please check your spelling and try again.", array("%course" => $details["subject_id"] . " " . $details["course_num"])));
+                                          Please check your spelling and try again.", array("%course" => $details["subject_code"] . " " . $details["course_num"])));
         continue;
       }
 
@@ -417,7 +417,7 @@ function prereqs_get_prereq_array_from_string($prereqs_str, $school_id = 0) {
 
       $temp = explode(" ", $course_line);
 
-      $subject_id = trim($temp[0]);
+      $subject_code = trim($temp[0]);
       $course_num = trim($temp[1] ?? '');
       $min_grade = trim(str_replace("(", "", $temp[2] ?? ''));
       $min_grade = trim(str_replace(")", "", $min_grade));
@@ -429,14 +429,14 @@ function prereqs_get_prereq_array_from_string($prereqs_str, $school_id = 0) {
         $min_grade = trim(str_replace(")", "", $temp2[1]));
       }
 
-      // Okay, now that we have the subject_id and course_num, let's find the course_id (if it exists).
-      $course_id = $db->get_course_id($subject_id, $course_num, '', FALSE, $school_id, TRUE);
+      // Okay, now that we have the subject_code and course_num, let's find the course_id (if it exists).
+      $course_id = $db->get_course_id($subject_code, $course_num, '', FALSE, $school_id, TRUE);
 
       $min_grade = strtoupper($min_grade);  // make sure it is all-caps
 
       // Okay, add to our return array.
       $rtn[$c][] = array(
-        "subject_id" => $subject_id,
+        "subject_code" => $subject_code,
         "course_num" => $course_num,
         "course_id" => $course_id,
         "min_grade" => $min_grade,
@@ -617,7 +617,7 @@ function prereqs_get_prereq_warnings_for_course(Course $course, ?Student $studen
             if (in_array($course_id . "~" . $details["min_grade"], $completed_courses)) $course_class = "prereqs-completed-course";
 
             $html .= "<span class='prereqs-req-course $course_class'>";
-            $html .= $details["subject_id"] . " " . $details["course_num"];
+            $html .= $details["subject_code"] . " " . $details["course_num"];
             if ($details["min_grade"] != "") {
               $html .= " (" . $details["min_grade"] . ") ";
             }

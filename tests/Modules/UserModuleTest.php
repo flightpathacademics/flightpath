@@ -819,7 +819,7 @@ class UserModuleTest extends FlightPathTestCase {
       $this->assertStringContainsString("user-image/{$uid}_", $form['mark_current_image']['value']);
       $this->assertSame('checkbox', $form['remove_image']['type']);
 
-      $values = array('uid' => $uid, 'faculty_cwid' => 'PHPUNIT_PICTURE', 'perform_action2' => '', 'email' => '', 'f_name' => 'Pat', 'l_name' => 'Test', 'is_disabled' => 0, 'college' => '', 'major_code_csv' => '', 'remove_image' => FALSE);
+      $values = array('uid' => $uid, 'faculty_cwid' => 'PHPUNIT_PICTURE', 'perform_action2' => '', 'email' => '', 'f_name' => 'Pat', 'l_name' => 'Test', 'is_disabled' => 0, 'college_code' => '', 'major_code_csv' => '', 'remove_image' => FALSE);
       user_edit_user_form_submit(array(), array('values' => $values));
       $this->assertCount(1, glob("$folder/*"));
       $values['remove_image'] = TRUE;

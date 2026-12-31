@@ -82,7 +82,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course->subject_id == "")
+      if ($course->subject_code == "")
       {
         $course->load_descriptive_data();
       }
@@ -374,7 +374,7 @@ class CourseList extends ObjList
       if (!$c->meets_min_grade_requirement_of(NULL, $min_grade))
       {
         $c->add_assignment_rejection_reason($degree_id, Course::ASSIGNMENT_REJECTION_MIN_GRADE);
-        //if ($min_grade == "B-") fpm("[did not meet min grade requirement of $min_grade :: $c->subject_id $c->course_num $c->grade");
+        //if ($min_grade == "B-") fpm("[did not meet min grade requirement of $min_grade :: $c->subject_code $c->course_num $c->grade");
         if ($bool_mark_repeats_exclude == TRUE)
         {
           // Since this course does not meet the min_grade,
@@ -404,7 +404,7 @@ class CourseList extends ObjList
         } // if bool_mark_repeats_exclude == TRUE
         else {
           // We did NOT meet the min_grade requirement!
-          //if ($min_grade == "B-") fpm("[did not meet min grade requirement of $min_grade :: $c->subject_id $c->course_num $c->grade");
+          //if ($min_grade == "B-") fpm("[did not meet min grade requirement of $min_grade :: $c->subject_code $c->course_num $c->grade");
           $c = FALSE;
           continue;
         }
@@ -820,7 +820,7 @@ class CourseList extends ObjList
 
 
   /**
-   * Returns an array containing the unique subject_id's of
+   * Returns an array containing the unique subject codes of
    * the courses in this list.  Its assumed to be ordered
    * already!
    *
@@ -829,18 +829,18 @@ class CourseList extends ObjList
    */
   function get_course_subjects($bool_ignore_excluded = TRUE)
   {
-    // returns an array containing the unique subject_id's
+    // returns an array containing the unique subject codes
     // of the courses in this list.
 
     // IMPORTANT:  The list is assumed to be ordered already!  Either
     // alphabetically or reverse alphabetically.
-    $old_subject_id = "";
+    $old_subject_code = "";
     $rtn_array = array();
 
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course->subject_id == "")
+      if ($course->subject_code == "")
       {
         $course->load_descriptive_data();
       }
@@ -862,7 +862,7 @@ class CourseList extends ObjList
         }
 
         // probably because it was excluded.
-        if ($subj != $course->subject_id) {
+        if ($subj != $course->subject_code) {
           continue;
         }
 
@@ -878,16 +878,16 @@ class CourseList extends ObjList
 
   /**
    * Go through the courseList and take out any course
-   * which does not have the $subject as its subject_id.
+   * which does not have $subject_code as its subject code.
    *
-   * @param string $subject
+   * @param string $subject_code
    * @param bool $bool_reassign_valid_name
    *     - If set to TRUE, we will look at other possible valid names
    *       for this course.  If we find one, we will reassign the course's
-   *       subject_id and course_num to the new valid name.
+   *       subject_code and course_num to the new valid name.
    *
    */
-  function exclude_all_subjects_except($subject, $bool_reassign_valid_name = TRUE)
+  function exclude_all_subjects_except($subject_code, $bool_reassign_valid_name = TRUE)
   {
 
     $new_course_list = new CourseList();
@@ -895,23 +895,23 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course->subject_id == $subject)
+      if ($course->subject_code == $subject_code)
       {
         $new_course_list->add($course);
         continue;
       }
 
-      // Not the right subject-- but perhaps the course has another
-      // valid name with this subject?  Ex: CSCI 373 and MATH 373.
+      // Not the right subject code-- but perhaps the course has another
+      // valid name with this subject code?  Ex: CSCI 373 and MATH 373.
 
       if ($bool_reassign_valid_name == TRUE && count($course->array_valid_names) > 1)
       {
         for ($x = 0; $x < count($course->array_valid_names); $x++)
         {
-          if (strstr($course->array_valid_names[$x], $subject))
+          if (strstr($course->array_valid_names[$x], $subject_code))
           {
             $temp = explode("~",$course->array_valid_names[$x]);
-            $course->subject_id = $temp[0];
+            $course->subject_code = $temp[0];
             $course->course_num = $temp[1];
 
             $new_course_list->add($course);
@@ -951,7 +951,7 @@ class CourseList extends ObjList
       }
 
       $c = $this->array_list[$t];
-      $str = "$c->subject_id ~~ $c->course_num ~~ $t";
+      $str = "$c->subject_code ~~ $c->course_num ~~ $t";
       array_push($tarray,$str);
     }
 
@@ -978,7 +978,7 @@ class CourseList extends ObjList
       }
 
       $c = $this->array_list[$t];
-      $str = "$c->subject_id ~~ $c->course_num ~~ $t";
+      $str = "$c->subject_code ~~ $c->course_num ~~ $t";
       array_push($tarray,$str);
     }
 
@@ -1023,7 +1023,7 @@ class CourseList extends ObjList
       }
 
       $c = $this->array_list[$t];
-      $str = "$c->subject_id ~~ $c->course_num ~~ $t";
+      $str = "$c->subject_code ~~ $c->course_num ~~ $t";
       array_push($tarray,$str);
     }
 
@@ -1040,7 +1040,7 @@ class CourseList extends ObjList
       }
 
       $c = $this->array_list[$t];
-      $str = "$c->subject_id ~~ $c->course_num ~~ $t";
+      $str = "$c->subject_code ~~ $c->course_num ~~ $t";
       array_push($t2array,$str);
     }
 
@@ -1240,7 +1240,7 @@ class CourseList extends ObjList
         // reverse-sort in the correct order.  Strange, but it fixes
         // a small display issue where PHYS 207 and PHYS 209, taken at
         // the same time, causes PHYS 209 to be displayed first.
-        // We also reverse the subject_id, again, so that
+        // We also reverse the subject_code, again, so that
         // MATH will be sorted above ZOOL, when taken at the same time.
         // This might not work at all, though...
         */
@@ -1248,8 +1248,8 @@ class CourseList extends ObjList
         // The 1000 - course_num bit doesn't work (throws a warning) if the course_num
         // is non-numeric.  Ex:  301A.  Let's instead use the same strrev() function on course_num, but we put it in quotes
         // to guarantee it gets evaluated as a string.
-        //$cn = strrev($c->subject_id) . "," . (1000 - $c->course_num);
-        $cn = strrev($c->subject_id) . "," . strrev("$c->course_num");
+        //$cn = strrev($c->subject_code) . "," . (1000 - $c->course_num);
+        $cn = strrev($c->subject_code) . "," . strrev("$c->course_num");
 
       }
       $str = "$c->term_code ~~ $cn ~~ $t";
@@ -1402,7 +1402,7 @@ class CourseList extends ObjList
   function sort_alphabetical_order($bool_reverse_order = FALSE, $bool_only_transfers = FALSE, $bool_set_array_index = FALSE, $subs_higher_priority_in_degree_id = 0, $bool_include_degree_sort = FALSE)
   {
     // Sort the list into alphabetical order, based
-    // on the subject_id and course_num.
+    // on the subject_code and course_num.
     $tarray = array();
     // Since I need the indexes, I will have to go through the array
     // myself...
@@ -1418,17 +1418,17 @@ class CourseList extends ObjList
 
       // If this is a transfer credit, make sure we load it's information
       if ($c->bool_transfer == TRUE && is_object($c->course_transfer)) {
-        if ($c->course_transfer->subject_id == '') {
+        if ($c->course_transfer->subject_code == '') {
           $c->course_transfer->load_descriptive_transfer_data();
         }
-        if ($c->subject_id == '') {
-          $c->subject_id = $c->course_transfer->subject_id;
+        if ($c->subject_code == '') {
+          $c->subject_code = $c->course_transfer->subject_code;
           $c->course_num = $c->course_transfer->course_num;
         }
       }
 
 
-      if ($c->subject_id == "")
+      if ($c->subject_code == "")
       {
         $c->load_descriptive_data();
       }
@@ -1439,7 +1439,7 @@ class CourseList extends ObjList
         if (@$c->details_by_degree_array[$subs_higher_priority_in_degree_id]["bool_substitution_new_from_split"] == TRUE
             || @$c->details_by_degree_array[$subs_higher_priority_in_degree_id]["bool_substitution_split"] == TRUE
             || @$c->details_by_degree_array[$subs_higher_priority_in_degree_id]["bool_substitution"] == TRUE) {
-          //fpm("here for $c->subject_id $c->course_num");
+          //fpm("here for $c->subject_code $c->course_num");
           $priority = 3;  // lower priority so it sorts higher in the list.
         }
       }
@@ -1482,17 +1482,17 @@ class CourseList extends ObjList
         // the transfer credit's SI and CN.
         if (is_object($c->course_transfer))
         {
-          $str = $degree_advising_weight . " ~~ " . $degree_title . " ~~ " . $c->course_transfer->subject_id . " ~~ " . $c->course_transfer->course_num ." ~~ $priority ~~ $tpad";
+          $str = $degree_advising_weight . " ~~ " . $degree_title . " ~~ " . $c->course_transfer->subject_code . " ~~ " . $c->course_transfer->course_num ." ~~ $priority ~~ $tpad";
         } else {
           // There was no transfer!
-          $str = "$degree_advising_weight ~~ $degree_title ~~ $c->subject_id ~~ $c->course_num ~~ $priority ~~ $tpad";
+          $str = "$degree_advising_weight ~~ $degree_title ~~ $c->subject_code ~~ $c->course_num ~~ $priority ~~ $tpad";
         }
       } else {
 
         // This is the one which will be run most often.  Just sort the list
         // in alphabetical order.
 
-        $str = "$degree_advising_weight ~~ $degree_title ~~ $c->subject_id ~~ $c->course_num ~~ $priority ~~ $tpad";
+        $str = "$degree_advising_weight ~~ $degree_title ~~ $c->subject_code ~~ $c->course_num ~~ $priority ~~ $tpad";
       }
       array_push($tarray,$str);
     }
@@ -1817,7 +1817,7 @@ class CourseList extends ObjList
       if ($bool_use_ignore_list == TRUE)
       {
         // Do ignore some courses...
-        $temp_course_name = $course->subject_id . " " . $course->course_num;
+        $temp_course_name = $course->subject_code . " " . $course->course_num;
         // Check in our settings to see if we should ignore this course
         // (configured in /custom/settings.php)
         if (in_array($temp_course_name, csv_to_array(@variable_get_for_school("ignore_courses_from_hour_counts", "", $school_id)))) {
@@ -2177,7 +2177,7 @@ class CourseList extends ObjList
       if ($bool_use_ignore_list == TRUE)
       {
         // Do ignore some courses...
-        $temp_course_name = $course->subject_id . " " . $course->course_num;
+        $temp_course_name = $course->subject_code . " " . $course->course_num;
         // Check in our settings to see if we should ignore this course
         // (configured in /custom/settings.php)
         if (in_array($temp_course_name, csv_to_array(@variable_get_for_school("ignore_courses_from_hour_counts", "", $school_id)))) {
@@ -2333,7 +2333,7 @@ class CourseList extends ObjList
       if ($bool_use_ignore_list == TRUE)
       {
         // Do ignore some courses...
-        $temp_course_name = $course->subject_id . " " . $course->course_num;
+        $temp_course_name = $course->subject_code . " " . $course->course_num;
         // Check in our settings to see if we should ignore this course
         // (configured in /custom/settings.php)
         if (in_array($temp_course_name, csv_to_array(@variable_get_for_school("ignore_courses_from_hour_counts", "", $school_id)))) {
@@ -2630,7 +2630,7 @@ class CourseList extends ObjList
     for ($t = 0; $t < $this->count; $t++)
     {
       $course = $this->array_list[$t];
-      if ($course->subject_id == "")
+      if ($course->subject_code == "")
       { // load descriptive data (include exclude info)
         $course->load_descriptive_data();
       }

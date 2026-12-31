@@ -763,7 +763,7 @@ function hook_group_load(&$group) {
  * @see hook_degree_plan_load()
  */
 function hook_course_load(&$course) {
-  if ($course->subject_id == "YXZ") {
+  if ($course->subject_code == "YXZ") {
     $course->is_xyz = TRUE;
   }
 }

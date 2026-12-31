@@ -180,7 +180,7 @@ class DatabaseHandlerTest extends FlightPathTestCase
 
     $this->assertNotFalse($row);
     $this->assertSame(181405, (int) $row->course_id);
-    $this->assertSame("FINA", $row->subject_id);
+    $this->assertSame("FINA", $row->subject_code);
     $this->assertSame("2003", $row->course_num);
     $this->assertSame(2020, (int) $row->catalog_year);
   }

@@ -158,16 +158,16 @@ function admin_display_courses() {
   $q = "SELECT * FROM draft_courses
                         WHERE
                           catalog_year = ?
-                          AND subject_id BETWEEN ? AND ?
+                          AND subject_code BETWEEN ? AND ?
                           AND delete_flag = 0
                           $extra_where_conditions
-                        ORDER BY subject_id, course_num";
+                        ORDER BY subject_code, course_num";
   $result = db_query($q, $de_catalog_year, $ur, $lr);
   while ($cur = db_fetch_array($result)) {
     //extract($cur, 3, "db");
 
     $db_course_id = $cur['course_id'];
-    $db_subject_id = $cur['subject_id'];
+    $db_subject_code = $cur['subject_code'];
     $db_course_num = $cur['course_num'];
     $db_exclude = (string) $cur['exclude'];
     $db_min_hours = floatval($cur['min_hours']);
@@ -186,7 +186,7 @@ function admin_display_courses() {
                   WHERE course_id = ?
                     ", $db_course_id);
     while ($cur2 = db_fetch_array($res2)) {
-      if ($cur2["subject_id"] == $db_subject_id && $cur2["course_num"] == $db_course_num) {
+      if ($cur2["subject_code"] == $db_subject_code && $cur2["course_num"] == $db_course_num) {
         continue;
       }
 
@@ -225,12 +225,12 @@ function admin_display_courses() {
       $rep_hours = "<div class='rep-msg'>rep to $db_repeat_hours</div>";
     }
 
-    // remove special chars from subject_id...
-    $display_subject_id = $db_subject_id;
-    $db_subject_id = str_replace("&","_A_",$db_subject_id);
+    // remove special chars from subject_code...
+    $display_subject_code = $db_subject_code;
+    $db_subject_code = str_replace("&","_A_",$db_subject_code);
 
 
-    $url = fp_url("admin/courses/edit-course", "course_id=$db_course_id&subject_id=$db_subject_id&course_num=$db_course_num&de_catalog_year=$de_catalog_year");
+    $url = fp_url("admin/courses/edit-course", "course_id=$db_course_id&subject_code=$db_subject_code&course_num=$db_course_num&de_catalog_year=$de_catalog_year");
 
 
     $render['course_row_' . $db_course_id] = array(
@@ -243,7 +243,7 @@ function admin_display_courses() {
                     >
                       <td valign='top' width=''>
                           <a name='course_$db_course_id'></a>
-                          <div>$display_subject_id $db_course_num - $db_title</div>
+                          <div>$display_subject_code $db_course_num - $db_title</div>
 
                   </td>
                   <td>
@@ -259,7 +259,7 @@ function admin_display_courses() {
                     'school_id' => $db_school_id,
                     'catalog_year' => $de_catalog_year,
                     'db_row' => $cur,
-                    'subject_id' => $db_subject_id,
+                    'subject_code' => $db_subject_code,
                     'course_num' => $db_course_num,
                   ),
 
@@ -386,8 +386,8 @@ function admin_edit_course_form() {
   $db = get_global_database_handler();
 
   $course_id = fp_clean_id(trim($_REQUEST["course_id"] ?? ''));
-  $subject_id = trim($_REQUEST["subject_id"] ?? '');
-  $subject_id = str_replace("_A_","&",$subject_id);
+  $subject_code = trim($_REQUEST["subject_code"] ?? '');
+  $subject_code = str_replace("_A_","&",$subject_code);
   $course_num = trim($_REQUEST["course_num"] ?? '');
 
   $school_id = $db->get_school_id_for_course_id($course_id, TRUE);
@@ -395,7 +395,7 @@ function admin_edit_course_form() {
 
   $m = 0;
 
-  fp_set_title(t("Edit Course @course", array("@course" => fp_no_html_xss("$subject_id $course_num ($de_catalog_year)"))));
+  fp_set_title(t("Edit Course @course", array("@course" => fp_no_html_xss("$subject_code $course_num ($de_catalog_year)"))));
   fp_add_css(fp_get_module_path("admin") . "/css/admin.css");
   fp_add_js(fp_get_module_path("admin") . "/js/admin.js");
 
@@ -409,9 +409,9 @@ function admin_edit_course_form() {
     "value" => $course_id,
   );
 
-  $form["subject_id"] = array(
+  $form["subject_code"] = array(
     "type" => "hidden",
-    "value" => $subject_id,
+    "value" => $subject_code,
   );
 
   $form["course_num"] = array(
@@ -470,7 +470,7 @@ function admin_edit_course_form() {
     "value" => $all_names,
     "popup_description" => t("These are the possible display names for this course. Typically,
                               there will be only one name. Ex: ACCT 110. You must place a space
-                              between the subject ID and course number.
+                              between the subject code and course number.
 
                               If this course is known by another name (has an eqv course)
                               then enter it as well using a comma.
@@ -610,7 +610,7 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
   $db = get_global_database_handler();
 
   if ($course_names == "") {
-    $course_names = filter_plain($values["subject_id"] . " " . $values["course_num"]);
+    $course_names = filter_plain($values["subject_code"] . " " . $values["course_num"]);
   }
 
   $title = filter_plain($values["title"]);
@@ -696,7 +696,7 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
     if ($course == "") { continue; }
 
     $temp = explode(" ", $course);
-    $subject_id = trim($temp[0]);
+    $subject_code = trim($temp[0]);
     $course_num = trim($temp[1] ?? '');
 
     ////////////
@@ -704,7 +704,7 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
     if (strtolower($course_num) == "exclude" || $course_num == "") {
       form_error("course_names", t("It appears you specified an excluded course
             without a course number.  You entered %course.
-            Notice there is no course number. Please re-enter.", array("%course" => "$subject_id $course_num")));
+            Notice there is no course number. Please re-enter.", array("%course" => "$subject_code $course_num")));
       continue;
     }
 
@@ -714,62 +714,62 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
     // Do we exclude?
     if (isset($temp[2]) && strtolower(trim($temp[2])) == "exclude") {
       $exclude = 1;
-      // Set ALL courses with this subject_id and course_num to exclude!
+      // Set ALL courses with this subject_code and course_num to exclude!
       $res = db_query("UPDATE draft_courses
                 SET exclude = 1
-                WHERE subject_id = ?
+                WHERE subject_code = ?
                 AND course_num = ?
                 AND school_id = ?
-                ", $subject_id, $course_num, $school_id);
+                ", $subject_code, $course_num, $school_id);
 
 
     }
     else {
-      // Aet all courses with this subject_id and course_num to NOT exclude!
+      // Aet all courses with this subject_code and course_num to NOT exclude!
       $res = db_query("UPDATE draft_courses
                 SET exclude = 0
-                WHERE subject_id = ?
+                WHERE subject_code = ?
                 AND course_num = ?
                 AND school_id = ?
-                ", $subject_id, $course_num, $school_id);
+                ", $subject_code, $course_num, $school_id);
 
     }
 
-    // Does this subject_id and course_num already exist with a different course_id?  We use these rows below, but must
+    // Does this subject_code and course_num already exist with a different course_id?  We use these rows below, but must
     // find them now, because the next query replaces the course_id for this catalog year.  If the course is only in this
     // year, then we could not find its old course_id anymore.
     $res2 = db_query("SELECT * FROM draft_courses WHERE
-                subject_id = ?
+                subject_code = ?
                 AND course_num = ?
                 AND course_id != ?
                 AND course_id != '-12345'
-                AND school_id = ? ", $subject_id, $course_num, $course_id, $school_id);
+                AND school_id = ? ", $subject_code, $course_num, $course_id, $school_id);
 
     // Did the user specify a course which already exists?  If so,
     // mark that course's ID as -12345...
     $res = db_query("UPDATE draft_courses
                 SET course_id = '-12345'
-                WHERE subject_id = ?
+                WHERE subject_code = ?
                 AND course_num = ?
                 AND catalog_year = ?
-                AND school_id = ? ", $subject_id, $course_num, $de_catalog_year, $school_id);
+                AND school_id = ? ", $subject_code, $course_num, $de_catalog_year, $school_id);
 
 
 
     // We now have enough information to make an insertion into
     // the table.
     $query = "INSERT INTO draft_courses
-          (`course_id`,`subject_id`,`course_num`,`catalog_year`,
+          (`course_id`,`subject_code`,`course_num`,`catalog_year`,
             `title`,`description`,`min_hours`,`max_hours`,`repeat_hours`,
             `exclude`,`data_entry_comment`, `school_id`)
             values (?,?,?,?,?,?,?,?,?,?,?,?) ";
     //debug_c_t($query);
-    $res = db_query($query, $course_id,$subject_id,$course_num,$de_catalog_year,
+    $res = db_query($query, $course_id,$subject_code,$course_num,$de_catalog_year,
             $title,$description,$min_hours,$max_hours,$repeat_hours,
             $exclude,$data_entry_comment,$school_id);
 
     // Now, this part is tricky.  Are there any courses which already
-    // existed with this subject_id and course_num, but not this course_id?
+    // existed with this subject_code and course_num, but not this course_id?
     // This would happen if we add an eqv for a course that already existed
     // elsewhere.  We want to change that existing course's ID to match the
     // new one, but we also need to update EVERY table that used the old
@@ -808,19 +808,19 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
   // courses.
 
   // First thing's first.  Go through all the courses with the course_id
-  // of -12345.  If we find one that does not have the same subject_id
+  // of -12345.  If we find one that does not have the same subject_code
   // and course_num with the new ID, then this is a removed eqv, and
   // that is our cue that it should be it's own course.
-  $res = db_query("SELECT DISTINCT subject_id, course_num FROM draft_courses
+  $res = db_query("SELECT DISTINCT subject_code, course_num FROM draft_courses
               WHERE course_id = '-12345'
               AND school_id = ? ", $school_id);
   while ($cur = db_fetch_array($res)) {
-    $found_s_i = $cur["subject_id"];
+    $found_s_i = $cur["subject_code"];
     $found_c_n = $cur["course_num"];
     $db2 = new DatabaseHandler();
     $res2 = $db2->db_query("SELECT * FROM draft_courses
               WHERE course_id = ?
-              AND subject_id = ?
+              AND subject_code = ?
               AND course_num = ?
               AND catalog_year = ?
               AND school_id = ? ", $course_id, $found_s_i, $found_c_n, $de_catalog_year, $school_id);
@@ -834,7 +834,7 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
       // a different one.
       $old_course_ids = array($course_id);
       $res3 = $db2->db_query("SELECT DISTINCT course_id FROM draft_courses
-                  WHERE subject_id = ?
+                  WHERE subject_code = ?
                   AND course_num = ?
                   AND course_id != ?
                   AND course_id != '-12345'
@@ -847,7 +847,7 @@ function admin_edit_course_form_submit(&$form, &$form_submit) {
       $db3 = new DatabaseHandler();
       $res3 = $db3->db_query("UPDATE draft_courses
                   SET course_id = ?
-                  WHERE subject_id = ?
+                  WHERE subject_code = ?
                   AND course_num = ?
                   AND school_id = ? ", $new_course_id, $found_s_i, $found_c_n, $school_id);
       // removed WHERE `course_id`='-12345' from query.  We want to UPDATE

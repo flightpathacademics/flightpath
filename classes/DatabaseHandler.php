@@ -449,7 +449,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
     $array_valid_names = array();
 
     // Init our vars
-    $description = $title = $course_num = $subject_id = $cache_catalog_year = $min_hours = $max_hours = $repeat_hours = '';
+    $description = $title = $course_num = $subject_code = $cache_catalog_year = $min_hours = $max_hours = $repeat_hours = '';
     $db_exclude = $db_school_id = $db_track_code = '';
 
     if ($course_id != 0)
@@ -472,7 +472,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
         //$this2 = new DatabaseHandler();
         $res2 = $this->db_query("SELECT * FROM courses
               WHERE `course_id`='?'
-              AND `subject_id`!=''
+              AND `subject_code`!=''
               AND `delete_flag` = '0'
               AND `exclude`='0'
               AND `catalog_year` <= '?'
@@ -492,7 +492,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
           //
           $res3 = $this->db_query("SELECT * FROM courses
               WHERE course_id = '?'
-              AND subject_id != ''
+              AND subject_code != ''
               AND delete_flag = '0'
               AND catalog_year <= '?'
               ORDER BY catalog_year DESC LIMIT 1", $course_id, $current_catalog_year);
@@ -505,7 +505,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
 
       $title = $cur["title"];
       $description = trim($cur["description"]);
-      $subject_id = trim(strtoupper($cur["subject_id"]));
+      $subject_code = trim(strtoupper($cur["subject_code"]));
       $course_num = trim(strtoupper($cur["course_num"]));
       $cache_catalog_year = $cur['catalog_year'];
 
@@ -533,7 +533,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
                     AND delete_flag = 0 ", $course_id);
       while($cur = $this->db_fetch_array($res))
       {
-        $si = $cur["subject_id"];
+        $si = $cur["subject_code"];
         $cn = $cur["course_num"];
         if (in_array("$si~$cn", $array_valid_names))
         {
@@ -556,14 +556,14 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
 
     if ($title == "")
     {
-      $title = "$subject_id $course_num";
+      $title = "$subject_code $course_num";
     }
 
 
     // Now, to reduce the number of database calls in the future, save this
     // to our GLOBALS cache...
 
-    $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["subject_id"] = $subject_id;
+    $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["subject_code"] = $subject_code;
     $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["course_num"] = $course_num;
     $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["title"] = $title;
     $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["description"] = $description;
@@ -576,7 +576,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
 
     $cache_catalog_year = 0;
 
-    $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["subject_id"] = $subject_id;
+    $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["subject_code"] = $subject_code;
     $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["course_num"] = $course_num;
     $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["title"] = $title;
     $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["description"] = $description;
@@ -637,17 +637,17 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
                               WHERE
                               course_id = ?
                               AND catalog_year = ?
-                              AND subject_id = ?
+                              AND subject_code = ?
                               AND course_num = ?
-                              AND school_id = ? ", $course_id, $catalog_year, $c->subject_id, $c->course_num, $c->school_id);
+                              AND school_id = ? ", $course_id, $catalog_year, $c->subject_code, $c->course_num, $c->school_id);
     }
 
     $res2 = $this->db_query("INSERT INTO draft_courses(course_id,
-                subject_id, course_num, catalog_year,
+                subject_code, course_num, catalog_year,
                 title, description, min_hours, max_hours,
                 repeat_hours, exclude, school_id) values (
                 ?,?,?,?,?,?,?,?,?,?,?)
-                ", $course_id, $c->subject_id,$c->course_num,$catalog_year,$c->title,$c->description,$min_hours,$max_hours,
+                ", $course_id, $c->subject_code,$c->course_num,$catalog_year,$c->title,$c->description,$min_hours,$max_hours,
         $c->repeat_hours,$c->db_exclude,$c->school_id);
 
 
@@ -661,14 +661,14 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
    * course keeps the old course_id, so we must look for the name as well as the ID.  Since a course_id belongs to one
    * school, this does not change another school's course which has the same name.
    *
-   * @param string $subject_id
+   * @param string $subject_code
    * @param string $course_num
    * @param int $new_course_id
    * @param int $old_course_id
    * @param bool $bool_draft
    *   TRUE changes only the draft tables.  FALSE changes only the live tables, where the new course_id must already exist.
    */
-  function update_course_requirement_from_name($subject_id, $course_num, $new_course_id, $old_course_id, $bool_draft = FALSE) {
+  function update_course_requirement_from_name($subject_code, $course_num, $new_course_id, $old_course_id, $bool_draft = FALSE) {
 
     // Each is: table, column with the course_id, column with the name of the course.
     $columns = array(
@@ -690,7 +690,7 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
       $this->db_query("UPDATE $table_name
                 SET $id_column = ?
                 WHERE $id_column = ?
-                AND $name_column = ? ", $new_course_id, $old_course_id, "$subject_id~$course_num");
+                AND $name_column = ? ", $new_course_id, $old_course_id, "$subject_code~$course_num");
     }
 
   }
@@ -1142,11 +1142,11 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
   }
 
 
-  function get_course_id($subject_id, $course_num, $catalog_year = "", $bool_use_draft = FALSE, $school_id = 0, $bool_check_allow_default_school = FALSE)
+  function get_course_id($subject_code, $course_num, $catalog_year = "", $bool_use_draft = FALSE, $school_id = 0, $bool_check_allow_default_school = FALSE)
   {
 
     // If we were not sent a valid course name, return FALSE right away.
-    if (!$subject_id && !$course_num) return FALSE;
+    if (!$subject_code && !$course_num) return FALSE;
 
     if (!$course_num) $course_num = ''; // Make sure it isn't FALSE or NULL
 
@@ -1187,13 +1187,13 @@ fp_mail(variable_get("notify_mysql_error_email_address",''), "FlightPath MYSQL E
     $table_name = "courses";
     if ($bool_use_draft){$table_name = "draft_$table_name";}
 
-    $params[':subject_id'] = $subject_id;
+    $params[':subject_code'] = $subject_code;
     $params[':course_num'] = $course_num;
     $params[':school_id'] = intval($school_id);
 
 
     $res7 = $this->db_query("SELECT course_id FROM $table_name
-              WHERE subject_id = :subject_id
+              WHERE subject_code = :subject_code
               AND course_num = :course_num
               $school_line
               $catalog_line

@@ -18,9 +18,9 @@ function course_search_edit_course_details_form() {
   fp_add_css(fp_get_module_path("course_search") . "/css/course_search_style.css");
   $weight = 0;
   $course_id = fp_clean_id($_REQUEST["course_id"] ?? "");
-  $subject_id = trim($_REQUEST["subject_id"] ?? "");
+  $subject_code = trim($_REQUEST["subject_code"] ?? "");
   $course_num = trim($_REQUEST["course_num"] ?? "");
-  $disp_course = fp_no_html_xss("$subject_id $course_num");
+  $disp_course = fp_no_html_xss("$subject_code $course_num");
 
   $db = get_global_database_handler();
   $school_id = $db->get_school_id_for_course_id($course_id);
@@ -50,9 +50,9 @@ function course_search_edit_course_details_form() {
     "value" => $course_id,
   );
 
-  $form["subject_id"] = array(
+  $form["subject_code"] = array(
     "type" => "hidden",
-    "value" => $subject_id,
+    "value" => $subject_code,
   );
 
   $form["course_num"] = array(
@@ -268,7 +268,7 @@ function course_search_edit_course_details_form_submit($form, $form_state) {
   $faculty_cwid = $user->cwid;
 
   $course_id = filter_plain($form_state["values"]["course_id"]);
-  $subject_id = filter_plain($form_state["values"]["subject_id"]);
+  $subject_code = filter_plain($form_state["values"]["subject_code"]);
   $course_num = filter_plain($form_state["values"]["course_num"]);
   $school_id = intval($form_state["values"]["school_id"]);
 
@@ -295,7 +295,7 @@ function course_search_edit_course_details_form_submit($form, $form_state) {
         $capacity = intval($form_state["values"]["capacity_$year$x"]);
         db_query("INSERT INTO course_rotation_schedule
                 (faculty_cwid, course_id, term_code, entry_value, posted, capacity)
-                VALUES (?, ?, ?, ?, ?, ?) ", $faculty_cwid, $course_id, "$year$x", "$subject_id~$course_num", time(), $capacity);
+                VALUES (?, ?, ?, ?, ?, ?) ", $faculty_cwid, $course_id, "$year$x", "$subject_code~$course_num", time(), $capacity);
       }
     }
 
@@ -312,7 +312,7 @@ function course_search_edit_course_details_form_submit($form, $form_state) {
   if (isset($form_state["values"]["not_anticipated"]) && $form_state["values"]["not_anticipated"]["yes"] == "yes") {
     db_query("INSERT INTO course_rotation_schedule
             (faculty_cwid, course_id, term_code, entry_value, posted)
-            VALUES (?, ?, ?, ?, ?) ", $faculty_cwid, $course_id, "NOTA", "$subject_id~$course_num", time());
+            VALUES (?, ?, ?, ?, ?) ", $faculty_cwid, $course_id, "NOTA", "$subject_code~$course_num", time());
 
   }
 
@@ -332,7 +332,7 @@ function course_search_edit_course_details_form_submit($form, $form_state) {
   // Did the user try to upload a file?
   if (trim((string) ($_FILES["syllabus"]["tmp_name"][0] ?? '')) != '')
   {
-    //    $test = course_search_upload_attachment($course_id, $subject_id, $course_num);
+    //    $test = course_search_upload_attachment($course_id, $subject_code, $course_num);
 
     $test = FALSE;
     //  Only allow document types.  The syllabi folder is web-readable, so a .php (or similar) upload could be run by the server.
@@ -341,7 +341,7 @@ function course_search_edit_course_details_form_submit($form, $form_state) {
       watchdog('course_search', "rejected syllabus upload with disallowed extension for course_id:$course_id", array(), WATCHDOG_ERROR);
     }
     else {
-      $test = course_search_upload_attachment($course_id, $subject_id, $course_num);
+      $test = course_search_upload_attachment($course_id, $subject_code, $course_num);
     }
 
     if (!$test)
@@ -356,7 +356,7 @@ function course_search_edit_course_details_form_submit($form, $form_state) {
   } // if trim....
 
 
-  watchdog('course_search', "edit_course_details course_id:$course_id, subject_id:$subject_id, course_num:$course_num, school_id:$school_id", array());
+  watchdog('course_search', "edit_course_details course_id:$course_id, subject_code:$subject_code, course_num:$course_num, school_id:$school_id", array());
 
   fp_add_message(t("This course's details have been updated successfully."));
 
@@ -365,7 +365,7 @@ function course_search_edit_course_details_form_submit($form, $form_state) {
 
 
 
-function course_search_upload_attachment($course_id, $subject_id, $course_num) {
+function course_search_upload_attachment($course_id, $subject_code, $course_num) {
 
   // If any files were attached, go ahead and upload them.
   $datetime = date("_Y-j-m_g-i-sa", time());
@@ -420,7 +420,7 @@ function course_search_upload_attachment($course_id, $subject_id, $course_num) {
     // Okay, now add the new entry.
     db_query("INSERT INTO course_syllabi
             (course_id, course_perm_id, filename, posted)
-            values (?, ?, ?, ? )", $course_id, $subject_id . '_' . $course_num, $new_filename, time());
+            values (?, ?, ?, ? )", $course_id, $subject_code . '_' . $course_num, $new_filename, time());
 
 
 
@@ -542,11 +542,11 @@ function course_search_display_edit_courses()
 
   $res = db_query("SELECT * FROM courses
                         WHERE catalog_year = ?
-                        AND subject_id BETWEEN ? AND ?
+                        AND subject_code BETWEEN ? AND ?
                         AND delete_flag = 0
                         AND exclude = 0
                         AND school_id = ?
-                        ORDER BY subject_id, course_num ", $catalog_year, $ur, $lr, $school_id);
+                        ORDER BY subject_code, course_num ", $catalog_year, $ur, $lr, $school_id);
   while ($cur = db_fetch_array($res)) {
     //extract($cur, 3, "db");
 
@@ -554,7 +554,7 @@ function course_search_display_edit_courses()
     $db_min_hours = $cur['min_hours'];
     $db_max_hours = $cur['max_hours'];
     $db_repeat_hours = $cur['repeat_hours'];
-    $db_subject_id = $cur['subject_id'];
+    $db_subject_code = $cur['subject_code'];
     $db_course_num = $cur['course_num'];
     $db_title = $cur['title'];
 
@@ -618,16 +618,16 @@ function course_search_display_edit_courses()
       $rep_hours = " rep to $db_repeat_hours hrs.";
     }
 
-    // remove special chars from subject_id...
-    $display_subject_id = $db_subject_id;
-    $db_subject_id = urlencode($db_subject_id);
+    // remove special chars from subject_code...
+    $display_subject_code = $db_subject_code;
+    $db_subject_code = urlencode($db_subject_code);
 
 
     $rtn .= "<tr>
         <td valign='top' >";
 
 
-    $rtn .= l("$display_subject_id $db_course_num - $db_title", "tools/course-search/edit-info-details", "school_id=$school_id&course_id=$db_course_id&subject_id=$db_subject_id&course_num=$db_course_num");
+    $rtn .= l("$display_subject_code $db_course_num - $db_title", "tools/course-search/edit-info-details", "school_id=$school_id&course_id=$db_course_id&subject_code=$db_subject_code&course_num=$db_course_num");
 
     $rtn .= "</td>";
     if (module_enabled('schools')) {
@@ -724,29 +724,29 @@ function z__course_search_get_offering_csv($school_id = 0) {
                         AND delete_flag = 0
                         AND exclude = 0
                         AND school_id = ?
-                        ORDER BY subject_id, course_num ", $catalog_year, $school_id);
+                        ORDER BY subject_code, course_num ", $catalog_year, $school_id);
   while ($cur = db_fetch_array($result)) {
     //extract($cur, 3, "db");
 
     $db_course_id = $cur['course_id'];
-    $db_subject_id = $cur['subject_id'];
+    $db_subject_code = $cur['subject_code'];
     $db_course_num = $cur['course_num'];
 
     $db_title = $cur['title'];
 
 
-    $csv .= "$db_subject_id, $db_course_num, ";
+    $csv .= "$db_subject_code, $db_course_num, ";
 
 
     // What college does this course belong to?
     $res2 = db_query("SELECT * FROM subjects
-                          WHERE subject_id = ?
-                          AND school_id = ? ", $db_subject_id, $school_id);
+                          WHERE subject_code = ?
+                          AND school_id = ? ", $db_subject_code, $school_id);
     $cur2 = db_fetch_array($res2);
-    $college = $cur2["college"];
+    $college_code = $cur2["college_code"];
     $dept_name = $cur2["title"];
 
-    $csv .= "$college, $dept_name, ";
+    $csv .= "$college_code, $dept_name, ";
 
     // Also, when was their last syllabus submitted?
     $syl = "";

@@ -102,17 +102,17 @@ function watchdog($type, $message, $variables = array(), $severity = WATCHDOG_NO
  * We will do this by directly querying the database, for speed reasons.
  *
  */
-function fp_get_max_catalog_repeats_for_course($subject_id, $course_num, $catalog_year, $bool_draft = TRUE, $school_id = 0) {
+function fp_get_max_catalog_repeats_for_course($subject_code, $course_num, $catalog_year, $bool_draft = TRUE, $school_id = 0) {
   $table_name = "courses";
   if ($bool_draft) {
     $table_name = "draft_courses";
   }
 
   $res = db_query("SELECT * FROM $table_name
-                      WHERE subject_id = ?
+                      WHERE subject_code = ?
                       AND course_num = ?
                       AND catalog_year = ?
-                      AND school_id = ? ", $subject_id, $course_num, $catalog_year, $school_id);
+                      AND school_id = ? ", $subject_code, $course_num, $catalog_year, $school_id);
   $cur = db_fetch_array($res);
 
   if (!$cur) {

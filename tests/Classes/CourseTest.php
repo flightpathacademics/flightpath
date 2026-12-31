@@ -46,7 +46,7 @@ class CourseTest extends FlightPathTestCase
     $course = new Course(181405, FALSE, NULL, FALSE, 2020);
 
     $this->assertSame(181405, (int) $course->course_id); // requested course ID should be loaded
-    $this->assertSame("FINA", $course->subject_id); // subject should come from the database
+    $this->assertSame("FINA", $course->subject_code); // subject should come from the database
     $this->assertSame("2003", $course->course_num); // course number should come from the database
     $this->assertSame(2020, (int) $course->catalog_year); // catalog year should be preserved
     $this->assertSame("Principles of Real Estate", $course->title); // title should come from the database
@@ -136,7 +136,7 @@ class CourseTest extends FlightPathTestCase
     // Load a real course from the test database.
     $course = new Course(181405, FALSE, NULL, FALSE, 2020);
 
-    $this->assertSame("FINA", $course->subject_id); // confirm the expected test course was loaded
+    $this->assertSame("FINA", $course->subject_code); // confirm the expected test course was loaded
     $this->assertSame("2003", $course->course_num); // confirm the expected course number was loaded
     $this->assertSame("Principles of Real Estate", $course->title); // confirm the expected course was loaded
 
@@ -171,7 +171,7 @@ class CourseTest extends FlightPathTestCase
     $restored->load_course_from_data_string($data); // restore the Course from the serialized data
 
     $this->assertSame(181405, (int) $restored->course_id); // course ID should survive serialization
-    $this->assertSame("FINA", $restored->subject_id); // subject should survive serialization
+    $this->assertSame("FINA", $restored->subject_code); // subject should survive serialization
     $this->assertSame("2003", $restored->course_num); // course number should survive serialization
     $this->assertSame("Principles of Real Estate", $restored->title); // title should survive serialization
 
@@ -207,7 +207,7 @@ class CourseTest extends FlightPathTestCase
    * query (FP-34).  "2030' OR '1'='1" used to make the fallback queries match any course.
    * As a value it is compared as 2030, and course 181405 only exists for 2020, so no row
    * should be found.  (When none is found, the title falls back to
-   * "subject_id course_num", which is just a space here.)
+   * "subject_code course_num", which is just a space here.)
    */
   public function testForcedCatalogYearIsBoundAsQueryValue()
   {
@@ -217,7 +217,7 @@ class CourseTest extends FlightPathTestCase
 
     $course->load_descriptive_data(FALSE, TRUE, FALSE, TRUE, TRUE);
 
-    $this->assertSame('', $course->subject_id); // no course row should have been found
+    $this->assertSame('', $course->subject_code); // no course row should have been found
     $this->assertSame('', $course->course_num); // no course row should have been found
     $this->assertSame('', trim($course->title)); // only the empty fallback title
   }
@@ -234,7 +234,7 @@ class CourseTest extends FlightPathTestCase
     $course->load_descriptive_data(FALSE, TRUE, FALSE, TRUE, TRUE);
 
     $this->assertSame("Principles of Real Estate", $course->title);
-    $this->assertSame("FINA", $course->subject_id);
+    $this->assertSame("FINA", $course->subject_code);
   }
 
 } // class

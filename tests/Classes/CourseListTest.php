@@ -487,15 +487,15 @@ class CourseListTest extends FlightPathTestCase
     {
       $list = new CourseList();
       $newerCourse = new Course();
-      $newerCourse->subject_id = "BIOL";
+      $newerCourse->subject_code = "BIOL";
       $newerCourse->course_num = "102";
       $newerCourse->term_code = 202520;
       $olderMath = new Course();
-      $olderMath->subject_id = "MATH";
+      $olderMath->subject_code = "MATH";
       $olderMath->course_num = "101";
       $olderMath->term_code = 202410;
       $olderEnglish = new Course();
-      $olderEnglish->subject_id = "ENGL";
+      $olderEnglish->subject_code = "ENGL";
       $olderEnglish->course_num = "101";
       $olderEnglish->term_code = 202410;
 

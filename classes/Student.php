@@ -412,7 +412,7 @@ class Student extends stdClass
           $new_course->set_details_by_degree($req_by_degree_id, "bool_substitution_new_from_split", TRUE);
 
 
-          $new_course->subject_id = $taken_course->subject_id;
+          $new_course->subject_code = $taken_course->subject_code;
           $new_course->course_num = $taken_course->course_num;
 
           $new_course->set_hours_awarded($req_by_degree_id, $remaining_hours);
@@ -670,10 +670,10 @@ class Student extends stdClass
 
       // Create a course object for this course...
       $is_transfer = FALSE;
-      $course_id = $this->db->get_course_id($cur["subject_id"], $cur["course_num"], '', FALSE, $this->school_id, TRUE);
+      $course_id = $this->db->get_course_id($cur["subject_code"], $cur["course_num"], '', FALSE, $this->school_id, TRUE);
 
       if (!$course_id) {
-        fpm("Course not found while trying to load student data: {$cur["subject_id"]} {$cur["course_num"]}");
+        fpm("Course not found while trying to load student data: {$cur["subject_code"]} {$cur["course_num"]}");
         continue;
       }
 
@@ -690,7 +690,7 @@ class Student extends stdClass
 
       // Now, over-write whatever we got from the descriptive data with what the course was called
       // when the student took it.
-      $new_course->subject_id = $cur["subject_id"];
+      $new_course->subject_code = $cur["subject_code"];
       $new_course->course_num = $cur["course_num"];
       $new_course->db_grade = $cur["grade"];
       $new_course->grade = fp_translate_numeric_grade($cur['grade'], $this->school_id);
@@ -761,7 +761,7 @@ class Student extends stdClass
 
 
       $t_course = new Course();
-      $t_course->subject_id = $cur['subject_id'];
+      $t_course->subject_code = $cur['subject_code'];
       $t_course->course_num = $cur['course_num'];
       $t_course->level_code = $cur['level_code'];
       $t_course->course_id = $transfer_course_id;

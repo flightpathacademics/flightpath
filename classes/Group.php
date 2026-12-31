@@ -146,7 +146,7 @@ class Group extends stdClass
         }
         else {
           //$c->load_descriptive_data();
-          //fpm("Not doing $c->subject_id $c->course_num");
+          //fpm("Not doing $c->subject_code $c->course_num");
         }
       }
 

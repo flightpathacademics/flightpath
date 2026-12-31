@@ -314,8 +314,8 @@ function adminPopupAlertHelp(action)
   {
     t = t + "Definitions provide a very quick way to add or remove many courses from a group.  For example, to add all CSCI courses, enter:\n";
     t = t + "       add CSCI.*\n";
-    t = t + "The . is used to seperate the subject from the course number.  The * means \"any value.\"  You may also use it in the subject.  For example, ";
-    t = t + "to add all CSCI and any course with a subject that begins with A, enter:\n";
+    t = t + "The . is used to seperate the subject code from the course number.  The * means \"any value.\"  You may also use it in the subject code.  For example, ";
+    t = t + "to add all CSCI and any course with a subject code that begins with A, enter:\n";
     t = t + "       add CSCI.*\n       add A*.*\n";
     t = t + "Removing courses is done the same way.  For example, you can add all courses, then remove any course with a number lower than 400:\n";
     t = t + "       add *.*\n       rem *.1*\n       rem *.2*\n       rem *.3*\n";
@@ -346,7 +346,7 @@ function adminPopupAlertHelp(action)
   if (action == "course_names")
   {
     t = t + "These are the possible display names for this course. Typically, there will be only one display name.  For example, ACCT 110. ";
-    t = t + "Notice there is a space between the subject ID (ACCT) and the course number (110).  This is very important.\n\n";
+    t = t + "Notice there is a space between the subject code (ACCT) and the course number (110).  This is very important.\n\n";
     t = t + "If this course is known by another name (ie, it has an equivalent course) you may specify that course\'s name as well using a comma. ";
     t = t + "You may chose to exclude a course name (from course selection screens in FlightPath) by simply adding the word exclude after its name. ";
     t = t + "Just make sure to seperate it with a space from the course number.\n\n";

@@ -737,7 +737,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
 
       $rtn .= "<tr>
             <td class='  course-si-cn' valign='top'>
-            $course->subject_id $course->course_num
+            $course->subject_code $course->course_num
             </td>
             <td class='  course-title' valign='top'>
             $course->title
@@ -749,7 +749,7 @@ function advise_popup_display_summary($advising_session_id = NULL, $bool_html = 
           </tr>
         ";
 
-        $txt .= "    $course->subject_id $course->course_num - $course->title - " . $course->get_hours() . "hrs \n";
+        $txt .= "    $course->subject_code $course->course_num - $course->title - " . $course->get_hours() . "hrs \n";
     }
 
     $rtn .= "</table>

@@ -1447,7 +1447,7 @@ function admin_edit_degree_form($degree_id, $de_catalog_year) {
     while($semester->list_courses->has_more()) {
       $course = $semester->list_courses->get_next();
       $course->load_descriptive_data();
-      $contents .= "$course->subject_id $course->course_num $course->requirement_type";
+      $contents .= "$course->subject_code $course->course_num $course->requirement_type";
       if ($course->min_grade != variable_get_for_school("minimum_passing_grade", "D", $degree->school_id) && $course->min_grade != "") {
         $contents .= " ($course->min_grade)";
       }
@@ -1821,7 +1821,7 @@ function admin_edit_degree_form_validate($form, &$form_state) {
       $line = str_replace("  ", " ", $line);
 
       $tokens = explode(" ", $line);
-      $subject_id = $tokens[0];
+      $subject_code = $tokens[0];
       $course_num = $tokens[1];
       $requirement_type = strtolower(trim($tokens[2] ?? ''));
 
@@ -1832,7 +1832,7 @@ function admin_edit_degree_form_validate($form, &$form_state) {
 
       // If this course is in our ignore list, override it's type
       // to be 'x'
-      if (in_array("$subject_id $course_num", $ignore_courses)) {
+      if (in_array("$subject_code $course_num", $ignore_courses)) {
         $requirement_type = "x";
       }
 
@@ -1853,7 +1853,7 @@ function admin_edit_degree_form_validate($form, &$form_state) {
 
       /////////////////////////////////////////////
       // Find out what the course_id is.
-      if ($course_id = $db->get_course_id($subject_id, $course_num, "", TRUE, $school_id, TRUE))
+      if ($course_id = $db->get_course_id($subject_code, $course_num, "", TRUE, $school_id, TRUE))
       {
         // This was found correctly, do nothing.
       }
@@ -1864,13 +1864,13 @@ function admin_edit_degree_form_validate($form, &$form_state) {
         if (module_enabled("schools")) {
           form_error("courses_" . $semester_num, t("<strong>Your work has NOT been saved.</strong> Course not found.  In block %blocknum, you specified the course %course as a requirement,
                           but this course could not be found.  This could be due to a typo, or due to the course not belonging to the same school
-                          as the degree (%schoolname).  Please check the course and try again.", array("%blocknum" => ($semester_num+1), "%course" => "$subject_id $course_num", "%schoolname" => $school_name)));
+                          as the degree (%schoolname).  Please check the course and try again.", array("%blocknum" => ($semester_num+1), "%course" => "$subject_code $course_num", "%schoolname" => $school_name)));
         }
         else {
           // Not related to school (possibly).
           form_error("courses_" . $semester_num, t("<strong>Your work has NOT been saved.</strong> Course not found.  In block %blocknum, you specified the course %course as a requirement,
                           but this course could not be found.  This could be due to a typo.
-                          Please check the course and try again.", array("%blocknum" => ($semester_num+1), "%course" => "$subject_id $course_num")));
+                          Please check the course and try again.", array("%blocknum" => ($semester_num+1), "%course" => "$subject_code $course_num")));
 
         }
       }
@@ -2250,7 +2250,7 @@ function admin_edit_degree_form_submit($form, $form_state) {
       $line = str_replace("  ", " ", $line);
 
       $tokens = explode(" ", $line);
-      $subject_id = $tokens[0];
+      $subject_code = $tokens[0];
       $course_num = $tokens[1];
       $requirement_type = strtolower(trim($tokens[2] ?? ''));
 
@@ -2262,7 +2262,7 @@ function admin_edit_degree_form_submit($form, $form_state) {
 
       // If this course is in our ignore list, override it's type
       // to be 'x'
-      if (in_array("$subject_id $course_num", $ignore_courses)) {
+      if (in_array("$subject_code $course_num", $ignore_courses)) {
         $requirement_type = "x";
       }
 
@@ -2282,18 +2282,18 @@ function admin_edit_degree_form_submit($form, $form_state) {
       /////////////////////////////////////////////
       // Okay, we now have enough information to insert the course.
       // Find out what the course_id is.
-      if ($course_id = $db->get_course_id($subject_id, $course_num, "", TRUE, $school_id, TRUE))
+      if ($course_id = $db->get_course_id($subject_code, $course_num, "", TRUE, $school_id, TRUE))
       {
         $query = "INSERT INTO draft_degree_requirements
                     (degree_id, semester_num, course_id, course_min_grade, course_requirement_type, data_entry_value)
                     values (?,?,?,?,?,?) ";
-        $res = db_query($query, $degree_id, $semester_num, $course_id, $min_grade, $requirement_type, "$subject_id~$course_num");
+        $res = db_query($query, $degree_id, $semester_num, $course_id, $min_grade, $requirement_type, "$subject_code~$course_num");
       }
       else {
         // The course_id could not be found!
         $errors .= "<br><span style='color:red;'><b>Course Not Found!</b>
               In Block " . ($semester_num+1) . ", you specified the course
-              <b>$subject_id $course_num</b> as a requirement, but this course
+              <b>$subject_code $course_num</b> as a requirement, but this course
               could not be found in the degree's school.
               It was removed from that block.
               Are you sure you typed it correctly?  Please go to this

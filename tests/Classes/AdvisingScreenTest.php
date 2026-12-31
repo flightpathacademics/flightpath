@@ -542,7 +542,7 @@ class AdvisingScreenTest extends FlightPathTestCase
   {
     $fp = $this->buildAdvisingFlightPath();
     $screen = new AdvisingScreen("", $fp);
-    $course_id = db_result(db_query("SELECT course_id FROM courses WHERE subject_id = 'COSC' AND delete_flag = 0 LIMIT 1"));
+    $course_id = db_result(db_query("SELECT course_id FROM courses WHERE subject_code = 'COSC' AND delete_flag = 0 LIMIT 1"));
 
     $course = new Course($course_id);
     $course->grade = $course->db_grade = "B<img src=x>";

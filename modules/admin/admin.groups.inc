@@ -84,14 +84,14 @@ function admin_edit_group_form_validate(&$form, &$form_state) {
       for ($cT = 0; $cT < count($c_tokes); $cT++)
       {
         $tokens = explode(" ", trim($c_tokes[$cT]));
-        $subject_id = trim($tokens[0]);
+        $subject_code = trim($tokens[0]);
         $course_num = trim($tokens[1]);
 
-        // If the subject_id had a _A_ in it, convert this back
+        // If the subject_code had a _A_ in it, convert this back
         // to an ampersand.
-        $subject_id = str_replace("_A_", "&", $subject_id);
+        $subject_code = str_replace("_A_", "&", $subject_code);
 
-        if ($course_id = $db->get_course_id($subject_id, $course_num, "", TRUE, $school_id, TRUE)) {
+        if ($course_id = $db->get_course_id($subject_code, $course_num, "", TRUE, $school_id, TRUE)) {
           // Course was found correctly, no need to do anything.
         }
         else {
@@ -102,13 +102,13 @@ function admin_edit_group_form_validate(&$form, &$form_state) {
 
             form_error("courses", t("<strong>Your work has NOT been saved.</strong> Course not found.  You specified the course %course as a requirement,
                             but this course could not be found.  This could be due to a typo, or due to the course not belonging to the same school
-                            as the group (%schoolname).  Please check the course (and possibly change the group's school back first), then try again.", array("%course" => "$subject_id $course_num", "%schoolname" => $school_name)));
+                            as the group (%schoolname).  Please check the course (and possibly change the group's school back first), then try again.", array("%course" => "$subject_code $course_num", "%schoolname" => $school_name)));
           }
           else {
             // Not related to school (possibly).
             form_error("courses", t("<strong>Your work has NOT been saved.</strong> Course not found.  You specified the course %course as a requirement,
                             but this course could not be found.  This could be due to a typo.
-                            Please check the course and try again.", array("%course" => "$subject_id $course_num")));
+                            Please check the course and try again.", array("%course" => "$subject_code $course_num")));
 
           }
         }
@@ -128,17 +128,17 @@ function admin_edit_group_form_validate(&$form, &$form_state) {
 
 
       $tokens = explode(" ", $line);
-      $subject_id = trim($tokens[0]);
+      $subject_code = trim($tokens[0]);
       $course_num = trim($tokens[1] ?? '');
 
-      if ($subject_id == "") continue; // blank line, or mal-formed, so skip.
+      if ($subject_code == "") continue; // blank line, or mal-formed, so skip.
 
-      // If the subject_id had a _A_ in it, convert this back
+      // If the subject_code had a _A_ in it, convert this back
       // to an ampersand.
-      $subject_id = str_replace("_A_", "&", $subject_id);
+      $subject_code = str_replace("_A_", "&", $subject_code);
 
       // We don't care about catalog year anymore...
-      if ($course_id = $db->get_course_id($subject_id, $course_num, "", TRUE, $school_id, TRUE)) {
+      if ($course_id = $db->get_course_id($subject_code, $course_num, "", TRUE, $school_id, TRUE)) {
         // Course found normally, do nothing.
       }
       else {
@@ -148,14 +148,14 @@ function admin_edit_group_form_validate(&$form, &$form_state) {
 
             form_error("courses", t("<strong>Your work has NOT been saved.</strong> Course not found.  You specified the course %course as a requirement,
                             but this course could not be found.  This could be due to a typo, or due to the course not belonging to the same school
-                            as the group (%schoolname).  Please check the course (and possibly change the group's school back first), then try again.", array("%course" => "$subject_id $course_num", "%schoolname" => $school_name)));
+                            as the group (%schoolname).  Please check the course (and possibly change the group's school back first), then try again.", array("%course" => "$subject_code $course_num", "%schoolname" => $school_name)));
           }
           else {
             // Not related to school (possibly).
 
             form_error("courses", t("<strong>Your work has NOT been saved.</strong> Course not found.  You specified the course %course as a requirement,
                             but this course could not be found.  This could be due to a typo.
-                            Please check the course and try again.", array("%course" => "$subject_id $course_num")));
+                            Please check the course and try again.", array("%course" => "$subject_code $course_num")));
 
           }
 
@@ -345,7 +345,7 @@ function admin_edit_group_form_submit(&$form, &$form_state) {
       for ($cT = 0; $cT < count($c_tokes); $cT++)
       {
         $tokens = explode(" ", trim($c_tokes[$cT]));
-        $subject_id = trim($tokens[0]);
+        $subject_code = trim($tokens[0]);
         $course_num = trim($tokens[1]);
         $min_grade = trim($tokens[2] ?? '');
         $course_repeats = trim($tokens[3] ?? '');
@@ -367,18 +367,18 @@ function admin_edit_group_form_submit(&$form, &$form_state) {
         $course_repeats--;
         if ($course_repeats < 0) { $course_repeats = 0; }
 
-        // If the subject_id had a _A_ in it, convert this back
+        // If the subject_code had a _A_ in it, convert this back
         // to an ampersand.
-        $subject_id = str_replace("_A_", "&", $subject_id);
+        $subject_code = str_replace("_A_", "&", $subject_code);
 
 
-        if ($course_id = $db->get_course_id($subject_id, $course_num, "", TRUE, $school_id, TRUE)) {
+        if ($course_id = $db->get_course_id($subject_code, $course_num, "", TRUE, $school_id, TRUE)) {
 
           $query = "INSERT INTO draft_group_requirements
                     (group_id, course_id,
                     course_min_grade, course_repeats, attributes, data_entry_value)
                     values (?,?,?,?, ?, ?) ";
-          $res = db_query($query, $branch_id, $course_id, $min_grade, $course_repeats, $attributes, "$subject_id~$course_num");
+          $res = db_query($query, $branch_id, $course_id, $min_grade, $course_repeats, $attributes, "$subject_code~$course_num");
         }
         else {
           // The course_id could not be found!
@@ -389,7 +389,7 @@ function admin_edit_group_form_submit(&$form, &$form_state) {
               could not be found in the catalog.
               It was removed from the list of requirements.
               Are you sure you typed it correctly?  Please check
-              your spelling, and add the course again.", array("%course" => "$subject_id $course_num")));
+              your spelling, and add the course again.", array("%course" => "$subject_code $course_num")));
 
         }
 
@@ -409,7 +409,7 @@ function admin_edit_group_form_submit(&$form, &$form_state) {
 
 
       $tokens = explode(" ", $line);
-      $subject_id = trim($tokens[0]);
+      $subject_code = trim($tokens[0]);
       $course_num = trim($tokens[1] ?? '');
       $min_grade = trim($tokens[2] ?? '');
       $course_repeats = trim($tokens[3] ?? '');
@@ -429,17 +429,17 @@ function admin_edit_group_form_submit(&$form, &$form_state) {
       $course_repeats--;
       if ($course_repeats < 0) { $course_repeats = 0; }
 
-      // If the subject_id had a _A_ in it, convert this back
+      // If the subject_code had a _A_ in it, convert this back
       // to an ampersand.
-      $subject_id = str_replace("_A_", "&", $subject_id);
+      $subject_code = str_replace("_A_", "&", $subject_code);
 
       // We don't care about catalog year anymore...
-      if ($course_id = $db->get_course_id($subject_id, $course_num, "", TRUE, $school_id, TRUE)) {
+      if ($course_id = $db->get_course_id($subject_code, $course_num, "", TRUE, $school_id, TRUE)) {
         $query = "INSERT INTO draft_group_requirements
                     (group_id, course_id,
                     course_min_grade, course_repeats, attributes, data_entry_value)
                     values (?,?,?,?,?,?) ";
-        $res = db_query($query, $group_id, $course_id, $min_grade, $course_repeats, $attributes, "$subject_id~$course_num");
+        $res = db_query($query, $group_id, $course_id, $min_grade, $course_repeats, $attributes, "$subject_code~$course_num");
 
       }
       else {
@@ -450,7 +450,7 @@ function admin_edit_group_form_submit(&$form, &$form_state) {
               could not be found in the catalog.
               It was removed from the list of requirements.
               Are you sure you typed it correctly?  Please check
-              your spelling, and add the course again.", array("%course" => "$subject_id $course_num")));
+              your spelling, and add the course again.", array("%course" => "$subject_code $course_num")));
 
       }
 
@@ -512,7 +512,7 @@ function admin_process_catalog_repeats_for_group_courses_text($courses, $catalog
       // Did NOT contain an ampersand (&), so this goes in the
       // regular course requirements.
       $tokens = explode(" ", $line);
-      $subject_id = trim($tokens[0]);
+      $subject_code = trim($tokens[0]);
       $course_num = trim($tokens[1] ?? '');
       $min_grade = trim($tokens[2] ?? '');
       $course_repeats = trim($tokens[3] ?? '');
@@ -532,19 +532,19 @@ function admin_process_catalog_repeats_for_group_courses_text($courses, $catalog
       $course_repeats--;
       if ($course_repeats < 0) { $course_repeats = 0; }
 
-      // If the subject_id had a _A_ in it, convert this back
+      // If the subject_code had a _A_ in it, convert this back
       // to an ampersand.
-      $subject_id = str_replace("_A_", "&", $subject_id);
+      $subject_code = str_replace("_A_", "&", $subject_code);
 
-      // Okay, we now have a subject_id and course_number.  Let's find out how many times
+      // Okay, we now have a subject_code and course_number.  Let's find out how many times
       // it can be repeated for credit.
-      $max_cat_repeats = fp_get_max_catalog_repeats_for_course($subject_id, $course_num, $catalog_year, TRUE, $school_id);
+      $max_cat_repeats = fp_get_max_catalog_repeats_for_course($subject_code, $course_num, $catalog_year, TRUE, $school_id);
       if (!$max_cat_repeats) $max_cat_repeats = 0;
 
       // Okay, now, let's rebuild this line.
-      $subject_id = str_replace("&", "_A_", $subject_id);
+      $subject_code = str_replace("&", "_A_", $subject_code);
 
-      $new_line .= "$subject_id $course_num";
+      $new_line .= "$subject_code $course_num";
       // Was there a min grade?
       if ($min_grade != "") {
         $new_line .= " ($min_grade)";
@@ -955,7 +955,7 @@ function admin_display_groups_popup_edit_definition() {
 
 function admin_get_course_array_from_course_id_array($course_idArray) {
 
-  // Convert an array of course_id's into their subject_id ~~ course_num format.
+  // Convert an array of course_id's into their subject_code ~~ course_num format.
   // Pick non-excluded courses over excluded courses, when you have the option.
   $rtn_array = array();
   $db = new DatabaseHandler();
@@ -969,7 +969,7 @@ function admin_get_course_array_from_course_id_array($course_idArray) {
     $new_course->db = $db;
     $new_course->course_id = $course_idArray[$t];
     $new_course->load_descriptive_data(FALSE);
-    array_push($rtn_array, "$new_course->subject_id ~~ $new_course->course_num");
+    array_push($rtn_array, "$new_course->subject_code ~~ $new_course->course_num");
   }
   return $rtn_array;
 
@@ -1037,7 +1037,7 @@ function admin_get_courses_from_definition($definition, $catalog_year = "", $sch
   }
 
   // Here's what we need to do:
-  // In groupArray, we have the subject_id and course_num of every course in this definition.
+  // In groupArray, we have the subject_code and course_num of every course in this definition.
   // We need to convert them to course_id's from the table,
   // and make sure we do not have duplicates.
   // First, get an array of course_id from the groupArray...
@@ -1045,7 +1045,7 @@ function admin_get_courses_from_definition($definition, $catalog_year = "", $sch
   // Take out duplicate entries (caused by eqv courses)...
 
   $course_idArray = array_unique($course_idArray);
-  // Now, convert BACK into the "groupArray" structure (subject_id and course_num)...
+  // Now, convert BACK into the "groupArray" structure (subject_code and course_num)...
   $group_array2 = admin_get_course_array_from_course_id_array($course_idArray);
 
   //print_r($group_array);
@@ -1106,21 +1106,21 @@ function admin_get_course_array_from_definition_data($subject_data, $course_numD
     $school_line = " AND (school_id = :school_id OR school_id = 0) ";
   }
 
-  $params[':subject_id'] = $si;
+  $params[':subject_code'] = $si;
   $params[':course_num'] = $cn;
   $params[':school_id'] = $school_id;
 
 
-  // Get the first row for each subject and course number.
+  // Get the first row for each subject code and course number.
   $query = "SELECT c.course_id FROM draft_courses c
               JOIN (SELECT MIN(id) AS first_id FROM draft_courses
-                    WHERE subject_id LIKE :subject_id
+                    WHERE subject_code LIKE :subject_code
                     AND course_num LIKE :course_num
                     AND course_id > 0
                     $school_line
                     $catalog_line
-                    GROUP BY subject_id, course_num) f ON (f.first_id = c.id)
-              ORDER BY c.subject_id, c.course_num
+                    GROUP BY subject_code, course_num) f ON (f.first_id = c.id)
+              ORDER BY c.subject_code, c.course_num
         ";
   $res = db_query($query, $params) ;
   while ($cur = db_fetch_array($res)) {
@@ -1256,9 +1256,9 @@ function admin_get_group_courses(Group $group) {
     $course_line = "";
     $attributes = "";
     $c = $group->list_courses->get_next();
-    if (strstr($c->subject_id , "&"))
+    if (strstr($c->subject_code , "&"))
     {
-      $c->subject_id = str_replace("&", "_A_", $c->subject_id);
+      $c->subject_code = str_replace("&", "_A_", $c->subject_code);
 
     }
 
@@ -1266,7 +1266,7 @@ function admin_get_group_courses(Group $group) {
       $attributes = $c->db_group_attributes . " ";
     }
 
-    $course_line .= trim("$attributes$c->subject_id $c->course_num");
+    $course_line .= trim("$attributes$c->subject_code $c->course_num");
 
     if (!$course_line) {
       // Some kind of problem, just skip this because it's blank.
@@ -1319,9 +1319,9 @@ function admin_get_group_courses(Group $group) {
       {
         $course_line = $attributes = "";
         $c = $g->list_courses->get_next();
-        if (strstr($c->subject_id , "&"))
+        if (strstr($c->subject_code , "&"))
         {
-          $c->subject_id = str_replace("&", "_A_", $c->subject_id);
+          $c->subject_code = str_replace("&", "_A_", $c->subject_code);
         }
 
 
@@ -1329,7 +1329,7 @@ function admin_get_group_courses(Group $group) {
           $attributes = $c->db_group_attributes . " ";
         }
 
-        $course_line = trim("$attributes$c->subject_id $c->course_num");
+        $course_line = trim("$attributes$c->subject_code $c->course_num");
         if (!$course_line) {
           // Some kind of problem, just skip this because it's blank.
           continue;
@@ -1831,7 +1831,7 @@ function admin_process_all_definitions_perform_batch_operation(&$batch, $de_cata
         // Did NOT contain an ampersand (&), so this goes in the
         // regular course requirements.
         $tokens = explode(" ", $line);
-        $subject_id = trim($tokens[0]);
+        $subject_code = trim($tokens[0]);
         $course_num = trim($tokens[1]);
         @$min_grade = trim($tokens[2]);
         @$course_repeats = trim($tokens[3]);
@@ -1851,17 +1851,17 @@ function admin_process_all_definitions_perform_batch_operation(&$batch, $de_cata
         $course_repeats--;
         if ($course_repeats < 0) { $course_repeats = 0; }
 
-        // If the subject_id had a _A_ in it, convert this back
+        // If the subject_code had a _A_ in it, convert this back
         // to an ampersand.
-        $subject_id = str_replace("_A_", "&", $subject_id);
+        $subject_code = str_replace("_A_", "&", $subject_code);
 
 
-        if ($course_id = $db->get_course_id($subject_id, $course_num, "", TRUE, $school_id, TRUE)) {
+        if ($course_id = $db->get_course_id($subject_code, $course_num, "", TRUE, $school_id, TRUE)) {
           $query = "INSERT INTO draft_group_requirements
                     (`group_id`,`course_id`,
                     `course_min_grade`,`course_repeats`,`data_entry_value`)
                     values (?, ?, ?, ?, ?) ";
-          $res2 = db_query($query, $group_id, $course_id, $min_grade, $course_repeats, "$subject_id~$course_num");
+          $res2 = db_query($query, $group_id, $course_id, $min_grade, $course_repeats, "$subject_code~$course_num");
           $ccount++;
         }
         else {
@@ -1870,7 +1870,7 @@ function admin_process_all_definitions_perform_batch_operation(&$batch, $de_cata
           fp_add_message(t("Course not found! You specified %course as a requirement in %gname,
                             but this course could not be found in the catalog.  It was removed from
                             the list of requirements.  Are you sure you typed it correctly? Please
-                            check your spelling, and add the course again.", array("%course" => "$subject_id $course_num", "%gname" => $group_name)), "error");
+                            check your spelling, and add the course again.", array("%course" => "$subject_code $course_num", "%gname" => $group_name)), "error");
 
         }
       } // if line does not contain &
@@ -1895,7 +1895,7 @@ function admin_process_all_definitions_perform_batch_operation(&$batch, $de_cata
         for ($cT = 0; $cT < count($c_tokes); $cT++)
         {
           $tokens = explode(" ", trim($c_tokes[$cT]));
-          $subject_id = trim($tokens[0]);
+          $subject_code = trim($tokens[0]);
           $course_num = trim($tokens[1]);
           $min_grade = trim($tokens[2] ?? '');
           $course_repeats = trim($tokens[3] ?? '');
@@ -1915,18 +1915,18 @@ function admin_process_all_definitions_perform_batch_operation(&$batch, $de_cata
           $course_repeats--;
           if ($course_repeats < 0) { $course_repeats = 0; }
 
-          // If the subject_id had a _A_ in it, convert this back
+          // If the subject_code had a _A_ in it, convert this back
           // to an ampersand.
-          $subject_id = str_replace("_A_", "&", $subject_id);
+          $subject_code = str_replace("_A_", "&", $subject_code);
 
 
-          if ($course_id = $db->get_course_id($subject_id, $course_num, "", TRUE, $school_id, TRUE)) {
+          if ($course_id = $db->get_course_id($subject_code, $course_num, "", TRUE, $school_id, TRUE)) {
 
             $query = "INSERT INTO draft_group_requirements
                       (group_id, course_id,
                       course_min_grade, course_repeats, data_entry_value)
                       values (?,?,?,?,?) ";
-            $res2 = db_query($query, $branch_id, $course_id, $min_grade, $course_repeats, "$subject_id~$course_num");
+            $res2 = db_query($query, $branch_id, $course_id, $min_grade, $course_repeats, "$subject_code~$course_num");
           }
           else {
             // The course_id could not be found!
@@ -1934,7 +1934,7 @@ function admin_process_all_definitions_perform_batch_operation(&$batch, $de_cata
             fp_add_message(t("Course not found! You specified %course as a requirement in %gname,
                             but this course could not be found in the catalog.  It was removed from
                             the list of requirements.  Are you sure you typed it correctly? Please
-                            check your spelling, and add the course again.", array("%course" => "$subject_id $course_num", "%gname" => $group_name)), "error");
+                            check your spelling, and add the course again.", array("%course" => "$subject_code $course_num", "%gname" => $group_name)), "error");
 
           }
 

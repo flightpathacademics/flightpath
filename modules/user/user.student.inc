@@ -576,7 +576,7 @@ function user_student_edit_student_courses_form() {
     "value" => "<p>
                   " . ("Enter the student's local (non-transfer) courses they have enrolled in at your institution.") . "
                   <ul>
-                    <li>" . t("Course:  Enter the full course subject ID and num, separated by a space.  Ex:  ACCT 101") . "</li>
+                    <li>" . t("Course:  Enter the full course subject code and num, separated by a space.  Ex:  ACCT 101") . "</li>
                     <li>" . t("Term:  Enter the term code that this student enrolled in this course. Ex:  201540") . "</li>
                     <li>" . t("Grade: Enter the grade they earned. Ex: B") . "</li>
                     <li>" . t("Hrs: Enter the hours awarded.  Ex: 3") . "</li>
@@ -611,10 +611,10 @@ function user_student_edit_student_courses_form() {
   $courses = array();
   $res = db_query("SELECT * FROM student_courses 
                    WHERE student_cwid = '?'
-                   ORDER BY subject_id, course_num", $student_cwid);
+                   ORDER BY subject_code, course_num", $student_cwid);
   while ($cur = db_fetch_array($res)) {
     $courses[] = array(
-      "course" => $cur["subject_id"] . " " . $cur["course_num"],
+      "course" => $cur["subject_code"] . " " . $cur["course_num"],
       "term" => $cur["term_code"],
       "grade" => $cur["grade"],
       "hrs" => $cur["hours_awarded"] * 1, // will trim excess zeroes if there
@@ -729,17 +729,17 @@ function user_student_edit_student_courses_form_validate($form, $form_state) {
       if ($course == "") continue;
       
       $temp = explode(" ", $course);
-      $subject_id = trim($temp[0]);
+      $subject_code = trim($temp[0]);
       $course_num = trim($temp[1]);
       
       // Check to see that this course exists.
-      $res = db_query("SELECT subject_id FROM draft_courses
-                       WHERE subject_id = '?'
-                       AND course_num = '?' ", $subject_id, $course_num);
+      $res = db_query("SELECT subject_code FROM draft_courses
+                       WHERE subject_code = '?'
+                       AND course_num = '?' ", $subject_code, $course_num);
       $cur = db_fetch_array($res);
-      if ($cur["subject_id"] != $subject_id) {
-        form_error("course_$t", t("The course %subject_id %course_num could not be found in the draft_courses table.  A typo?  Your data has NOT been saved.", 
-                                                  array("%subject_id" => $subject_id, "%course_num" => $course_num)));
+      if ($cur["subject_code"] != $subject_code) {
+        form_error("course_$t", t("The course %subject_code %course_num could not be found in the draft_courses table.  A typo?  Your data has NOT been saved.", 
+                                                  array("%subject_code" => $subject_code, "%course_num" => $course_num)));
       }                       
                 
     }
@@ -787,10 +787,10 @@ function user_student_edit_student_courses_form_submit($form, $form_state) {
     if ($course == "") continue;
     
     $temp = explode(" ", $course);
-    $subject_id = trim($temp[0]);
+    $subject_code = trim($temp[0]);
     $course_num = trim($temp[1]);      
     
-    $course_id = intval($db->get_course_id($subject_id, $course_num, "", FALSE, $school_id));
+    $course_id = intval($db->get_course_id($subject_code, $course_num, "", FALSE, $school_id));
     
     $term_code = trim($form_state["values"]["term_$t"]);
     $grade = trim($form_state["values"]["grade_$t"]);
@@ -798,8 +798,8 @@ function user_student_edit_student_courses_form_submit($form, $form_state) {
     $level_code = trim($form_state["values"]["lvl_$t"]);
 
     // Add to table
-    db_query("INSERT INTO student_courses (student_cwid, subject_id, course_num, hours_awarded, grade, term_code, level_code, course_id)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)", array($student_cwid, $subject_id, $course_num, $hours_awarded, $grade, $term_code, $level_code, $course_id));
+    db_query("INSERT INTO student_courses (student_cwid, subject_code, course_num, hours_awarded, grade, term_code, level_code, course_id)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)", array($student_cwid, $subject_code, $course_num, $hours_awarded, $grade, $term_code, $level_code, $course_id));
    
   }  
 

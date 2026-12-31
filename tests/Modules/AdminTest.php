@@ -318,7 +318,7 @@ class AdminTest extends FlightPathTestCase {
     $tmp = sys_get_temp_dir() . '/fp_phpunit_inventory_' . uniqid();
     mkdir($tmp . '/custom/files/cache_data', 0777, TRUE);
     $file = $tmp . '/custom/files/cache_data/courses_serialized.info';
-    $stale = array(1999999999 => array(0 => array('subject_id' => 'ZZZZ', 'course_num' => '9999')));
+    $stale = array(1999999999 => array(0 => array('subject_code' => 'ZZZZ', 'course_num' => '9999')));
     file_put_contents($file, serialize($stale));
 
     try {
@@ -353,7 +353,7 @@ class AdminTest extends FlightPathTestCase {
       $this->assertIsArray($inventory);
       $this->assertArrayNotHasKey(1999999999, $inventory);
       $this->assertArrayHasKey($course_id, $inventory);
-      $this->assertNotSame('', (string) $inventory[$course_id][0]['subject_id']);
+      $this->assertNotSame('', (string) $inventory[$course_id][0]['subject_code']);
 
       // Other sessions find out through the variable, which no longer matches theirs.
       $generated = intval(variable_get('cache_course_inventory_last_generated', 0));
@@ -566,7 +566,7 @@ class AdminTest extends FlightPathTestCase {
     $old_course_id = 990771;
     $last_instruction_id = intval(db_result(db_query('SELECT MAX(id) FROM draft_instructions')));
     $clean_up = function () use ($old_course_id, $last_instruction_id) {
-      db_query("DELETE FROM draft_courses WHERE subject_id = 'PUTEST'");
+      db_query("DELETE FROM draft_courses WHERE subject_code = 'PUTEST'");
       db_query("DELETE FROM draft_degree_requirements WHERE data_entry_value = 'PUTEST~101'");
       db_query('DELETE FROM draft_instructions WHERE id > ?', array($last_instruction_id));
     };
@@ -574,7 +574,7 @@ class AdminTest extends FlightPathTestCase {
     try {
       foreach (array(array(2020), array(2019, 2020)) as $years) {
         foreach ($years as $year) {
-          db_query("INSERT INTO draft_courses (course_id, subject_id, course_num, catalog_year, title) VALUES (?, 'PUTEST', '101', ?, 'Test')", array($old_course_id, $year));
+          db_query("INSERT INTO draft_courses (course_id, subject_code, course_num, catalog_year, title) VALUES (?, 'PUTEST', '101', ?, 'Test')", array($old_course_id, $year));
         }
         db_query("INSERT INTO draft_degree_requirements (degree_id, semester_num, course_id, data_entry_value) VALUES (990772, 0, ?, 'PUTEST~101')", array($old_course_id));
 
@@ -643,7 +643,7 @@ class AdminTest extends FlightPathTestCase {
       990784 => array($shared_course_id, 'PUTEST~201'),
     );
     $clean_up = function () use ($draft_columns, $live_columns) {
-      db_query("DELETE FROM draft_courses WHERE subject_id = 'PUTEST'");
+      db_query("DELETE FROM draft_courses WHERE subject_code = 'PUTEST'");
       foreach (array_merge($draft_columns, $live_columns) as list($table_name, , , $row_column)) {
         db_query("DELETE FROM $table_name WHERE $row_column BETWEEN 990781 AND 990784");
       }
@@ -666,7 +666,7 @@ class AdminTest extends FlightPathTestCase {
         array($other_year_course_id, '101', 2019, 0),
         array($other_school_course_id, '101', 2020, 3),
       ) as $course) {
-        db_query("INSERT INTO draft_courses (course_id, subject_id, course_num, catalog_year, school_id, title) VALUES (?, 'PUTEST', ?, ?, ?, 'Test')", $course);
+        db_query("INSERT INTO draft_courses (course_id, subject_code, course_num, catalog_year, school_id, title) VALUES (?, 'PUTEST', ?, ?, ?, 'Test')", $course);
       }
       foreach (array_merge($draft_columns, $live_columns) as list($table_name, $id_column, $name_column, $row_column)) {
         foreach ($rows as $row_num => $details) {
@@ -694,10 +694,10 @@ class AdminTest extends FlightPathTestCase {
       admin_edit_course_form_submit($form, $form_state);
 
       // Both catalog years of the course now share one new course_id.
-      $new_course_id = intval(db_result(db_query("SELECT course_id FROM draft_courses WHERE subject_id = 'PUTEST' AND course_num = '101' AND catalog_year = 2020 AND school_id = 0")));
+      $new_course_id = intval(db_result(db_query("SELECT course_id FROM draft_courses WHERE subject_code = 'PUTEST' AND course_num = '101' AND catalog_year = 2020 AND school_id = 0")));
       $this->assertGreaterThan(0, $new_course_id);
       $this->assertNotContains($new_course_id, array($shared_course_id, $other_year_course_id, $other_school_course_id));
-      $this->assertSame($new_course_id, intval(db_result(db_query("SELECT course_id FROM draft_courses WHERE subject_id = 'PUTEST' AND catalog_year = 2019"))));
+      $this->assertSame($new_course_id, intval(db_result(db_query("SELECT course_id FROM draft_courses WHERE subject_code = 'PUTEST' AND catalog_year = 2019"))));
 
       $expected = array(990781 => $new_course_id, 990782 => $new_course_id, 990783 => $other_school_course_id, 990784 => $shared_course_id);
       foreach ($get_course_ids($draft_columns) as $name => $course_ids) {

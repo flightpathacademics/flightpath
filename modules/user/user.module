@@ -3001,10 +3001,10 @@ function user_edit_user_form() {
 
 
   // Unique to faculty...
-  $form["college"] = array(
-    "label" => t("College:"),
+  $form["college_code"] = array(
+    "label" => t("College code:"),
     "type" => "textfield",
-    "value" => @$cur["college"],
+    "value" => @$cur["college_code"],
     "size" => 5,
     "weight" => 100,
   );
@@ -3438,10 +3438,10 @@ function user_edit_user_form_submit($form, $form_state) {
 
    // Now, update the faculty table entry.
    db_query("UPDATE faculty
-             SET college = ?,
+             SET college_code = ?,
                  department_code = ?,
                  major_code_csv = ?
-             WHERE cwid = ? ", $values["college"], $dept_code,
+             WHERE cwid = ? ", $values["college_code"], $dept_code,
                                 $values["major_code_csv"], $faculty_cwid);
 
     watchdog("user_edit", "Updating faculty user with various other values: @other", array("@other" => ppm($values, TRUE)));
@@ -3460,9 +3460,9 @@ function user_edit_user_form_submit($form, $form_state) {
               VALUES (?, ?, '1', ?, ?, ?, ?, ?)
               ", $values["new_user_name"], user_hash_password($values["new_password"]), trim(strtolower($values["email"])), $values["new_faculty_cwid"],
                  $values["f_name"], $values["l_name"], $values["is_disabled"]);
-    db_query("INSERT INTO faculty (cwid, college, department_code, major_code_csv)
+    db_query("INSERT INTO faculty (cwid, college_code, department_code, major_code_csv)
               VALUES (?, ?, ?, ?)
-             ", $values["new_faculty_cwid"], $values["college"], $dept_code, $values["major_code_csv"]);
+             ", $values["new_faculty_cwid"], $values["college_code"], $dept_code, $values["major_code_csv"]);
 
     unset($values['new_password']);
 

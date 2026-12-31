@@ -1009,7 +1009,7 @@ function draw_menu_items($menu_array) {
 
       $c = $this->student->list_transfer_eqvs_unassigned->get_next();
 
-      $l_si = $c->subject_id;
+      $l_si = $c->subject_code;
       $l_cn = $c->course_num;
       $l_term = $c->get_term_description(TRUE);
 
@@ -1063,7 +1063,7 @@ function draw_menu_items($menu_array) {
       if ($c->course_id > 0)
       { $c->load_descriptive_data();  }
 
-      $l_s_i = $c->subject_id;
+      $l_s_i = $c->subject_code;
       $l_c_n = $c->course_num;
       $l_term = $c->get_term_description(TRUE);
 
@@ -1200,10 +1200,10 @@ function draw_menu_items($menu_array) {
 
       $assigned_to_degree_id = $substitution->assigned_to_degree_id;
 
-      $sub_s_i = $subbed_course->subject_id;
+      $sub_s_i = $subbed_course->subject_code;
       $sub_c_n = $subbed_course->course_num;
 
-      $cr_s_i = $course_requirement->subject_id;
+      $cr_s_i = $course_requirement->subject_code;
       $cr_c_n = $course_requirement->course_num;
       $cr_hrs = $course_requirement->get_hours();
 
@@ -1232,7 +1232,7 @@ function draw_menu_items($menu_array) {
 
       if ($subbed_course->bool_transfer == TRUE && is_object($subbed_course->course_transfer))
       {
-        $sub_s_i = $subbed_course->course_transfer->subject_id;
+        $sub_s_i = $subbed_course->course_transfer->subject_code;
         $sub_c_n = $subbed_course->course_transfer->course_num;
         $sub_trans_notice = "[" . t("transfer") . "]";
       }
@@ -1338,11 +1338,11 @@ function draw_menu_items($menu_array) {
 
       $course->load_descriptive_transfer_data();
 
-      $l_s_i = $c->subject_id;
+      $l_s_i = $c->subject_code;
       $l_c_n = $c->course_num;
       $l_title = $this->fix_course_title($c->title);
 
-      $t_s_i = $course->subject_id;
+      $t_s_i = $course->subject_code;
       $t_c_n = $course->course_num;
       $t_term = $c->get_term_description(TRUE);
       $grade = $c->grade;
@@ -1493,7 +1493,7 @@ function draw_menu_items($menu_array) {
         $c->load_descriptive_data();
       }
 
-      $l_s_i = $c->subject_id;
+      $l_s_i = $c->subject_code;
       $l_c_n = $c->course_num;
       $eqv_line = "";
 
@@ -1507,7 +1507,7 @@ function draw_menu_items($menu_array) {
                 <i>*eqv to " . variable_get_for_school("school_initials", "DEMO", $school_id) . " $l_s_i $l_c_n</i></td>
               </tr>";
         }
-        $l_s_i = $c->course_transfer->subject_id;
+        $l_s_i = $c->course_transfer->subject_code;
         $l_c_n = $c->course_transfer->course_num;
 
       }
@@ -1622,7 +1622,7 @@ function draw_menu_items($menu_array) {
         $c->load_descriptive_data();
       }
 
-      $l_s_i = $c->subject_id;
+      $l_s_i = $c->subject_code;
       $l_c_n = $c->course_num;
       $l_title = $this->fix_course_title($c->title);
       $l_term = $c->get_term_description(TRUE);
@@ -2524,7 +2524,7 @@ function draw_menu_items($menu_array) {
       for ($t = 0; $t < count($course->array_valid_names); $t++)
       {
         $name = $course->array_valid_names[$t];
-        if ($name == "$course->subject_id~$course->course_num")
+        if ($name == "$course->subject_code~$course->course_num")
         {
           continue;
         }
@@ -2557,7 +2557,7 @@ function draw_menu_items($menu_array) {
       $html .= "<div style='margin-top: 13px;' class=' '>
         <b>" . t("Transfer Credit Information:") . "</b><br>
         <div style='margin-left: 20px;' class=' '>
-          " . t("Course:") . " " . $course->course_transfer->subject_id . " " . $course->course_transfer->course_num . "
+          " . t("Course:") . " " . $course->course_transfer->subject_code . " " . $course->course_transfer->course_num . "
           - " . $course->course_transfer->title . " ($hrs " . t("hrs") . ")<br>
           " . t("Institution:") . " " . $this->fix_institution_name($course->course_transfer->institution_name) . "<br>
           " . t("Term:") . " " . $course->get_term_description() . "<br>
@@ -2593,7 +2593,7 @@ function draw_menu_items($menu_array) {
       if ($course->bool_transfer)
       {
         $html .= "<b>$initials " . t("Equivalent Course Information:") . "</b><br>
-            <b>$course->subject_id $course->course_num</b> - ";
+            <b>$course->subject_code $course->course_num</b> - ";
         $new_course = new Course();
         $new_course->course_id = $course->course_id;
         $new_course->load_descriptive_data();
@@ -2613,7 +2613,7 @@ function draw_menu_items($menu_array) {
       }
 
       $html .= "
-          <b>$course->subject_id $course->course_num - $course->title ($use_hours " . t("hrs") . ")</b>";
+          <b>$course->subject_code $course->course_num - $course->title ($use_hours " . t("hrs") . ")</b>";
 
 
       $render["course_title_line"] = array(
@@ -2730,7 +2730,7 @@ function draw_menu_items($menu_array) {
     { // Has a local eqv!
       $html = "";
 
-      $t_s_i = $course->course_transfer->subject_id;
+      $t_s_i = $course->course_transfer->subject_code;
       $t_c_n = $course->course_transfer->course_num;
       /*      $pC .= "<div class=' ' style='margin-top: 10px;'>
       <b>Note:</b> The course listed above is equivalent
@@ -3013,7 +3013,7 @@ function draw_menu_items($menu_array) {
       }
 
       $forthecourse = t("for the original course
-          requirement of") . " <b>" . $course->get_course_substitution()->subject_id . "
+          requirement of") . " <b>" . $course->get_course_substitution()->subject_code . "
           " . $course->get_course_substitution()->course_num . " (" . $course->get_course_substitution()->get_hours() . " " . t("hrs") . ")</b>";
       if ($temp["required_course_id"]*1 == 0)
       {
@@ -4242,7 +4242,7 @@ function draw_menu_items($menu_array) {
     }
 
     // Add the name of the course to the extra-classes
-    $extra_classes .= " cr-" . fp_get_machine_readable($course->subject_id . " " . $course->course_num);
+    $extra_classes .= " cr-" . fp_get_machine_readable($course->subject_code . " " . $course->course_num);
 
     // Has the course been assigned to more than one degree?
     if (count($course->assigned_to_degree_ids_array) > 1) {
@@ -4273,17 +4273,17 @@ function draw_menu_items($menu_array) {
     }
 
 
-    if ($course->subject_id == "")
+    if ($course->subject_code == "")
     {
       $course->load_descriptive_data();
     }
 
     $bool_transfer = FALSE;
 
-    $subject_id = $course->subject_id;
+    $subject_code = $course->subject_code;
     $course_num = $course->course_num;
 
-    $o_subject_id = $subject_id;
+    $o_subject_code = $subject_code;
     $o_course_num = $course_num;
 
     $degree_id = $course->req_by_degree_id;
@@ -4291,14 +4291,14 @@ function draw_menu_items($menu_array) {
     $footnote = "";
     $ast = "";
     // Is this actually a transfer course?  If so, display its
-    // original subject_id and course_num.
+    // original subject_code and course_num.
     if ($course->bool_transfer == TRUE)
     {
       $bool_transfer = TRUE;
-      if ($course->course_transfer->subject_id == '') {
+      if ($course->course_transfer->subject_code == '') {
         $course->course_transfer->load_descriptive_transfer_data($this->student->student_cwid);
       }
-      $subject_id = $course->course_transfer->subject_id;
+      $subject_code = $course->course_transfer->subject_code;
       $course_num = $course->course_transfer->course_num;
       $institution_name = $course->course_transfer->institution_name;
 
@@ -4331,7 +4331,7 @@ function draw_menu_items($menu_array) {
         }
         $course->transfer_footnote = $fcount;
         $footnote .= "$fcount</span>";
-        $this->footnote_array["transfer"][$fcount] = "$o_subject_id $o_course_num ~~ $subject_id $course_num ~~  ~~ $institution_name";
+        $this->footnote_array["transfer"][$fcount] = "$o_subject_code $o_course_num ~~ $subject_code $course_num ~~  ~~ $institution_name";
       }
     } // bool_transfer == TRUE
 
@@ -4348,13 +4348,13 @@ function draw_menu_items($menu_array) {
       if (is_object($temp_sub_course))
       {
 
-        if ($temp_sub_course->subject_id == "")
-        { // Reload subject_id, course_num, etc, for the substitution course,
+        if ($temp_sub_course->subject_code == "")
+        { // Reload subject_code, course_num, etc, for the substitution course,
           // which is actually the original requirement.
           $temp_sub_course->load_descriptive_data();
         }
 
-        $o_subject_id = $temp_sub_course->subject_id;
+        $o_subject_code = $temp_sub_course->subject_code;
         $o_course_num = $temp_sub_course->course_num;
       }
 
@@ -4376,7 +4376,7 @@ function draw_menu_items($menu_array) {
         $r = $course->req_by_degree_id;
 
         @$sub_id = $course->db_substitution_id_array[$r];
-        $this->footnote_array["substitution"][$fcount] = "$o_subject_id $o_course_num ~~ $subject_id $course_num ~~ " . $course->get_substitution_hours() . " ~~ " . $course->get_first_assigned_to_group_id() . " ~~ $sub_id";
+        $this->footnote_array["substitution"][$fcount] = "$o_subject_code $o_course_num ~~ $subject_code $course_num ~~ " . $course->get_substitution_hours() . " ~~ " . $course->get_first_assigned_to_group_id() . " ~~ $sub_id";
 
       }
     } // if course->get_bool_substitution() == TRUE
@@ -4565,7 +4565,7 @@ function draw_menu_items($menu_array) {
       $blank_degree_id = $this->degree_plan->degree_id;
     }
 
-    $js_code = "describeCourse(\"$data_string\",\"$blank_degree_id\",\"$subject_id $course_num\");";
+    $js_code = "describeCourse(\"$data_string\",\"$blank_degree_id\",\"$subject_code $course_num\");";
 
     $theme["course"]["js_code"] = $js_code;
 
@@ -4573,7 +4573,7 @@ function draw_menu_items($menu_array) {
     $theme["course"] = array(
       "course" => $course,
       "js_code" => $js_code,
-      "subject_id" => $subject_id,
+      "subject_code" => $subject_code,
       "course_num" => $course_num,
       "display_status" => $display_status,
       "extra_classes" => $extra_classes,
@@ -4709,9 +4709,9 @@ function draw_menu_items($menu_array) {
         'weight' => 500,
       );
 
-      $render['course_row_td_subject_id'] = array(
+      $render['course_row_td_subject_code'] = array(
         'value' => "<td class='underline  w2 '  onClick='$js_code'>
-              {$theme["course"]["subject_id"]}</td>",
+              {$theme["course"]["subject_code"]}</td>",
         'weight' => 600,
       );
 
@@ -4748,7 +4748,7 @@ function draw_menu_items($menu_array) {
           <td style='width:$w1_2; white-space:nowrap;' align='left'   class='w1_2' onClick='$js_code'>$icon_html</td>
           <td style='width:$w1_3; white-space:nowrap;' align='left'   class='w1_3' onClick='$js_code'>&nbsp;$ast</td>
           <td align='left' style='width:$w2; white-space:nowrap;' class='underline  w2 '  onClick='$js_code'>
-              {$theme["course"]["subject_id"]}</td>
+              {$theme["course"]["subject_code"]}</td>
           <td class='underline w3' style='width:$w3; white-space:nowrap;' align='left'
                      onClick='$js_code'>
                      {$theme["course"]["course_num"]}{$theme["course"]["footnote"]}</td>
@@ -4804,7 +4804,7 @@ function draw_menu_items($menu_array) {
       $render['course_row_td_leftover_course_details'] = array(
         'value' => "<td class='underline course-part-sub-hrs-left' onClick='$js_code'
             colspan='4'>
-              &nbsp; &nbsp; {$theme["course"]["subject_id"]} &nbsp;
+              &nbsp; &nbsp; {$theme["course"]["subject_code"]} &nbsp;
               {$theme["course"]["course_num"]}{$theme["course"]["footnote"]}
               &nbsp; ({$theme["course"]["hours"]} " . t("hrs left") . ")
             </td>",
@@ -4915,12 +4915,12 @@ function draw_menu_items($menu_array) {
     //Setting in Configure School Settings:
     $show_repeat_information = (variable_get_for_school("group_list_course_show_repeat_information", "yes", $course->school_id) == "yes");
 
-    if ($course->subject_id == "")
+    if ($course->subject_code == "")
     {
       // Lacking course's display data, so reload it from the DB.
       $course->load_course($course->course_id);
     }
-    $subject_id = $course->subject_id;
+    $subject_code = $course->subject_code;
     $course_num = $course->course_num;
     $hours = $course->get_catalog_hours();
     $display_status = $course->display_status;
@@ -4978,7 +4978,7 @@ function draw_menu_items($menu_array) {
     }
 
     //$serializedCourse = urlencode(serialize($course));
-    $js_code = "popupDescribeSelected(\"$group_id\",\"$semester_num\",\"$course_id\",\"$subject_id\",\"req_by_degree_id=$req_by_degree_id&group_hours_remaining=" . filter_untrusted_input($group_hours_remaining) . "&db_group_requirement_id=$db_group_requirement_id&blank_degree_id=$blank_degree_id\");";
+    $js_code = "popupDescribeSelected(\"$group_id\",\"$semester_num\",\"$course_id\",\"$subject_code\",\"req_by_degree_id=$req_by_degree_id&group_hours_remaining=" . filter_untrusted_input($group_hours_remaining) . "&db_group_requirement_id=$db_group_requirement_id&blank_degree_id=$blank_degree_id\");";
 
     /*
     $on_mouse_over = " onmouseover=\"style.backgroundColor='#FFFF99'\"
@@ -4997,7 +4997,7 @@ function draw_menu_items($menu_array) {
 
 
     // Add the name of the course to the extra-classes
-    $extra_classes .= " cr-" . fp_get_machine_readable($course->subject_id . " " . $course->course_num);
+    $extra_classes .= " cr-" . fp_get_machine_readable($course->subject_code . " " . $course->course_num);
 
     // Check to see if the course is in our required_courses_id_array for more than one degree.
     if (isset($this->degree_plan->required_course_id_array[$course->course_id])) {
@@ -5016,7 +5016,7 @@ function draw_menu_items($menu_array) {
       "course" => $course,
       "course_id" => $course->course_id,
       "js_code" => $js_code,
-      "subject_id" => $subject_id,
+      "subject_code" => $subject_code,
       "course_num" => $course_num,
       "display_status" => $display_status,
       "extra_classes" => $extra_classes,
@@ -5040,8 +5040,8 @@ function draw_menu_items($menu_array) {
         "arguments" => array(""),
       ),
       "checked" => $checked,
-      "hidden_field" => "<input type='hidden' name='$course_id" . "_subject'
-                            id='$course_id" . "_subject' value='$subject_id'>
+      "hidden_field" => "<input type='hidden' name='$course_id" . "_subject_code'
+                            id='$course_id" . "_subject_code' value='$subject_code'>
                           <input type='hidden' name='$course_id" . "_db_group_requirement_id'
                               id='$course_id" . "_db_group_requirement_id' value='$db_group_requirement_id'>
                           <input type='hidden' name='$course_id" . "_req_by_degree_id' id='$course_id" . "_req_by_degree_id' value='$req_by_degree_id'>
@@ -5116,7 +5116,7 @@ function draw_menu_items($menu_array) {
           <td width='$w1_3' class='group-w1_3' align='left' onClick='$js_code'>&nbsp;</td>
           <td align='left' width='$w2' class='  underline group-w2'
               onClick='$js_code' $extra_style>
-              {$theme["course"]["subject_id"]}</td>
+              {$theme["course"]["subject_code"]}</td>
           <td class='  underline group-w3' $extra_style width='$w3' align='left'
             onClick='$js_code'>
               {$theme["course"]["course_num"]}</td>
@@ -5200,7 +5200,7 @@ function draw_menu_items($menu_array) {
       $req_degree_plan->load_descriptive_data();
     }
 
-    $c_title = t("Substitute for") . " $course->subject_id $course->course_num";
+    $c_title = t("Substitute for") . " $course->subject_code $course->course_num";
     if ($course_id == 0)
     {
       $c_title = t("Substitute an additional course");
@@ -5245,7 +5245,7 @@ function draw_menu_items($menu_array) {
 
     $pC .= "<div class=' '>
           " . t("Please select a course to substitute
-        for %course", array("%course" => "$course->subject_id $course->course_num ($c_hours $c_ghost_hour " . t("hrs") . ")")) . "$extra
+        for %course", array("%course" => "$course->subject_code $course->course_num ($c_hours $c_ghost_hour " . t("hrs") . ")")) . "$extra
         </div>
         ";
 
@@ -5333,7 +5333,7 @@ function draw_menu_items($menu_array) {
         }
         $is_empty = FALSE;
 
-        $subject_id = $c->subject_id;
+        $subject_code = $c->subject_code;
         $course_num = $c->course_num;
         $tcourse_id = $c->course_id;
 
@@ -5344,7 +5344,7 @@ function draw_menu_items($menu_array) {
           // we want *that* course to appear.
           if (is_object($c->course_transfer))
           {
-            $subject_id = $c->course_transfer->subject_id;
+            $subject_code = $c->course_transfer->subject_code;
             $course_num = $c->course_transfer->course_num;
             $tcourse_id = $c->course_transfer->course_id;
             $t_flag = 1;
@@ -5448,7 +5448,7 @@ function draw_menu_items($menu_array) {
           $pC .= "
             </td>
             <td valign='top' class='  underline' width='13%'>
-              $subject_id
+              $subject_code
             </td>
             <td valign='top' class='  underline' width='15%'>
               $course_num
@@ -5476,8 +5476,8 @@ function draw_menu_items($menu_array) {
             continue;
           }
 
-          if (is_object($c->get_course_substitution($req_by_degree_id)) && $c->get_course_substitution($req_by_degree_id)->subject_id == "")
-          { // Load subject_id and course_num of the original
+          if (is_object($c->get_course_substitution($req_by_degree_id)) && $c->get_course_substitution($req_by_degree_id)->subject_code == "")
+          { // Load subject_code and course_num of the original
             // requirement.
             $c->get_course_substitution($req_by_degree_id)->load_descriptive_data();
           }
@@ -5501,10 +5501,10 @@ function draw_menu_items($menu_array) {
              " . t("Sub:") . "
             </td>
             <td valign='top' class=' ' colspan='5'>
-              $subject_id
+              $subject_code
 
               $course_num (" . $c->get_substitution_hours($req_by_degree_id) . ")
-               -> " . $c->get_course_substitution($req_by_degree_id)->subject_id . "
+               -> " . $c->get_course_substitution($req_by_degree_id)->subject_code . "
                " . $c->get_course_substitution($req_by_degree_id)->course_num . "$extra
             </td>
 
@@ -5681,8 +5681,8 @@ function draw_menu_items($menu_array) {
         {
           // First, check to see if the user has already
           // selected a subject.
-          $selected_subject = addslashes(trim($_GET["selected_subject"] ?? ''));
-          if ($selected_subject == "")
+          $selected_subject_code = addslashes(trim($_GET["selected_subject_code"] ?? ''));
+          if ($selected_subject_code == "")
           {
             // Prompt them to select a subject first.
             $pC .= $this->draw_popup_group_subject_select($subject_array, $group->group_id, $display_semesterNum, $group_hours_remaining, $req_by_degree_id);
@@ -5692,7 +5692,7 @@ function draw_menu_items($menu_array) {
           } else {
             // Reduce the newCourseList to only contain the
             // subjects selected.
-            $new_course_list->exclude_all_subjects_except($selected_subject);
+            $new_course_list->exclude_all_subjects_except($selected_subject_code);
             $bool_display_back_to_subject_select = TRUE;
           }
         }
@@ -6089,18 +6089,18 @@ function draw_menu_items($menu_array) {
 
           " . t("Please begin by selecting a subject from the list below.") . "
           <br><br>
-          <select name='selected_subject'>
+          <select name='selected_subject_code'>
           <option value=''>" . t("Please select a subject...") . "</option>
           <option value=''>----------------------------------------</option>
           ";
     $new_array = array();
-    foreach($subject_array as $key => $subject_id)
+    foreach($subject_array as $key => $subject_code)
     {
 
-      if ($title = $this->flightpath->get_subject_title($subject_id, $school_id)) {
-        $new_array[] = "$title ~~ $subject_id";
+      if ($title = $this->flightpath->get_subject_title($subject_code, $school_id)) {
+        $new_array[] = "$title ~~ $subject_code";
       } else {
-        $new_array[] = "$subject_id ~~ $subject_id";
+        $new_array[] = "$subject_code ~~ $subject_code";
       }
 
     }
@@ -6111,8 +6111,8 @@ function draw_menu_items($menu_array) {
     {
       $temp = explode(" ~~ ",$value);
       $title = trim($temp[0]);
-      $subject_id = trim($temp[1]);
-      $pC .= "<option value='" . fp_no_html_xss($subject_id) . "'>" . fp_no_html_xss("$title ($subject_id)") . "</option>";
+      $subject_code = trim($temp[1]);
+      $pC .= "<option value='" . fp_no_html_xss($subject_code) . "'>" . fp_no_html_xss("$title ($subject_code)") . "</option>";
     }
 
     $pC .= "</select>

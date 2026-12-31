@@ -141,13 +141,13 @@ class PrereqsTest extends FlightPathTestCase {
 
     $this->assertCount(2, $prereqs);
     $this->assertCount(2, $prereqs[0]);
-    $this->assertSame('CSCI', $prereqs[0][0]['subject_id']);
+    $this->assertSame('CSCI', $prereqs[0][0]['subject_code']);
     $this->assertSame('3020', $prereqs[0][0]['course_num']);
     $this->assertSame('C', $prereqs[0][0]['min_grade']);
-    $this->assertSame('CSCI', $prereqs[0][1]['subject_id']);
+    $this->assertSame('CSCI', $prereqs[0][1]['subject_code']);
     $this->assertSame('3026', $prereqs[0][1]['course_num']);
     $this->assertSame('', $prereqs[0][1]['min_grade']);
-    $this->assertSame('MATH', $prereqs[1][0]['subject_id']);
+    $this->assertSame('MATH', $prereqs[1][0]['subject_code']);
     $this->assertSame('1013', $prereqs[1][0]['course_num']);
     $this->assertSame('A', $prereqs[1][0]['min_grade']);
   }

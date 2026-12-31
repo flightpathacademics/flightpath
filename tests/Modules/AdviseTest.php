@@ -321,7 +321,7 @@ class AdviseTest extends FlightPathTestCase {
   private function insertCourseRow(int $courseId, bool $deleted = FALSE): void {
     db_query(
       'INSERT INTO courses
-       (course_id, subject_id, course_num, catalog_year, title, delete_flag, school_id)
+       (course_id, subject_code, course_num, catalog_year, title, delete_flag, school_id)
        VALUES (?, ?, ?, ?, ?, ?, ?)',
       array($courseId, 'TST', '100', 2024, 'Advise Test Course', $deleted ? 1 : 0, 0)
     );
@@ -1872,7 +1872,7 @@ class AdviseTest extends FlightPathTestCase {
       'semester_num' => $group['semester_num'] . $bad,
       'req_by_degree_id' => '5450264' . $bad,
       'group_hours_remaining' => '3' . $bad,
-      'selected_subject' => 'QNQ' . $bad,
+      'selected_subject_code' => 'QNQ' . $bad,
       'perform_action2' => 'select' . $bad,
     );
     $_REQUEST = $_GET + array('current_student_cwid' => '999999999');
@@ -1887,15 +1887,15 @@ class AdviseTest extends FlightPathTestCase {
     $this->assertStringNotContainsString($bad, $html);
     $this->assertStringContainsString('popupDescribeSelected("7060105_5450264","' . $group['semester_num'] . '","0","","req_by_degree_id=5450264&group_hours_remaining=&blank_degree_id=");', $get_tabs());
 
-    // One course in the group.  The subject becomes part of an address, so it is encoded.
+    // One course in the group.  The subject code becomes part of an address, so it is encoded.
     $_GET['perform_action2'] = $_REQUEST['perform_action2'] = 'describe_course';
     $_GET['group_hours_remaining'] = '3';
     $html = advise_display_popup_group_select();
     $this->assertStringNotContainsString($bad, (string) $html);
-    $this->assertStringContainsString('&selected_subject=QNQ%22%27%3E%3C%28%29%3B&group_hours_remaining=3&', $get_tabs());
+    $this->assertStringContainsString('&selected_subject_code=QNQ%22%27%3E%3C%28%29%3B&group_hours_remaining=3&', $get_tabs());
 
     // Substituting a course.
-    $course_id = db_result(db_query("SELECT course_id FROM courses WHERE subject_id = 'COSC' AND delete_flag = 0 LIMIT 1"));
+    $course_id = db_result(db_query("SELECT course_id FROM courses WHERE subject_code = 'COSC' AND delete_flag = 0 LIMIT 1"));
     $_GET['course_id'] = $course_id . $bad;
     $html = advise_display_popup_substitute_selected();
     $this->assertStringNotContainsString($bad, $html);
@@ -1908,7 +1908,7 @@ class AdviseTest extends FlightPathTestCase {
     $temp[6] .= '<b>' . $bad;
     $_GET['data_string'] = join('~', $temp);
     $html = advise_display_popup_course_description();
-    $this->assertStringContainsString($course->subject_id, $html);
+    $this->assertStringContainsString($course->subject_code, $html);
     $this->assertStringNotContainsString('QNQ<b>', $html);
     $this->assertStringNotContainsString($bad, $html . $get_tabs());
   }

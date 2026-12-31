@@ -759,12 +759,12 @@ class SystemModuleTest extends FlightPathTestCase {
    * Inserts the course rows used by the course inventory tests.
    *
    * @param array $rows
-   *   Each row is: course_id, subject_id, course_num, catalog_year, title,
+   *   Each row is: course_id, subject_code, course_num, catalog_year, title,
    *   description, min_hours, max_hours, repeat_hours, exclude, delete_flag.
    */
   private function insertInventoryTestCourses(array $rows): void {
     foreach ($rows as $row) {
-      db_query('INSERT INTO courses (course_id, subject_id, course_num, catalog_year, title, description,
+      db_query('INSERT INTO courses (course_id, subject_code, course_num, catalog_year, title, description,
                                      min_hours, max_hours, repeat_hours, exclude, delete_flag, school_id)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)', $row);
     }
@@ -815,7 +815,7 @@ class SystemModuleTest extends FlightPathTestCase {
         array($base + 7, 'ZQTI', '7001', $current - 1, 'two names', 'Tie.', 3, 3, 0, 1, 0),
       ));
 
-      $existing = array('subject_id' => 'KEEP', 'course_num' => '999', 'title' => 'Do not replace');
+      $existing = array('subject_code' => 'KEEP', 'course_num' => '999', 'title' => 'Do not replace');
       $GLOBALS['fp_course_inventory'] = array($base + 6 => array(0 => $existing));
 
       $added = system_add_missing_courses_to_course_inventory();
@@ -827,7 +827,7 @@ class SystemModuleTest extends FlightPathTestCase {
       $this->assertSame($existing, $inventory[$base + 6][0]);
 
       $this->assertSame(array(0), array_keys($inventory[$base + 1]));
-      $this->assertSame('ZQEX', $inventory[$base + 1][0]['subject_id']);
+      $this->assertSame('ZQEX', $inventory[$base + 1][0]['subject_code']);
       $this->assertSame('101A', $inventory[$base + 1][0]['course_num']);
       $this->assertSame('Newer description.', $inventory[$base + 1][0]['description']);
       $this->assertEquals(3, $inventory[$base + 1][0]['min_hours']);
@@ -841,12 +841,12 @@ class SystemModuleTest extends FlightPathTestCase {
       $this->assertEquals(0, $inventory[$base + 2][0]['max_hours']);
       $this->assertEquals(1, $inventory[$base + 2][0]['repeat_hours']);
 
-      $this->assertSame('ZQOL', $inventory[$base + 3][0]['subject_id']);
+      $this->assertSame('ZQOL', $inventory[$base + 3][0]['subject_code']);
       $this->assertSame(array('ZQOL~201', 'ZQXL~201'), $inventory[$base + 3][0]['array_valid_names']);
       $this->assertEquals(0, $inventory[$base + 3][0]['db_exclude']);
 
       $this->assertSame(array(0), array_keys($inventory[$base + 7]));
-      $this->assertSame('ZQTI', $inventory[$base + 7][0]['subject_id']);
+      $this->assertSame('ZQTI', $inventory[$base + 7][0]['subject_code']);
       $this->assertContains($inventory[$base + 7][0]['course_num'], array('701', '7001'));
 
       // Building the entries must not leave a blank entry behind for "course 0".
@@ -865,7 +865,7 @@ class SystemModuleTest extends FlightPathTestCase {
         $from_cache = new Course();
         $from_cache->course_id = $course_id;
         $from_cache->load_descriptive_data();
-        foreach (array('subject_id', 'course_num', 'title', 'description', 'min_hours', 'max_hours', 'repeat_hours', 'db_exclude', 'bool_ghost_hour', 'bool_ghost_min_hour', 'array_valid_names') as $property) {
+        foreach (array('subject_code', 'course_num', 'title', 'description', 'min_hours', 'max_hours', 'repeat_hours', 'db_exclude', 'bool_ghost_hour', 'bool_ghost_min_hour', 'array_valid_names') as $property) {
           $this->assertEquals($from_db->$property, $from_cache->$property, "Course $course_id, $property");
         }
       }
@@ -937,11 +937,11 @@ class SystemModuleTest extends FlightPathTestCase {
       $this->assertIsArray($inventory);
 
       $this->assertSame(array(0), array_keys($inventory[$base + 11]));
-      $this->assertSame('ZQEX', $inventory[$base + 11][0]['subject_id']);
+      $this->assertSame('ZQEX', $inventory[$base + 11][0]['subject_code']);
       $this->assertEquals(1, $inventory[$base + 11][0]['db_exclude']);
 
-      $this->assertSame('ZQNW', $inventory[$base + 12][0]['subject_id']);
-      $this->assertSame('ZQNW', $inventory[$base + 12][$this_year]['subject_id']);
+      $this->assertSame('ZQNW', $inventory[$base + 12][0]['subject_code']);
+      $this->assertSame('ZQNW', $inventory[$base + 12][$this_year]['subject_code']);
       $this->assertArrayNotHasKey($this_year - 1, $inventory[$base + 12]);
 
       // The session copy is the same as the file, so the first page request already has every course.
@@ -992,7 +992,7 @@ class SystemModuleTest extends FlightPathTestCase {
     $originalComplete = $GLOBALS['fp_course_inventory_is_complete'] ?? NULL;
 
     try {
-      $inventory = array(123 => array(0 => array('subject_id' => 'ZQSV', 'course_num' => '101')));
+      $inventory = array(123 => array(0 => array('subject_code' => 'ZQSV', 'course_num' => '101')));
       $_SESSION['fp_cache_course_inventory'] = 'unchanged';
 
       // A page which only holds the few courses it looked up itself (it never loaded the inventory from the
@@ -1031,7 +1031,7 @@ class SystemModuleTest extends FlightPathTestCase {
 
       // The end-of-page hook saves courses which were looked up while building any page.
       $_SESSION['fp_cache_course_inventory'] = 'unchanged';
-      $GLOBALS['fp_course_inventory'][456][0] = array('subject_id' => 'ZQSV', 'course_num' => '102');
+      $GLOBALS['fp_course_inventory'][456][0] = array('subject_code' => 'ZQSV', 'course_num' => '102');
       $GLOBALS['cache_course_inventory'] = TRUE;
       system_exit();
       $saved = unserialize($_SESSION['fp_cache_course_inventory'], array('allowed_classes' => FALSE));

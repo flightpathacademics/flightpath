@@ -401,7 +401,7 @@ function comments_get_most_recent_advising_summary($student_cwid, $faculty_cwid)
       $course->term_code = $session["term_code"];
       $course->set_catalog_year_from_term_code();
       $course->load_descriptive_data(FALSE);
-      $course_name = trim("$course->subject_id $course->course_num");
+      $course_name = trim("$course->subject_code $course->course_num");
       $course_title = html_entity_decode(strip_tags($course->title), ENT_QUOTES, "UTF-8");
       $hours = floatval($advised_course["var_hours"]);
       $hours_text = ($hours > 0) ? " (" . $hours . " hours)" : "";

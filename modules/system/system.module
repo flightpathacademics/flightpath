@@ -1367,11 +1367,11 @@ function system_school_data_form($school_id = 0) {
 
   // Let's load the subjects...
   $subjects = "";
-  $query = "SELECT DISTINCT b.subject_id, a.title, a.college FROM draft_courses b LEFT JOIN subjects a
-              ON (a.subject_id = b.subject_id AND a.school_id = b.school_id)
+  $query = "SELECT DISTINCT b.subject_code, a.title, a.college_code FROM draft_courses b LEFT JOIN subjects a
+              ON (a.subject_code = b.subject_code AND a.school_id = b.school_id)
               WHERE exclude = 0
               AND b.school_id = ?
-              ORDER BY b.subject_id
+              ORDER BY b.subject_code
               ";
 
 
@@ -1380,10 +1380,10 @@ function system_school_data_form($school_id = 0) {
   {
 
     $title = trim($cur["title"] ?? '');
-    $subject_id = trim($cur["subject_id"] ?? '');
-    $college = trim($cur["college"] ?? '');
+    $subject_code = trim($cur["subject_code"] ?? '');
+    $college_code = trim($cur["college_code"] ?? '');
 
-    $subjects .= $subject_id . " ~ " . $college . " ~ " . $title . "\n";
+    $subjects .= $subject_code . " ~ " . $college_code . " ~ " . $title . "\n";
   }
 
 
@@ -1394,9 +1394,9 @@ function system_school_data_form($school_id = 0) {
     "rows" => 15,
     "description" => t("Enter subjects known to FlightPath (for use
                         in popups and the Course Search, for example), one per line
-                        in this format:") . "<br>SUBJ ~ COLLEGE ~ Title<br>" . t("For example:") . "
+                        in this format:") . "<br>SUBJECT_CODE ~ COLLEGE_CODE ~ Title<br>" . t("For example:") . "
                         <br>&nbsp; ACCT ~ BA ~ Accounting<br>&nbsp; BIOL ~ AS ~ Biology<br>" . t("Notice
-                        the separator between the code, college, and title is 1 tilde (~). Whatespace is ignored.
+                        the separator between the subject code, college code, and title is 1 tilde (~). Whatespace is ignored.
                         <br><b>Important:</b> This field cannot be set up until you have your courses
                         fully entered.  Once that occurs, the course
                         subjects will automatically appear in this box, where you can then assign the college code
@@ -1992,7 +1992,7 @@ function system_school_data_form_validate($form, &$form_state) {
   foreach ($lines as $line) {
     $temp = explode("~", $line);
 
-    db_query("INSERT INTO subjects (subject_id, college, title, school_id)
+    db_query("INSERT INTO subjects (subject_code, college_code, title, school_id)
               VALUES (?, ?, ?, ?) ", strtoupper(trim($temp[0] ?? '')), strtoupper(trim($temp[1] ?? '')), trim($temp[2] ?? ''), $school_id);
 
   }
@@ -4223,7 +4223,7 @@ function system_reload_and_cache_course_inventory() {
 
       $title = $cur["title"];
       $description = trim($cur["description"]);
-      $subject_id = trim(strtoupper($cur["subject_id"]));
+      $subject_code = trim(strtoupper($cur["subject_code"]));
       $course_num = trim(strtoupper($cur["course_num"]));
       $cache_catalog_year = $cur['catalog_year'];
 
@@ -4254,7 +4254,7 @@ function system_reload_and_cache_course_inventory() {
                       AND delete_flag = 0 ", $course_id);
         while($cur2 = db_fetch_array($res2))
         {
-          $si = $cur2["subject_id"];
+          $si = $cur2["subject_code"];
           $cn = $cur2["course_num"];
           if (in_array("$si~$cn", $array_valid_names))
           {
@@ -4267,7 +4267,7 @@ function system_reload_and_cache_course_inventory() {
 
       $array_valid_names = $array_valid_names_by_course[$course_id];
 
-      $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["subject_id"] = $subject_id;
+      $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["subject_code"] = $subject_code;
       $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["course_num"] = $course_num;
       $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["title"] = $title;
       $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["description"] = $description;
@@ -4280,7 +4280,7 @@ function system_reload_and_cache_course_inventory() {
 
       $cache_catalog_year = 0;
 
-      $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["subject_id"] = $subject_id;
+      $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["subject_code"] = $subject_code;
       $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["course_num"] = $course_num;
       $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["title"] = $title;
       $GLOBALS["fp_course_inventory"][$course_id][$cache_catalog_year]["description"] = $description;
@@ -4367,7 +4367,7 @@ function system_add_missing_courses_to_course_inventory() {
   $missing_course_ids = array();
   $res = db_query("SELECT DISTINCT course_id FROM courses
                    WHERE delete_flag = 0
-                   AND subject_id != '' ");
+                   AND subject_code != '' ");
   while ($cur = db_fetch_array($res)) {
     $course_id = intval($cur["course_id"]);
     if ($course_id == 0) {
@@ -4375,7 +4375,7 @@ function system_add_missing_courses_to_course_inventory() {
     }
 
     // This is the same test Course::load_descriptive_data() uses to decide if it can use the inventory.
-    if (@$GLOBALS["fp_course_inventory"][$course_id][0]["subject_id"] != "") {
+    if (@$GLOBALS["fp_course_inventory"][$course_id][0]["subject_code"] != "") {
       continue;
     }
 
@@ -4410,7 +4410,7 @@ function system_add_missing_courses_to_course_inventory() {
         $course->course_id = $course_id;
         $course->load_descriptive_data(FALSE);
 
-        if (@$GLOBALS["fp_course_inventory"][$course_id][0]["subject_id"] != "") {
+        if (@$GLOBALS["fp_course_inventory"][$course_id][0]["subject_code"] != "") {
           $added_count++;
         }
         else {
@@ -4487,7 +4487,7 @@ function system_get_course_inventory_entry_from_rows($rows, &$bool_ambiguous = F
 
     // The valid names are all of the names for this course which have not been excluded.
     if (!$bool_excluded) {
-      $name = $row["subject_id"] . "~" . $row["course_num"];
+      $name = $row["subject_code"] . "~" . $row["course_num"];
       if (!in_array($name, $array_valid_names)) {
         $array_valid_names[] = $name;
       }
@@ -4506,7 +4506,7 @@ function system_get_course_inventory_entry_from_rows($rows, &$bool_ambiguous = F
       $current_year_row = $row;
     }
 
-    if (trim((string) $row["subject_id"]) == "") {
+    if (trim((string) $row["subject_code"]) == "") {
       continue;
     }
 
@@ -4544,9 +4544,9 @@ function system_get_course_inventory_entry_from_rows($rows, &$bool_ambiguous = F
     return NULL;
   }
 
-  $subject_id = trim(strtoupper((string) $cur["subject_id"]));
+  $subject_code = trim(strtoupper((string) $cur["subject_code"]));
   $course_num = trim(strtoupper((string) $cur["course_num"]));
-  if ($subject_id == "") {
+  if ($subject_code == "") {
     // An entry without a subject is never used by Course::load_descriptive_data(), so there is no point in adding it.
     return NULL;
   }
@@ -4556,7 +4556,7 @@ function system_get_course_inventory_entry_from_rows($rows, &$bool_ambiguous = F
   $temp_course->school_id = $school_id;
   $title = $temp_course->fix_title((string) $cur["title"]);
   if ($title == "") {
-    $title = "$subject_id $course_num";
+    $title = "$subject_code $course_num";
   }
 
   $description = trim((string) $cur["description"]);
@@ -4587,7 +4587,7 @@ function system_get_course_inventory_entry_from_rows($rows, &$bool_ambiguous = F
   }
 
   $entry = array();
-  $entry["subject_id"] = $subject_id;
+  $entry["subject_code"] = $subject_code;
   $entry["course_num"] = $course_num;
   $entry["title"] = $title;
   $entry["description"] = $description;

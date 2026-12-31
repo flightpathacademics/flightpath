@@ -175,7 +175,7 @@ class FlightPathTest extends FlightPathTestCase
 
     $this->assertNotFalse($transfer_course);
     $this->assertSame(988445, (int) $transfer_course->course_id);
-    $this->assertSame("CSCI", $transfer_course->subject_id);
+    $this->assertSame("CSCI", $transfer_course->subject_code);
     $this->assertSame("3010", $transfer_course->course_num);
     $this->assertSame("201660", (string) $transfer_course->term_code);
     $this->assertSame(1, (int) $transfer_course->assigned_to_semester_num);

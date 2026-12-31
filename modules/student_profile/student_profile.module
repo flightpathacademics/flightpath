@@ -86,7 +86,7 @@ function student_profile_get_grade_percentages_for_student($student) {
     $html = "";
     if ($count > 0) {
       foreach ($val['courses'] as $course) {
-        $html .= "<div class='grade-perc-course-row'>$course->subject_id $course->course_num $course->grade ($course->term_code)</div>";
+        $html .= "<div class='grade-perc-course-row'>$course->subject_code $course->course_num $course->grade ($course->term_code)</div>";
       }
     }
     $rtn['grade_counts'][$grade]['courses_html'] = $html;

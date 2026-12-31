@@ -840,7 +840,7 @@ function admin_duplicate_year_perform_batch_operation(&$batch, $ops, $old_year, 
 
       $course = new stdClass();
       $course->course_id = $cur['course_id'];
-      $course->subject_id = $cur['subject_id'];
+      $course->subject_code = $cur['subject_code'];
       $course->course_num = $cur['course_num'];
       $course->db_exclude = $cur['exclude'];
       $course->min_hours = $cur['min_hours'];
@@ -851,7 +851,7 @@ function admin_duplicate_year_perform_batch_operation(&$batch, $ops, $old_year, 
       $course->description = $cur['description'];
 
 
-      //$course_id, $c->subject_id,$c->course_num,$catalog_year,$c->title,$c->description,$min_hours,$max_hours,
+      //$course_id, $c->subject_code,$c->course_num,$catalog_year,$c->title,$c->description,$min_hours,$max_hours,
       //             $c->repeat_hours,$c->db_exclude,$c->school_id)
 
       // Now, duplicate it for the new_year.

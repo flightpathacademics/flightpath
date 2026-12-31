@@ -62,7 +62,7 @@ class StatsTest extends FlightPathTestCase {
     $originalGet = $getWasArray ? $_GET : NULL;
     try {
       $_GET = array(
-        'subject_id' => "MATH'><script>alert(1)</script>",
+        'subject_code' => "MATH'><script>alert(1)</script>",
         'course_num' => "1010'><img src=x onerror=alert(1)>",
       );
 

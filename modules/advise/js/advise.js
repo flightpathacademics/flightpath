@@ -475,7 +475,7 @@ function selectCourseFromGroup(group_id, semester_num, groupHoursRemaining, blan
  * Specifically, this is for redirecting the poup to show a course description
  * from a group.
  */
-function popupDescribeSelected(group_id, semester_num, optionalCourseID, selectedSubject, extraVars)
+function popupDescribeSelected(group_id, semester_num, optionalCourseID, selectedSubjectCode, extraVars)
 {
   // This will go through the list of radio buttons
   // on a group select screen (of a popup window),
@@ -496,11 +496,11 @@ function popupDescribeSelected(group_id, semester_num, optionalCourseID, selecte
         // In other words, this course
         // was selected.
         course_id = cb.value;
-        // Also attempt to figure out the selectedSubject, if
+        // Also attempt to figure out the selectedSubjectCode, if
         // one has not been supplied.
-        if (selectedSubject == "")
+        if (selectedSubjectCode == "")
         {
-          selectedSubject = document.getElementById("" + course_id + "_subject").value;
+          selectedSubjectCode = document.getElementById("" + course_id + "_subject_code").value;
         }
         break;
       }
@@ -508,7 +508,7 @@ function popupDescribeSelected(group_id, semester_num, optionalCourseID, selecte
   }
 
   // To make compatible with non-clean URLs, we need to always supply the "unclean" URL version.
-  window.location = FlightPath.settings.basePath + "/index.php?q=advise/popup-group-select" + "&window_mode=popup&perform_action2=describe_course&course_id=" + encodeURI(course_id) + "&group_id=" + group_id + "&semester_num=" + semester_num + "&selected_subject=" + encodeURI(selectedSubject) + "&current_student_cwid=" + FlightPath.settings.currentStudentCwid + "&" + extraVars;
+  window.location = FlightPath.settings.basePath + "/index.php?q=advise/popup-group-select" + "&window_mode=popup&perform_action2=describe_course&course_id=" + encodeURI(course_id) + "&group_id=" + group_id + "&semester_num=" + semester_num + "&selected_subject_code=" + encodeURI(selectedSubjectCode) + "&current_student_cwid=" + FlightPath.settings.currentStudentCwid + "&" + extraVars;
 
 }
 

@@ -116,7 +116,7 @@ CREATE TABLE `advised_courses` (
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
   `advising_session_id` int(11) DEFAULT '0' COMMENT 'Advising session this row belongs to (advising_sessions table).',
   `course_id` int(11) DEFAULT '0' COMMENT 'The advised course (course_id in the courses table).',
-  `entry_value` varchar(20) DEFAULT '' COMMENT 'Subject and number of the course, such as ART~101. Identifies the course if its course_id changes.',
+  `entry_value` varchar(20) DEFAULT '' COMMENT 'Subject code and number of the course, such as ART~101. Identifies the course if its course_id changes.',
   `semester_num` int(11) DEFAULT '0' COMMENT 'Semester block of the degree plan, starting from 0. Negative numbers are special areas, such as courses added by the advisor.',
   `group_id` varchar(50) DEFAULT '' COMMENT 'Group the course was selected from, such as 5187361_5450264 (group ID and degree ID). Blank or 0 if none.',
   `var_hours` decimal(8,4) DEFAULT '0.0000' COMMENT 'Hours selected, for a course with variable hours.',
@@ -208,7 +208,7 @@ $q = "
 CREATE TABLE `courses` (
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID. Not the same as course_id.',
   `course_id` int(11) DEFAULT 0 COMMENT 'ID of the course. Every catalog year and name of the same course has the same course_id.',
-  `subject_id` varchar(10)  DEFAULT '' COMMENT 'Subject code, such as ART.',
+  `subject_code` varchar(10)  DEFAULT '' COMMENT 'Subject code, such as ART.',
   `course_num` varchar(10)  DEFAULT '' COMMENT 'Course number, such as 101.',
   `catalog_year` int(11) DEFAULT 0 COMMENT 'Catalog year this row applies to, such as 2026.',
   `title` longtext  DEFAULT NULL COMMENT 'Title of the course.',
@@ -222,7 +222,7 @@ CREATE TABLE `courses` (
   `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`) ,
   KEY `course_id` (`course_id`) ,
-  KEY `subject_id` (`subject_id`) ,
+  KEY `subject_code` (`subject_code`) ,
   KEY `course_num` (`course_num`) ,
   KEY `delete_flag` (`delete_flag`) ,
   KEY `exclude` (`exclude`) ,
@@ -266,7 +266,7 @@ CREATE TABLE `degree_requirements` (
   `course_id` int(11)   DEFAULT '0' COMMENT 'The required course (course_id in the courses table). 0 if the requirement is a group.',
   `course_min_grade` varchar(10)   DEFAULT '' COMMENT 'Lowest acceptable grade for the course.',
   `course_requirement_type` varchar(10)   DEFAULT '' COMMENT 'Requirement type of the course, such as m for major or e for elective.',
-  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject and number of the required course, such as ART~101. Identifies the course if its course_id changes.',
+  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject code and number of the required course, such as ART~101. Identifies the course if its course_id changes.',
   PRIMARY KEY (`id`),
   KEY `degree_id` (`degree_id`),
   KEY `group_id` (`group_id`),
@@ -326,7 +326,7 @@ $q = "
 CREATE TABLE `draft_courses` (
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID. Not the same as course_id.',
   `course_id` int(11) DEFAULT 0 COMMENT 'ID of the course. Every catalog year and name of the same course has the same course_id.',
-  `subject_id` varchar(10)  DEFAULT '' COMMENT 'Subject code, such as ART.',
+  `subject_code` varchar(10)  DEFAULT '' COMMENT 'Subject code, such as ART.',
   `course_num` varchar(10)  DEFAULT '' COMMENT 'Course number, such as 101.',
   `catalog_year` int(11) DEFAULT 2006 COMMENT 'Catalog year this row applies to, such as 2026.',
   `title` longtext  DEFAULT NULL COMMENT 'Title of the course.',
@@ -340,7 +340,7 @@ CREATE TABLE `draft_courses` (
   `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`id`) ,
   KEY `course_id` (`course_id`) ,
-  KEY `subject_id` (`subject_id`) ,
+  KEY `subject_code` (`subject_code`) ,
   KEY `course_num` (`course_num`) ,
   KEY `delete_flag` (`delete_flag`) ,
   KEY `exclude` (`exclude`) ,
@@ -365,7 +365,7 @@ CREATE TABLE `draft_degree_requirements` (
   `course_id` int(11)   DEFAULT '0' COMMENT 'The required course (course_id in the courses table). 0 if the requirement is a group.',
   `course_min_grade` varchar(10)   DEFAULT '' COMMENT 'Lowest acceptable grade for the course.',
   `course_requirement_type` varchar(10)   DEFAULT '' COMMENT 'Requirement type of the course, such as m for major or e for elective.',
-  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject and number of the required course, such as ART~101. Identifies the course if its course_id changes.',
+  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject code and number of the required course, such as ART~101. Identifies the course if its course_id changes.',
   PRIMARY KEY (`id`),
   KEY `degree_id` (`degree_id`),
   KEY `group_id` (`group_id`),
@@ -431,7 +431,7 @@ CREATE TABLE `draft_group_requirements` (
   `course_repeats` int(11)   DEFAULT '0' COMMENT 'How many more times the course may be used in this group, after the first.',
   `attributes` varchar(255) DEFAULT '' COMMENT 'How the course is listed: a minus sign hides it, and an asterisk recommends it.',
   `child_group_id` int(11)   DEFAULT '0' COMMENT 'A group inside this group, also called a branch. 0 if the row is a course.',
-  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject and number of the course, such as ART~101. Identifies the course if its course_id changes.',
+  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject code and number of the course, such as ART~101. Identifies the course if its course_id changes.',
   PRIMARY KEY (`id`),
   KEY `group_id` (`group_id`),
   KEY `dev` (`data_entry_value`)
@@ -481,13 +481,13 @@ db_query($q);
 $q = "
 CREATE TABLE `faculty` (
   `cwid` varchar(30) NOT NULL COMMENT 'CWID of the user (users table).',
-  `college` varchar(255) DEFAULT '' COMMENT 'Code of the college the user belongs to.',
+  `college_code` varchar(255) DEFAULT '' COMMENT 'Code of the college the user belongs to.',
   `department_code` varchar(255) DEFAULT '' COMMENT 'Code of the department the user belongs to. Departments are listed in the school settings.',
   `major_code_csv` varchar(255) DEFAULT '' COMMENT 'Major codes the user is responsible for, separated by commas.',
   PRIMARY KEY (`cwid`),
   KEY `major_code_csv` (`major_code_csv`),
   KEY `department_code` (`department_code`),
-  KEY `college` (`college`)
+  KEY `college_code` (`college_code`)
 ) COMMENT='Extra details about users who are faculty or staff.';  ";
 db_query($q);
 
@@ -500,7 +500,7 @@ CREATE TABLE `group_requirements` (
   `course_repeats` int(11)   DEFAULT '0' COMMENT 'How many more times the course may be used in this group, after the first.',
   `attributes` varchar(255) DEFAULT '' COMMENT 'How the course is listed: a minus sign hides it, and an asterisk recommends it.',
   `child_group_id` int(11)   DEFAULT '0' COMMENT 'A group inside this group, also called a branch. 0 if the row is a course.',
-  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject and number of the course, such as ART~101. Identifies the course if its course_id changes.',
+  `data_entry_value` varchar(50)   DEFAULT '' COMMENT 'Subject code and number of the course, such as ART~101. Identifies the course if its course_id changes.',
   PRIMARY KEY (`id`),
   KEY `group_id` (`group_id`),
   KEY `dev` (`data_entry_value`)
@@ -608,7 +608,7 @@ $q = "
 CREATE TABLE `student_courses` (
   `id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique row ID.',
   `student_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the student.',
-  `subject_id` varchar(10) DEFAULT '' COMMENT 'Subject code when the student took the course, such as ART.',
+  `subject_code` varchar(10) DEFAULT '' COMMENT 'Subject code when the student took the course, such as ART.',
   `course_num` varchar(10) DEFAULT '' COMMENT 'Course number when the student took the course, such as 101.',
   `hours_awarded` decimal(8,4) DEFAULT 0.0000 COMMENT 'Credit hours earned.',
   `grade` varchar(5) DEFAULT '' COMMENT 'Grade earned, or a code which means the course is in progress.',
@@ -642,7 +642,7 @@ db_query($q);
 $q = "
 CREATE TABLE `student_developmentals` (
   `student_cwid` varchar(30) NOT NULL COMMENT 'CWID of the student.',
-  `requirement` varchar(15) NOT NULL DEFAULT '' COMMENT 'Subject and number of the required course, such as MATH~090.',
+  `requirement` varchar(15) NOT NULL DEFAULT '' COMMENT 'Subject code and number of the required course, such as MATH~090.',
   PRIMARY KEY (`student_cwid`,`requirement`),
   KEY `requirement` (`requirement`)
 ) COMMENT='Developmental courses which each student is required to take.'; ";
@@ -664,12 +664,12 @@ CREATE TABLE `student_substitutions` (
   `student_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the student.',
   `faculty_cwid` varchar(30) DEFAULT '' COMMENT 'CWID of the user who made the substitution.',
   `required_course_id` int(11) DEFAULT 0 COMMENT 'The course being replaced (course_id in the courses table). 0 if a course was added to a group instead.',
-  `required_entry_value` varchar(20) DEFAULT '' COMMENT 'Subject and number of the course being replaced, such as ART~101. Identifies the course if its course_id changes.',
+  `required_entry_value` varchar(20) DEFAULT '' COMMENT 'Subject code and number of the course being replaced, such as ART~101. Identifies the course if its course_id changes.',
   `required_group_id` varchar(50) DEFAULT '' COMMENT 'Group the substitution applies to, such as 5187361_5450264 (group ID and degree ID). Blank or 0 if none.',
   `required_degree_id` int(11) unsigned DEFAULT 0 COMMENT 'Degree the substitution applies to (degree_id in the degrees table).',
   `required_semester_num` int(11) DEFAULT 0 COMMENT 'Semester block the substitution applies to.',
   `sub_course_id` int(11) DEFAULT 0 COMMENT 'The substitute course (course_id in the courses table), or its transfer_course_id if sub_transfer_flag is 1.',
-  `sub_entry_value` varchar(20) DEFAULT '' COMMENT 'Subject and number of the substitute course, such as ART~101. Blank for transfer credit.',
+  `sub_entry_value` varchar(20) DEFAULT '' COMMENT 'Subject code and number of the substitute course, such as ART~101. Blank for transfer credit.',
   `sub_term_code` varchar(20) DEFAULT '' COMMENT 'Term the substitute course was taken, such as 202140.',
   `sub_transfer_flag` tinyint(4) DEFAULT 0 COMMENT '1 if the substitute course is transfer credit, else 0.',
   `sub_hours` decimal(8,4) DEFAULT 0.0000 COMMENT 'Hours of the substitute course which are used.',
@@ -771,11 +771,11 @@ db_query($q);
 
 $q = "
 CREATE TABLE `subjects` (
-  `subject_id` varchar(10) NOT NULL COMMENT 'Subject code, such as ART.',
-  `college` varchar(10)  DEFAULT NULL COMMENT 'Code of the college which offers the subject (colleges table).',
+  `subject_code` varchar(10) NOT NULL COMMENT 'Subject code, such as ART.',
+  `college_code` varchar(10)  DEFAULT NULL COMMENT 'Code of the college which offers the subject (colleges table).',
   `title` varchar(255)  DEFAULT NULL COMMENT 'Name of the subject.',
   `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
-  PRIMARY KEY (`subject_id`,`school_id`),
+  PRIMARY KEY (`subject_code`,`school_id`),
   KEY `school_id` (`school_id`)
 ) COMMENT='Course subjects.';  ";
 db_query($q);
@@ -784,7 +784,7 @@ $q = "
 CREATE TABLE `transfer_courses` (
   `transfer_course_id` int(11) NOT NULL AUTO_INCREMENT COMMENT 'Unique ID of the transfer course.',
   `institution_id` varchar(100) DEFAULT '' COMMENT 'The other school (transfer_institutions table).',
-  `subject_id` varchar(10) DEFAULT '' COMMENT 'Subject code used by the other school.',
+  `subject_code` varchar(10) DEFAULT '' COMMENT 'Subject code used by the other school.',
   `course_num` varchar(10) DEFAULT '' COMMENT 'Course number used by the other school.',
   `title` varchar(100) DEFAULT '' COMMENT 'Title of the course.',
   `description` longtext DEFAULT NULL COMMENT 'Description of the course.',
@@ -793,7 +793,7 @@ CREATE TABLE `transfer_courses` (
   `school_id` int(11) NOT NULL DEFAULT 0 COMMENT 'School this row belongs to (schools table). 0 is the default school.',
   PRIMARY KEY (`transfer_course_id`) ,
   KEY `ic` (`institution_id`) ,
-  KEY `si` (`subject_id`) ,
+  KEY `subject_code` (`subject_code`) ,
   KEY `cn` (`course_num`) ,
   KEY `school_id` (`school_id`)
 ) COMMENT='Courses at other schools, for which students have received transfer credit.';  ";

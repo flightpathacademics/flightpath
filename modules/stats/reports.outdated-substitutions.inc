@@ -307,7 +307,7 @@ function stats_report_outdated_substitutions_get_degree_plan($student) {
  *   The course to describe.
  *
  * @return string
- *   A course subject/number label, with a transfer designation when applicable,
+ *   A course subject code/number label, with a transfer designation when applicable,
  *   or a stable course ID fallback.
  */
 function stats_report_outdated_substitutions_get_course_label($course) {
@@ -316,20 +316,20 @@ function stats_report_outdated_substitutions_get_course_label($course) {
   }
 
   if ($course->bool_transfer == TRUE && is_object($course->course_transfer)) {
-    if ($course->course_transfer->subject_id == '') {
+    if ($course->course_transfer->subject_code == '') {
       $course->course_transfer->load_descriptive_transfer_data();
     }
-    $label = trim($course->course_transfer->subject_id . ' ' . $course->course_transfer->course_num);
+    $label = trim($course->course_transfer->subject_code . ' ' . $course->course_transfer->course_num);
     if ($label != '') {
       return $label . ' (transfer)';
     }
   }
 
-  if ($course->subject_id == '' && $course->course_id > 0) {
+  if ($course->subject_code == '' && $course->course_id > 0) {
     $course->load_descriptive_data();
   }
 
-  $label = trim($course->subject_id . ' ' . $course->course_num);
+  $label = trim($course->subject_code . ' ' . $course->course_num);
   if ($label == '' && $course->course_id > 0) {
     $label = t('Course ID @course_id', array('@course_id' => $course->course_id));
   }
